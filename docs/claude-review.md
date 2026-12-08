@@ -8,7 +8,8 @@ a pull request, plus `@claude` on demand. The logic lives here once, in
 a reusable workflow. Each repo carries a short caller, copied from
 [`gh/workflows/claude.yml`](../gh/workflows/claude.yml) (or
 [`gh/workflows/claude-no-respond.yml`](../gh/workflows/claude-no-respond.yml)
-for roiq-app-demo) to its own `.github/workflows/claude.yml`.
+for a repo an external builder syncs both ways) to its own
+`.github/workflows/claude.yml`.
 
 | I want to | Do |
 |---|---|
@@ -18,15 +19,15 @@ for roiq-app-demo) to its own `.github/workflows/claude.yml`.
 | Ask Claude to change something | Comment `@claude <what to do>` on the PR or an issue |
 | Change the rubric for every repo | Edit the prompt in `claude-review.yml`, cut a release, move the pins |
 | Add rules for one repo | Put them in that repo's `CLAUDE.md`, or in `extra_instructions` in its caller |
-| Find a repo with no review coverage at all | `qf-dev-tools/bin/qf-claude-gap check` (QFormative only) |
+| Find a repo with no review coverage at all | Run a coverage check of your own across the owner — see [Finding a repo with no coverage](#finding-a-repo-with-no-coverage) |
 
 ---
 
 ## Why it lives here
 
 This repo is public, and a reusable workflow in a public repo can be called
-from any owner. One copy serves `QFormative`, `bazinga-labs` and `amit-varde`.
-Two consequences:
+from any owner. One copy can serve an organization and several personal
+accounts at once. Two consequences:
 
 - **Secrets are passed by name.** `secrets: inherit` does not cross owners, so
   the caller hands over `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`
@@ -44,7 +45,7 @@ requests do not trigger it until this repo has a caller of its own.
 | Job | Runs on | Can |
 |---|---|---|
 | `review` | PR opened, ready for review, reopened, or pushed to (every push, decided 2026-12-06) | Read the code, post inline comments and one summary comment |
-| `respond` | A comment containing `@claude` from an owner, member or collaborator (`claude.yml` callers only — not roiq-app-demo) | Read, comment, and push commits to the PR branch |
+| `respond` | A comment containing `@claude` from an owner, member or collaborator (`claude.yml` callers only — not `claude-no-respond.yml` ones) | Read, comment, and push commits to the PR branch |
 
 `review` skips drafts, pull requests from forks and pull requests opened by
 bots. A fork's pull request gets no secrets anyway, and its text is untrusted
@@ -80,10 +81,10 @@ comment is not a thread and blocks nothing.
 1. Install the Claude GitHub App on the owner: <https://github.com/apps/claude>.
    With `id-token: write`, the action uses the App's token, so comments come
    from `claude[bot]`.
-2. Set the secret, `CLAUDE_CODE_OAUTH_TOKEN`. An org (`QFormative`) sets it
-   once as an organization secret; a personal account sets it per repo.
+2. Set the secret, `CLAUDE_CODE_OAUTH_TOKEN`. An organization sets it once as
+   an organization secret; a personal account sets it per repo.
 3. Copy `gh/workflows/claude.yml` (or `claude-no-respond.yml` for a repo that
-   should never let Claude push, as roiq-app-demo does) and open a pull
+   should never let Claude push) and open a pull
    request. Expect the review on that first pull request to fail: the action
    exchanges its token through the Claude App only when the workflow file
    matches the one on the default branch, and on this pull request it does
@@ -91,11 +92,11 @@ comment is not a thread and blocks nothing.
 
 ## Finding a repo with no coverage
 
-`QFormative/qf-dev-tools`' weekly governance check runs
-[`bin/qf-claude-gap`](https://github.com/QFormative/qf-dev-tools/blob/main/bin/qf-claude-gap),
-which looks for `.github/workflows/claude.yml` on every active QFormative
-repo's default branch and files a Linear issue, labeled `claude-yml-missing`
-on the `ROI` team, for each one missing it — resolved automatically once the
-file lands. It replaces the coverage [Cursor Bugbot's auto-enable](https://github.com/QFormative/qf-dev-tools/blob/main/docs/cursor_bugbot.md)
-used to give for free. It only covers QFormative; `amit-varde` and
-`bazinga-labs` repos are added to review by hand.
+Nothing here finds the repos that never opted in: a reusable workflow only
+knows about the repos that already call it. That gap is yours to close, with
+a scheduled check of your own against the owner — list the active repos, look
+for `.github/workflows/claude.yml` on each default branch, and raise a ticket
+for every repo missing it, resolved automatically once the file lands.
+
+Worth automating for an organization, where repos appear faster than anyone
+notices. A personal account is usually small enough to add by hand.
