@@ -20,7 +20,10 @@
 #   2. every bash \[ has a matching \], and no escape sits outside a pair
 #   3. the zsh string carries no raw escape byte and no %{ %} to mis-pair
 #   4. zsh's own prompt expansion produces the colors and the plain text
-#   5. bash's ${PS1@P}, where the bash running this is new enough
+#   5. the guard-stripping logic itself, on every bash including 3.2, then
+#      bash's own ${PS1@P} where the bash running this is new enough -- the
+#      first half exists because a 4.4-gated check skips on macOS and on 3.2,
+#      so a broken assertion there is invisible until the Linux runner sees it
 #   6. a REAL interactive shell through a pty -- the only proof that bash 3.2,
 #      which macOS still ships, consumes the \[ \] guards rather than printing
 #      them
@@ -110,6 +113,13 @@ rp() {
 }
 strip_sgr() { sed 's/'"$(printf '\033')"'\[[0-9;]*m//g'; }
 
+SOH="$(printf '\001')"; STX="$(printf '\002')"; ESC="$(printf '\033')"
+# When bash expands a prompt it turns \[ into \001 and \] into \002, marking
+# the region between them as one readline does NOT count. Each region has to be
+# removed WHOLE: deleting just the two marker bytes leaves every escape sitting
+# in the string, so a grep for ESC then always matches and asserts nothing.
+strip_guards() { sed "s/${SOH}[^${STX}]*${STX}//g"; }
+
 WANT_BASH='\[\e[0;33m\]\u\[\e[0m\]\[\e[0;32m\]@\h\[\e[0m\] : \[\e[0;37m\]\W\[\e[0m\] : '
 WANT_ZSH='%F{3}%n%f%F{2}@%m%f : %F{7}%1~%f : '
 
@@ -169,17 +179,32 @@ if [ "$HAVE_ZSH" -eq 1 ]; then
 fi
 
 # --- 5. bash's ${PS1@P}, where this bash is new enough -----------------------
+# Two halves, deliberately. The first runs on EVERY bash, 3.2 included: it
+# feeds strip_guards a string shaped exactly as ${PS1@P} produces one and
+# checks the ASSERTION LOGIC. Without it, the only exercise of that logic sits
+# behind a bash 4.4 gate -- so it skips on macOS and on every 3.2 machine, and
+# a version of this group that asserted nothing at all stayed green locally and
+# failed only on the Linux runner. That is exactly what happened once.
 echo "5. bash expands it"
+synth="$WANT_BASH"
+synth="${synth//\\[/$SOH}"
+synth="${synth//\\]/$STX}"
+synth="${synth//\\e/$ESC}"
+check "the guard stripper leaves no escape outside a region" \
+    "$(printf '%s' "$synth" | strip_guards | LC_ALL=C grep -q "$ESC" && echo 1 || echo 0)"
+eq "and leaves exactly the plain prompt text" \
+    '\u@\h : \W : ' "$(printf '%s' "$synth" | strip_guards)"
+
 if [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 4 ]; }; then
     PS1="$PS1B"
     exp="${PS1@P}"
-    # bash marks a guarded region with \001 ... \002 for readline.
-    bad=0
-    printf '%s' "$exp" | LC_ALL=C tr -d '\001\002' | LC_ALL=C grep -q "$(printf '\033')" && bad=1
-    check "every escape is inside a readline-invisible region" "$bad"
+    check "every escape is inside a readline-invisible region" \
+        "$(printf '%s' "$exp" | strip_guards | LC_ALL=C grep -q "$ESC" && echo 1 || echo 0)"
+    # Every SGR lives inside a guard, so what is left needs no stripping: it
+    # must already be the plain text, byte for byte.
     eq "the visible text is right" \
         "$(id -un)@$(hostname -s 2>/dev/null || hostname) : $(basename "$PWD") : " \
-        "$(printf '%s' "$exp" | LC_ALL=C tr -d '\001\002' | strip_sgr)"
+        "$(printf '%s' "$exp" | strip_guards)"
 else
     echo "  skip \${PS1@P} needs bash 4.4+ (this is ${BASH_VERSION}); group 6 covers 3.2"
 fi
