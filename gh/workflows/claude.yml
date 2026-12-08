@@ -5,13 +5,13 @@
 # -----------------------------------------------------------------------------
 # Same file in every repo. Per repo, change only:
 #   * the secret: decided 2026-12-06, CLAUDE_CODE_OAUTH_TOKEN (a subscription
-#     token from `claude setup-token`, not a metered API key). QFormative sets
-#     it once as an org secret; amit-varde and bazinga-labs set it per repo.
+#     token from `claude setup-token`, not a metered API key). An organization
+#     sets it once as an org secret; a personal account sets it per repo.
 #   * extra_instructions, if the repo has no CLAUDE.md to carry its rules
-#   * roiq-app-demo ONLY: use claude-no-respond.yml (this file without the two
-#     comment triggers) instead of this one. Base44 syncs main both ways, and
-#     an "@claude fix it" push mid-build is the collision its CLAUDE.md warns
-#     about, so that repo gets automatic review only, never @claude.
+#   * a repo whose default branch an external builder syncs both ways: use
+#     claude-no-respond.yml (this file without the two comment triggers)
+#     instead of this one. An "@claude fix it" push mid-build collides with
+#     that sync, so such a repo gets automatic review only, never @claude.
 #
 # synchronize is in the trigger (decided 2026-12-06: re-review every push, not
 # on request). The reusable workflow's own concurrency group cancels a review
