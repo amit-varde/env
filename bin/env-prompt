@@ -1,0 +1,405 @@
+#!/usr/bin/env bash
+# =============================================================================
+# File:        bin/env-prompt
+# =============================================================================
+#
+# DESCRIPTION: Show, preview and set the colors and layout of the shell prompt
+#   The prompt itself is built by lib/init-prompt.bash, which env.sh sources
+#   into every interactive bash and zsh. This command is how you look at that
+#   configuration and change it. The settings live as ENV_PROMPT_* exports in
+#   the repo's git-ignored .env.host, so they are per-machine and never
+#   published.
+#
+#   Default prompt: the user in yellow, @host in green, a short path in white,
+#   with " : " between them.
+#
+#   This command cannot change the prompt of the shell you run it from -- it is
+#   a separate process. Open a new shell, or run `so`, to see a change.
+#
+# OPTIONS:
+#   --show                  The live settings, what the engine makes of each,
+#                           and the prompt string for both shells. The default
+#                           when no option is given.
+#   --preview [bash|zsh]    Draw the prompt, colors and all, without touching
+#                           this or any other shell. Defaults to your shell.
+#   --list-colors           Every color token, printed in its own color.
+#   --set KEY=VALUE ...     Write settings to .env.host. Every value is checked
+#                           before anything is written, so a typo changes
+#                           nothing. Re-running the same --set reports
+#                           "unchanged" and writes nothing.
+#   --shell bash|zsh        Which shell --preview and --show are about.
+#   -y, --yes               Create .env.host if it is missing (see below).
+#   -h, --help              This text.
+#
+#   --set keys:
+#     user host path sep prefix     a color token, for that part of the prompt
+#     separator                     text between the parts (default " : ")
+#     suffix                        text after the last separator, e.g. '$ '
+#     style                         short (last directory) or full (whole path)
+#     on | off                      turn the configurable prompt on or off
+#     ENV_PROMPT_<NAME>             any setting, by its full name
+#
+#   Color tokens are lowercase: black red green yellow blue magenta cyan white;
+#   bblack..bwhite, bright-<name> and bold-<name> for the bright forms; default,
+#   none or off for no color; or any number from 0 to 255 on a 256-color
+#   terminal. `--list-colors` prints them.
+#
+#   A separator or suffix may not contain " ` $ \ or a newline. It has to
+#   survive being re-read from .env.host by a shell, and none of those are
+#   needed to separate two words.
+#
+#   Creating .env.host: `setup-env.sh --only host` skips that file once it
+#   exists, so a file created here would leave WORK, DL, DOCS and EDITOR_APP
+#   permanently unwritten, breaking go_project and the $WORK aliases long
+#   afterwards. So --set refuses to create it and says to run that step first.
+#   -y creates it anyway, recording in the file what is missing.
+#
+# EXAMPLES:
+#   env-prompt                              # what the prompt is set to now
+#   env-prompt --list-colors                # the tokens to choose from
+#   env-prompt --preview zsh                # draw it, without changing anything
+#   env-prompt --set user=red path=bcyan    # change two colors
+#   env-prompt --set separator=' | ' style=full
+#   env-prompt --set off                    # leave PS1 to the rc file
+#
+# EXIT CODES:
+#   0 - Success (including a --set that changed nothing)
+#   1 - Usage error, .env.host missing without -y, or it is not writable
+#   2 - A bad value: an unknown color, a bad style, or a forbidden character
+#
+# USAGE:
+#   env-prompt [--show | --preview [bash|zsh] | --list-colors | --set K=V ...]
+# =============================================================================
+set -uo pipefail
+
+: "${BU:=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd)}"
+# shellcheck source=../lib/common.bash
+source "$BU/lib/common.bash"
+handle_help "$@"
+
+# backup() and bak_name() read $STAMP with no default, and only setup-env.sh
+# sets it. bin/cursor-sync and bin/create-work-shortcuts do the same.
+STAMP="$(date +%Y%m%d-%H%M%S)"
+
+# The engine. Sourcing it is safe: env_prompt_apply is a hard no-op in a
+# non-interactive shell, so it cannot touch anything here.
+# shellcheck source=../lib/init-prompt.bash
+source "$BU/lib/init-prompt.bash"
+
+HOST_FILE="$BU/.env.host"
+EP_BEGIN='# >>> prompt (env-prompt) >>>'
+EP_END='# <<< prompt (env-prompt) <<<'
+EP_VARS='ENV_PROMPT ENV_PROMPT_COLOR_USER ENV_PROMPT_COLOR_HOST ENV_PROMPT_COLOR_PATH ENV_PROMPT_COLOR_SEP ENV_PROMPT_COLOR_PREFIX ENV_PROMPT_SEPARATOR ENV_PROMPT_PATH_STYLE ENV_PROMPT_SUFFIX'
+
+usage_err() { err "$1"; info "env-prompt --help for usage"; exit 1; }
+value_err() { err "$1"; exit 2; }
+
+# The built-in default of each setting. Must agree with lib/init-prompt.bash;
+# tests/test-prompt.sh checks that it does.
+ep_default() {
+    case "$1" in
+        ENV_PROMPT)              printf 'on' ;;
+        ENV_PROMPT_COLOR_USER)   printf 'yellow' ;;
+        ENV_PROMPT_COLOR_HOST)   printf 'green' ;;
+        ENV_PROMPT_COLOR_PATH)   printf 'white' ;;
+        ENV_PROMPT_COLOR_SEP)    printf 'default' ;;
+        ENV_PROMPT_COLOR_PREFIX) printf 'cyan' ;;
+        ENV_PROMPT_SEPARATOR)    printf ' : ' ;;
+        ENV_PROMPT_PATH_STYLE)   printf 'short' ;;
+        ENV_PROMPT_SUFFIX)       printf '' ;;
+    esac
+}
+
+ep_kind() {
+    case "$1" in
+        ENV_PROMPT)            printf 'onoff' ;;
+        ENV_PROMPT_PATH_STYLE) printf 'style' ;;
+        ENV_PROMPT_COLOR_*)    printf 'color' ;;
+        *)                     printf 'text' ;;
+    esac
+}
+
+# Separator and suffix are written with ${VAR-default}, the rest with
+# ${VAR:-default}: for those two an empty value is a real choice, so an
+# exported empty string must win rather than fall back to the default.
+ep_colon() {
+    case "$1" in
+        ENV_PROMPT_SEPARATOR|ENV_PROMPT_SUFFIX) printf '' ;;
+        *)                                      printf ':' ;;
+    esac
+}
+
+# The full variable name a --set key means, or nothing when it means none.
+ep_var_for() {
+    case "$1" in
+        user)      printf 'ENV_PROMPT_COLOR_USER' ;;
+        host)      printf 'ENV_PROMPT_COLOR_HOST' ;;
+        path)      printf 'ENV_PROMPT_COLOR_PATH' ;;
+        sep)       printf 'ENV_PROMPT_COLOR_SEP' ;;
+        prefix)    printf 'ENV_PROMPT_COLOR_PREFIX' ;;
+        separator) printf 'ENV_PROMPT_SEPARATOR' ;;
+        style)     printf 'ENV_PROMPT_PATH_STYLE' ;;
+        suffix)    printf 'ENV_PROMPT_SUFFIX' ;;
+        ENV_PROMPT_*|ENV_PROMPT) printf '%s' "$1" ;;
+    esac
+}
+
+ep_live() { eval "printf '%s' \"\${$1-}\""; }
+
+# The value this setting has inside .env.host's block, or nothing. Parsed, never
+# sourced: .env.host is per-machine and may have been hand-edited, and a config
+# file must not be able to run commands. Same reasoning as env_conf_get.
+ep_file_get() {
+    [ -f "$HOST_FILE" ] || return 0
+    sed -n 's/^export '"$1"'="\${'"$1"':*-\(.*\)}"$/\1/p' "$HOST_FILE" | tail -1
+}
+
+# Is this value one the engine will actually honour?
+ep_value_ok() { # VAR VALUE -> 0 ok, 1 not
+    case "$(ep_kind "$1")" in
+        color) env_prompt_index "$2"; [ "$_EP_OK" -eq 1 ] ;;
+        style) case "$2" in short|full) return 0 ;; *) return 1 ;; esac ;;
+        onoff) case "$2" in on|off) return 0 ;; *) return 1 ;; esac ;;
+        text)  case "$2" in *['"`$\']*|*'
+'*) return 1 ;; *) return 0 ;; esac ;;
+    esac
+}
+
+# ---- modes ------------------------------------------------------------------
+
+mode_list_colors() {
+    local n
+    printf '%sColor tokens for env-prompt --set%s\n\n' "$COLOR_HEADER" "$RESET"
+    for n in black red green yellow blue magenta cyan white; do
+        env_prompt_index "$n"
+        printf '  \033[0;3%sm%-10s\033[0m  %-34s 0;3%s\n' \
+            "$_EP_IDX" "$n" "b$n, bright-$n, bold-$n" "$_EP_IDX"
+    done
+    printf '\n'
+    for n in bblack bred bgreen byellow bblue bmagenta bcyan bwhite; do
+        env_prompt_index "$n"
+        printf '  \033[1;3%sm%-10s\033[0m  %-34s 1;3%s\n' \
+            "$_EP_IDX" "$n" "(bright form of ${n#b})" "$_EP_IDX"
+    done
+    printf '\n  %-10s  %s\n' "default" "no color at all; also 'none' or 'off'"
+    printf '  %-10s  %s\n' "0-255" "any number, on a 256-color terminal"
+    printf '\n  Tokens are lowercase. --set lowercases what you give it.\n'
+}
+
+mode_show() {
+    local v live file eff rc=0 note
+    printf '%sPrompt settings%s  (%s)\n\n' "$COLOR_HEADER" "$RESET" "$HOST_FILE"
+    printf '  %-24s %-12s %-12s %s\n' SETTING 'IN SHELL' 'IN FILE' 'IN USE'
+    for v in $EP_VARS; do
+        live="$(ep_live "$v")"
+        file="$(ep_file_get "$v")"
+        eff="$live"
+        [ -n "$eff" ] || eff="$file"
+        [ -n "$eff" ] || eff="$(ep_default "$v")"
+        note=""
+        if [ -n "$eff" ] && ! ep_value_ok "$v" "$eff"; then
+            note="  <- not valid, so it is ignored"
+            rc=2
+        fi
+        printf '  %-24s %-12s %-12s %s%s\n' \
+            "$v" "${live:--}" "${file:--}" "${eff:-\"\"}" "$note"
+    done
+    printf '\n  %sbash%s  ' "$COLOR_BRANCH" "$RESET"
+    env_prompt_render bash "${ENV_PROMPT_PREFIX-}"; printf '%s\n' "$_EP_PS1"
+    printf '  %szsh%s   ' "$COLOR_BRANCH" "$RESET"
+    env_prompt_render zsh "${ENV_PROMPT_PREFIX-}";  printf '%s\n' "$_EP_PS1"
+    if [ "$rc" -ne 0 ]; then
+        printf '\n'
+        err "A setting above is not valid, so the engine renders that part uncolored."
+        info "Valid tokens: env-prompt --list-colors"
+    fi
+    return "$rc"
+}
+
+mode_preview() {
+    local dialect="$1" s esc hn
+    esc="$(printf '\033')"
+    if [ "$dialect" = zsh ]; then
+        env_prompt_render zsh "${ENV_PROMPT_PREFIX-}"
+        if have zsh; then
+            # zsh's own prompt expansion. The only honest way to show %F, and
+            # cheaper than re-implementing it here and getting it subtly wrong.
+            zsh -f -c 'p=$1; print -rn -- "${(%)p}"' _ "$_EP_PS1"
+            printf '%s<- end of prompt\n' "$RESET"
+            return 0
+        fi
+        warn "zsh is not installed; showing the bash rendering (the colors are the same)"
+        dialect=bash
+    fi
+    env_prompt_render bash "${ENV_PROMPT_PREFIX-}"
+    s="$_EP_PS1"
+    # The \[ \] guards exist for a line editor. There is none here, so drop them.
+    s="${s//\\[/}"
+    s="${s//\\]/}"
+    s="${s//\\e/$esc}"
+    s="${s//\\u/${USER:-$(id -un)}}"
+    hn="${HOSTNAME:-$(hostname 2>/dev/null)}"
+    s="${s//\\h/${hn%%.*}}"
+    s="${s//\\W/${PWD##*/}}"
+    s="${s//\\w/$PWD}"
+    printf '%s%s<- end of prompt\n' "$s" "$RESET"
+}
+
+mode_set() {
+    local i n v val cur st new wrote=0
+    [ "${#SET_KEYS[@]}" -gt 0 ] || usage_err "--set needs at least one KEY=VALUE"
+
+    # 1. Resolve and check EVERY pair before touching the file, so a typo in the
+    #    third of three settings leaves the first two unwritten too.
+    i=0
+    while [ "$i" -lt "${#SET_KEYS[@]}" ]; do
+        n="${SET_KEYS[$i]}"
+        val="${SET_VALS[$i]}"
+        v="$(ep_var_for "$n")"
+        [ -n "$v" ] || usage_err "unknown setting: $n (env-prompt --help lists them)"
+        if [ "$(ep_kind "$v")" = color ] || [ "$(ep_kind "$v")" = style ] \
+           || [ "$(ep_kind "$v")" = onoff ]; then
+            val="$(printf '%s' "$val" | tr '[:upper:]' '[:lower:]')"
+        fi
+        if ! ep_value_ok "$v" "$val"; then
+            case "$(ep_kind "$v")" in
+                color) value_err "$n=$val is not a known color (try: env-prompt --list-colors)" ;;
+                style) value_err "$n=$val is not a path style (short or full)" ;;
+                onoff) value_err "$n=$val must be on or off" ;;
+                text)  value_err "$n may not contain \" \` \$ \\ or a newline" ;;
+            esac
+        fi
+        SET_VARS[$i]="$v"
+        SET_VALS[$i]="$val"
+        i=$((i + 1))
+    done
+
+    # 2. The file has to exist already. See "Creating .env.host" in --help.
+    if [ ! -f "$HOST_FILE" ]; then
+        if [ "$ASSUME_YES" -ne 1 ]; then
+            err "$HOST_FILE does not exist, and creating it here would stop"
+            err "'setup-env.sh --only host' from ever writing WORK, DL and DOCS."
+            info "Run:  setup-env.sh --only host     then this command again."
+            info "Or pass -y to create it anyway, without those paths."
+            exit 1
+        fi
+        {
+            printf '#!/usr/bin/env bash\n'
+            printf '# -----------------------------------------------------------------------------\n'
+            printf '# File: env/.env.host\n'
+            printf '# Description: Host-specific settings (git-ignored, one per machine)\n'
+            printf '# -----------------------------------------------------------------------------\n'
+            printf '# Sourced by env.sh before everything else. Values already exported in your\n'
+            printf '# shell win over these defaults.\n'
+            printf '#\n'
+            printf '# Created by `env-prompt -y`, so it has NO path defaults. setup-env.sh skips\n'
+            printf '# this file once it exists, so WORK, DL, DOCS and EDITOR_APP are missing and\n'
+            printf '# will stay missing. Add them yourself, or delete this file and run\n'
+            printf '#   setup-env.sh --only host\n'
+            printf '# -----------------------------------------------------------------------------\n'
+        } > "$HOST_FILE" || usage_err "cannot write $HOST_FILE"
+        warn "Created $HOST_FILE with no WORK/DL/DOCS; see the note inside it."
+        wrote=1
+    fi
+    [ -w "$HOST_FILE" ] || usage_err "$HOST_FILE is not writable"
+
+    # 3. Effective value per setting: what was just asked for, else what the
+    #    file already said, else the built-in default. That is what makes
+    #    `--set user=red` keep a host color set an hour ago.
+    #
+    #    Built beside the file rather than over it, so that re-running the same
+    #    --set costs no backup and leaves no .bak-<stamp> clutter behind.
+    new="$(mktemp "${TMPDIR:-/tmp}/env-prompt.XXXXXX")" || usage_err "cannot create a temp file"
+    cp "$HOST_FILE" "$new" || { rm -f "$new"; usage_err "cannot read $HOST_FILE"; }
+    st="$({
+        printf '%s\n' "$EP_BEGIN"
+        printf '# The interactive prompt, read by lib/init-prompt.bash.\n'
+        printf '#   env-prompt --list-colors        env-prompt --set user=red\n'
+        for v in $EP_VARS; do
+            cur=""
+            i=0
+            while [ "$i" -lt "${#SET_KEYS[@]}" ]; do
+                [ "${SET_VARS[$i]}" = "$v" ] && cur="${SET_VALS[$i]}"
+                i=$((i + 1))
+            done
+            if [ -z "$cur" ]; then
+                cur="$(ep_file_get "$v")"
+                [ -n "$cur" ] || cur="$(ep_default "$v")"
+            fi
+            printf 'export %s="${%s%s-%s}"\n' "$v" "$v" "$(ep_colon "$v")" "$cur"
+        done
+        printf '%s\n' "$EP_END"
+    } | upsert_block "$new" "$EP_BEGIN" "$EP_END")"
+
+    if cmp -s "$HOST_FILE" "$new"; then
+        rm -f "$new"
+        ok "$HOST_FILE (unchanged)"
+        info "This cannot change the shell you are in. Open a new one, or run 'so'."
+        return 0
+    fi
+
+    # 4. Only now is there something worth keeping a copy of. backup() records
+    #    it in ~/.setup-env.log, like every other change this repo makes. A file
+    #    this command created moments ago is not worth a backup of its own.
+    [ "$wrote" -eq 1 ] || backup "$HOST_FILE"
+    cat "$new" > "$HOST_FILE" || { rm -f "$new"; usage_err "cannot write $HOST_FILE"; }
+    rm -f "$new"
+
+    ok "$HOST_FILE ($st)"
+    [ "$wrote" -eq 1 ] && info "Remember the missing paths noted in that file."
+    info "This cannot change the shell you are in. Open a new one, or run 'so'."
+    return 0
+}
+
+# ---- arguments --------------------------------------------------------------
+
+MODE=""
+SHELL_SEL=""
+ASSUME_YES=0
+SET_KEYS=()
+SET_VALS=()
+SET_VARS=()
+
+set_mode() {
+    [ -z "$MODE" ] || [ "$MODE" = "$1" ] || usage_err "one mode at a time ($MODE and $1)"
+    MODE="$1"
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --show)        set_mode show ;;
+        --preview)     set_mode preview ;;
+        --list-colors) set_mode list ;;
+        --set)         set_mode set ;;
+        --shell)
+            SHELL_SEL="${2:-}"
+            [ -n "$SHELL_SEL" ] || usage_err "--shell needs bash or zsh"
+            shift ;;
+        -y|--yes)      ASSUME_YES=1 ;;
+        bash|zsh)      SHELL_SEL="$1" ;;
+        on|off)        set_mode set; SET_KEYS+=(ENV_PROMPT); SET_VALS+=("$1") ;;
+        -*)            usage_err "unknown option: $1" ;;
+        *=*)           set_mode set; SET_KEYS+=("${1%%=*}"); SET_VALS+=("${1#*=}") ;;
+        *)             usage_err "unexpected argument: $1" ;;
+    esac
+    shift
+done
+
+case "$SHELL_SEL" in
+    ''|bash|zsh) ;;
+    *) usage_err "--shell takes bash or zsh, not $SHELL_SEL" ;;
+esac
+
+[ -n "$MODE" ] || MODE=show
+
+if [ -z "$SHELL_SEL" ]; then
+    env_prompt_dialect
+    SHELL_SEL="$_EP_DIALECT"
+fi
+
+case "$MODE" in
+    show)    mode_show ;;
+    preview) mode_preview "$SHELL_SEL" ;;
+    list)    mode_list_colors ;;
+    set)     mode_set ;;
+esac

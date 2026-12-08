@@ -241,6 +241,18 @@ shellcheck`, then:
   fall between the two steps are named, that each documented exclusion is not,
   that no tracked file carrying a `bash` or `sh` shebang is left out, and that
   the one `#!/bin/sh` script is reported as `sh` rather than checked as bash
+- `tests/test-prompt.sh` — the prompt's colour escapes. An unguarded escape in
+  `PS1` does not fail: the shell starts, then mis-counts the cursor column, and
+  the first command line long enough to wrap overwrites itself, with nothing on
+  screen pointing at the prompt. So the default string is asserted byte for
+  byte in both dialects *and* from both interpreters (the two shells disagree
+  about some parameter expansions), every bash `\[` is matched to a `\]` with no
+  escape outside a pair, the zsh string is checked to carry no raw escape and no
+  `%{` to mis-pair, and both are then run in a real interactive shell through a
+  pty — the only way to prove bash 3.2, which macOS still ships, consumes the
+  guards rather than printing them. It also checks that a bad colour name in
+  `.env.host` leaves a usable prompt and prints nothing, and that
+  `bin/env-prompt` validates before it writes
 - `tests/test-yaml-subset.sh` — `lib/yaml-subset.bash`, the one yaml parser
   here, reads its two subsets exactly and refuses every line outside them. The
   lists-off half is a regression guard: extracting the parser out of

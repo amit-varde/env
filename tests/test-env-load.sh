@@ -89,6 +89,7 @@ init-iterm2|elsewhere|group 5 below, which needs a fake HOME
 init-nvm|var|NVM_DIR
 init-paths|list|MANPATH:/usr/local/man
 init-project-aliases|fn|gen_project_aliases
+init-prompt|fn|env_prompt_apply
 init-pyenv|var|PYENV_ROOT
 init-terminal|fn|change_prompt'
 

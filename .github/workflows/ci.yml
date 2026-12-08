@@ -260,6 +260,15 @@ jobs:
       - name: alias file survives a hostile pre-existing alias
         run: ./tests/test-alias.sh
 
+      # A colour escape that the shell does not know is non-printing never fails
+      # loudly: the shell starts, then mis-counts the cursor column, and the
+      # first command line long enough to wrap overwrites itself. This asserts
+      # the bash \[ \] guards and the zsh %F escapes byte for byte, renders both
+      # in real interactive shells through a pty, and proves a bad colour name
+      # in .env.host still leaves a usable prompt and prints nothing.
+      - name: the prompt escapes so the line editor still counts
+        run: ./tests/test-prompt.sh
+
       # env.sh runs on every login. Nothing used to prove it loads at all, so a
       # fault in it reached a machine as two lines of warning and a half-built
       # environment. This loads the whole chain under zsh and bash, hostile
