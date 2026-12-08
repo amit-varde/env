@@ -3,9 +3,10 @@
 # Description: Claude Code PR review for this repo, automatic review only. The
 #              logic lives in amit-varde/env/.github/workflows/claude-review.yml.
 # -----------------------------------------------------------------------------
-# For roiq-app-demo only (decided 2026-12-06): no @claude comment trigger, so
-# Claude never pushes a commit while Base44 is mid-sync (see that repo's
-# CLAUDE.md, "Two-way sync with Base44"). Everywhere else, use claude.yml.
+# For a repo whose default branch an external builder syncs both ways
+# (decided 2026-12-06): no @claude comment trigger, so Claude never pushes a
+# commit while that sync is mid-build (see that repo's own CLAUDE.md).
+# Everywhere else, use claude.yml.
 #
 # Per repo, change only:
 #   * the secret: CLAUDE_CODE_OAUTH_TOKEN (a subscription token, from

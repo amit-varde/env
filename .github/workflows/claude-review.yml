@@ -1,10 +1,11 @@
 # -----------------------------------------------------------------------------
 # File: env/.github/workflows/claude-review.yml
 # Description: Reusable Claude Code pull request review, called by every repo
-#              that wants it (QFormative, amit-varde, bazinga-labs).
+#              that wants it, under any owner.
 # -----------------------------------------------------------------------------
 # Why here: env is public, and a public repo's reusable workflow can be called
-# from any owner. One copy serves all three accounts. Callers pass secrets
+# from any owner. One copy serves every account that calls it, an organization
+# and personal accounts alike. Callers pass secrets
 # explicitly, because `secrets: inherit` does not cross owners. Callers pin a
 # tag (vMM.NN.pp), so a change here reaches a repo only when its pin moves.
 #
@@ -14,9 +15,9 @@
 #            Each new run cancels the previous one on the same PR.
 #   respond  "@claude ..." in a PR or issue comment, from a trusted author only.
 #            Has contents: write, so it can push commits a caller asks for; a
-#            caller that should stay review-only (decided for roiq-app-demo,
-#            which syncs both ways with Base44) omits the comment triggers
-#            instead of relying on this job to refuse.
+#            caller that should stay review-only (decided for a repo whose
+#            default branch an external builder syncs both ways) omits the
+#            comment triggers instead of relying on this job to refuse.
 #
 # The rubric below is the one in claude/skills/gu-pr-review/SKILL.md. Keep the
 # two aligned: one is the local review, the other the CI review.
@@ -44,8 +45,8 @@ on:
 jobs:
   review:
     # No drafts, no fork PRs (secrets are not available to them, and an
-    # outside PR is untrusted prompt input), no bot PRs (dependabot,
-    # base44-builder).
+    # outside PR is untrusted prompt input), no bot PRs (dependabot, and an
+    # external builder's sync bot).
     if: >-
       github.event_name == 'pull_request' &&
       !github.event.pull_request.draft &&
@@ -61,7 +62,7 @@ jobs:
       pull-requests: write
       id-token: write
     steps:
-      # Submodules stay out: they are private (they need ROIQ_LIB_TOKEN) and
+      # Submodules stay out: they are private (they need their own token) and
       # each one is reviewed in its own repo. A gitlink move shows in the diff.
       - uses: actions/checkout@v4
         with:

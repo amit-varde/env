@@ -73,7 +73,7 @@ run() { # run the script; stdout in OUT, stderr in $T/err, status in RC
 fp() { ssh-keygen -lf "$1" 2>/dev/null | awk '{print $2}'; }
 
 # The comment carries a host name on purpose: the scrub is what keeps it out.
-ssh-keygen -q -t ed25519 -N '' -C 'user@a-private-host.internal' -f "$HOME/.ssh/id_ed25519" </dev/null
+ssh-keygen -q -t ed25519 -N '' -C 'user@a-private-host.internal' -f "$HOME/.ssh/id_ed25519" </dev/null  # env-scan:ignore - placeholder host, the very thing this test scrubs
 ED="$HOME/.ssh/id_ed25519.pub"
 
 echo "a key is exported under <user>.<host>.<label>"
@@ -131,7 +131,7 @@ echo
 echo "a rotated key overwrites its file"
 before="$(awk '{print $2}' "$OUTDIR/amit.mbp.id_ed25519.pub")"
 rm -f "$HOME/.ssh/id_ed25519" "$ED"
-ssh-keygen -q -t ed25519 -N '' -C 'user@a-private-host.internal' -f "$HOME/.ssh/id_ed25519" </dev/null
+ssh-keygen -q -t ed25519 -N '' -C 'user@a-private-host.internal' -f "$HOME/.ssh/id_ed25519" </dev/null  # env-scan:ignore - placeholder host, the very thing this test scrubs
 run --user amit --host mbp
 check "it is reported as updated" "$(has "$OUT" "updated ssh/pubkeys/amit.mbp.id_ed25519.pub")"
 check "the stored blob changed" "$([ "$(awk '{print $2}' "$OUTDIR/amit.mbp.id_ed25519.pub")" != "$before" ] && echo 0 || echo 1)"
