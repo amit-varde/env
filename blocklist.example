@@ -5,6 +5,17 @@
 # Consumed by bin/env-scan (and so by scripts/scan.sh and the pre-commit hook)
 # and by scripts/export-*.sh. Put your employer, project and host names here:
 # this file is the only thing standing between those names and a public commit.
+#
+# Two ways this list goes quietly missing, both worth knowing before you rely
+# on it (docs/privacy.md, "Your own terms"):
+#   1. It is per-checkout. A git worktree is a separate checkout, so the
+#      blocklist category is skipped there unless you copy this file into it.
+#   2. CI reads a separate copy, the ENV_BLOCKLIST repository secret. Editing
+#      the file does not update the secret. Keep them in step:
+#        grep -vE '^[[:space:]]*(#|$)' .blocklist.local \
+#          | gh secret set ENV_BLOCKLIST -R <owner>/<repo>
+# In both cases the scan still passes, and says nothing about the category it
+# skipped unless the run is otherwise clean. Absence looks like success.
 acme-corp
 internal-project-name
 your\.name@

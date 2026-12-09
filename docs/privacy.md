@@ -113,12 +113,26 @@ internal projects, host and domain names. `.blocklist.local` is git-ignored,
 which is unavoidable: a public repo cannot carry the list of names it must not
 mention. Two consequences worth being clear about:
 
-- **Without it, the blocklist category does nothing.** The scan says so when it
-  runs. The other four categories still work.
+- **Without it, the blocklist category does nothing.** The other four categories
+  still work. The scan says `no .blocklist.local so no blocklist check` — but
+  only on a clean run, and not under `-q`. A run that reports findings does not
+  mention the category it skipped, so a green-looking scan is not evidence that
+  your own terms were checked.
+- **It is per-checkout, so a worktree has none.** `blocklist_file` in
+  `lib/scan-patterns.bash` looks for the file in the checkout being scanned.
+  A git worktree is a separate checkout, so the category is skipped there
+  unless you copy the file in — and the copy then drifts from the original.
+  Copy it into each worktree you work in, and re-copy it after you edit either.
 - **CI cannot see it.** Add the same list as a repository secret named
   `ENV_BLOCKLIST` (Settings → Secrets and variables → Actions) and the workflow
   writes it before scanning. Secrets are not available to pull requests from
-  forks, so on those runs the blocklist category is skipped.
+  forks, so on those runs the blocklist category is skipped. The secret is a
+  second copy of the list and does not update itself: edit the file and the
+  secret in the same sitting, or CI silently checks a stale list.
+
+```bash
+grep -vE '^[[:space:]]*(#|$)' .blocklist.local | gh secret set ENV_BLOCKLIST -R <owner>/<repo>
+```
 
 The pre-commit hook on your own machine is therefore the real gate for your own
 terms. CI is the backstop for everything else.
