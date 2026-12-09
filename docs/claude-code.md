@@ -42,6 +42,7 @@ front doors — see [Setup → Tools](setup.md#tools) and [Shell](shell.md).
 | `claude/settings.local.json.example` | Shows how to turn Code Mode off locally |
 | `claude/skills/` | Skills exposed as `/commands` |
 | `claude/CLAUDE.md.example` | Optional starter for `~/.claude/CLAUDE.md` (your working preferences) |
+| `claude/rules-available/` | Optional rules, **off** until linked into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
 Claude Code reads **`~/.claude/settings.json` as user settings**. It does **not**
 honour `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` in a **project** `.claude/settings.json`
@@ -110,7 +111,7 @@ in the session; the banner often names the reason. Common requirements:
 | CLI version | **≥ 2.1.323** (`claude update`; `env-doctor` checks this) |
 | Surface | Interactive **terminal** `claude` |
 | Account | Claude subscription or Console; direct Anthropic API (no Bedrock, gateway, or custom `ANTHROPIC_BASE_URL` unless docs allow) |
-| Model | Opus 5.5, Sonnet 5.5, Haiku 5.5, or Fable 5.2 |
+| Model | Opus 5.5, Sonnet 5.5, Haiku 5.5, or Fable 5.2 (what Code Mode supports; which one to *pick* is [Model routing](claude-model-routing.md), and that page's optional rule asks for Fable to be left alone) |
 | Installation | Native Claude Code build (install via `env-install claude` or `tools/install_claude.sh`) |
 
 Version-specific extras (agent teams, mods with hooks, OpenTelemetry) are listed
@@ -190,6 +191,8 @@ In the **Claude Code settings and skills** section, `env-doctor` reports:
 - Whether the `gu-common` helper is linked (`FAIL` when missing: every `/gu-*`
   skill runs `~/.claude/skills/gu-common/bin/gu`)
 - **Code Mode** on/off and which layer set it
+- The optional **model routing rule** and **subagent default model** — off reads as `info`, not a
+  warning ([Model routing](claude-model-routing.md))
 - **`claude` version** versus 2.1.323
 
 Example when everything matches the default:
@@ -222,6 +225,7 @@ Anthropic's table for banner reasons:
 | Git/gh permission policy | `claude/settings.json` → `permissions` |
 | New skill | `claude/skills/<name>/SKILL.md` ([skills doc](claude-skills.md)) |
 | Personal instructions file | `~/.claude/CLAUDE.md` (from `CLAUDE.md.example` via setup) |
+| Model routing rule (optional) | link `claude/rules-available/model-routing.md` into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
 After doc or path changes, update [Customize](customize.md) and the index in
 [README](../README.md).
@@ -229,6 +233,7 @@ After doc or path changes, update [Customize](customize.md) and the index in
 ## Related
 
 - [Claude Code skills](claude-skills.md) — `/gu-*` and machine setup skills
+- [Model routing](claude-model-routing.md) — the optional routing rule and subagent default model
 - [Customize](customize.md) — first files to edit in a fork
 - [Setup](setup.md) — `setup-env.sh` steps and `env-doctor`
 - [Worktree flow](worktree-flow.md) — worktrees under `<repo>/.claude/worktrees/`

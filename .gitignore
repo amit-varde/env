@@ -231,9 +231,13 @@ claude/*
 !claude/agents/
 !claude/hooks/
 !claude/output-styles/
+!claude/rules-available/
 !claude/skills/
 claude/skills/synced/
 claude/skills/.trash/
+# claude/rules/ stays ignored on purpose: Claude Code auto-loads every .md there,
+# so a tracked file would be on for everyone. Opting in links one in (see
+# docs/claude-model-routing.md), and that link must stay untracked.
 
 # Claude Code write markers (appear in several places)
 .cc-writes/

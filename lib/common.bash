@@ -1283,6 +1283,42 @@ ssh_authorize_keys() {
     [ "$n" -eq 0 ] || info "$n key(s) added to $AK"
 }
 
+# The optional model routing rule. Claude Code auto-loads every .md in
+# ~/.claude/rules, so the link IS the switch: linked means on in every session,
+# removed means off. Which is why the rule is tracked under claude/rules-available/
+# and claude/rules/ stays git-ignored - a tracked rules/ file would be on for
+# everyone who pulls, and ~/.claude is the repo's claude/ folder in the normal
+# layout. Default no, and a run that cannot ask (-y, no terminal) leaves it off,
+# so installing env never changes how anyone's models are chosen.
+claude_optional_rule() {
+    local claude_home="$1" rule=model-routing.md src link
+    src="$ENV_LINK_DIR/claude/rules-available/$rule"
+    link="$claude_home/rules/$rule"
+    if [ ! -f "$src" ]; then
+        # Same reason the skill loop walks ENV_LINK_DIR: a link into this
+        # worktree would dangle the moment the worktree goes.
+        [ "$ENV_LINK_DIR" = "$ENV_DIR" ] || [ ! -f "$ENV_DIR/claude/rules-available/$rule" ] \
+            || info "The model routing rule exists only in this worktree; a later run links it, once its branch is in the main checkout."
+        return 0
+    fi
+    if [ -L "$link" ]; then
+        [ "$(readlink "$link")" = "$src" ] && { ok "Model routing rule on ($link)"; return 0; }
+        link_to "$src" "$link"
+        return 0
+    fi
+    if [ -e "$link" ]; then
+        warn "$link is a real file, not the repo's rule. Leaving it alone; delete it and re-run to link the repo's."
+        return 0
+    fi
+    if confirm "Turn on the optional model routing rule for Claude (cheaper models for simple subagent work; off by default)?" N; then
+        mkdir -p "$claude_home/rules" || return 1
+        link_to "$src" "$link"
+        info "Rule on for every session. Turn it off with: rm \"$link\" - see docs/claude-model-routing.md"
+    else
+        info "Model routing rule left off. Turn it on any time: ln -s \"$src\" \"$link\""
+    fi
+}
+
 do_claude() {
     step "Claude Code settings and skills"
     need_checkout || return 0
@@ -1333,6 +1369,10 @@ do_claude() {
             mkdir -p "$CLAUDE_HOME" && cp "$TPL" "$CLAUDE_HOME/CLAUDE.md" && { ok "Installed ~/.claude/CLAUDE.md from claude/CLAUDE.md.example"; setup_log "CLAUDE installed ~/.claude/CLAUDE.md from the example"; }
         fi
     fi
+
+    # Reached in both layouts: ~/.claude as the repo's claude/ folder returns above
+    # only when it points into a worktree, which is the one case to skip.
+    claude_optional_rule "$CLAUDE_HOME"
 }
 
 do_cursor() {

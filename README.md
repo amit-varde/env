@@ -74,6 +74,7 @@ git submodule, and audits that pin with `pin-env-repo.sh verify`. See
 | [Cursor](docs/cursor.md) | `cursor-ide` (open in IDE mode) and `cursor-sync` (shared settings) |
 | [Claude Code](docs/claude-code.md) | Shared `claude/settings.json`, Code Mode default, local opt-out, permissions, sandbox, and `env-doctor` checks |
 | [Claude Code skills](docs/claude-skills.md) | The `/commands` in `claude/skills/`, grouped: repo health across `$WORK`, branches and worktrees, changes and pull requests, GitHub project work, access and machine setup |
+| [Claude model routing](docs/claude-model-routing.md) | The optional model routing rule in `claude/rules-available/`, the subagent default model, and what can and cannot actually pin a model choice — all off by default |
 | [gu](docs/gu.md) | The command half of the `/gu-*` skills, git utils (like `bu` and `fu`), its `gu-<command>` / `gu-<skill>` / `gu-<skill>-all` aliases, and the one scope and option convention they all follow |
 | [Claude pull request review](docs/claude-review.md) | The reusable review workflow in `.github/workflows/claude-review.yml`, the caller each repo copies from `gh/workflows/claude.yml`, and how it gates a merge |
 | [GitHub repo settings](docs/github.md) | Branch protection as config: the rulesets in `gh/branchset_rules.yaml` applied with `gh_ruleset.sh`, and the pull request templates installed with `gh_pr_template.sh` |
