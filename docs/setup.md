@@ -187,12 +187,23 @@ prints just the problems).
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request,
 in three jobs.
 
-**scan** (Ubuntu) runs `bin/env-scan` over the whole tree. Because this repo is
-public, this is the job that matters most: it is what still catches a secret or
-an internal name committed with `git commit --no-verify`. Your own blocklist
-terms are git-ignored and so invisible to CI unless you add them as a repository
-secret named `ENV_BLOCKLIST`; the job says so when it is missing. See
+**scan** (Ubuntu) runs `bin/env-scan` over the whole tree, then
+`bin/env-scan-commits` over the commits the push or pull request adds. Because
+this repo is public, this is the job that matters most: it is what still catches
+a secret or an internal name committed with `git commit --no-verify`. Your own
+blocklist terms are git-ignored and so invisible to CI unless you add them as a
+repository secret named `ENV_BLOCKLIST`; the job says so when it is missing. See
 [Privacy](privacy.md#your-own-terms).
+
+The second scan reads commit metadata rather than files, because `env-scan`
+cannot see who authored a commit — the blind spot that let an employer's work
+address into this repo's history in the author field. It checks author and
+committer against `identities.yaml` and the message against the blocklist, and
+it checks only the range, so it never goes red over commits that are already
+published. The identity half needs no secret, so it runs on a fork's pull
+request too. This job checks out with `fetch-depth: 0`, because a range against
+a base commit that is not in the clone cannot be resolved. See
+[Privacy](privacy.md#the-scan-that-reads-commits-not-files).
 
 **lint** (Ubuntu) parses every tracked shell file with `bash -n`, then runs
 `shellcheck --severity=error` over that same list — not over a list of
@@ -241,6 +252,9 @@ shellcheck`, then:
   fall between the two steps are named, that each documented exclusion is not,
   that no tracked file carrying a `bash` or `sh` shebang is left out, and that
   the one `#!/bin/sh` script is reported as `sh` rather than checked as bash
+- `tests/test-env-scan-commits.sh` — `bin/env-scan-commits`, the gate on
+  commit author and committer identities. Checks that it fails closed on an
+  unreadable allow list and never prints the address it is keeping out
 - `tests/test-yaml-subset.sh` — `lib/yaml-subset.bash`, the one yaml parser
   here, reads its two subsets exactly and refuses every line outside them. The
   lists-off half is a regression guard: extracting the parser out of

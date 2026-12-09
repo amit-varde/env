@@ -20,7 +20,13 @@ jobs:
     name: secret and PII scan
     runs-on: ubuntu-latest
     steps:
+      # fetch-depth: 0 because bin/env-scan-commits needs the pull request's
+      # base commit to work out which commits the request ADDS. The default
+      # shallow checkout has only the tip, and a range against a commit that
+      # is not in the clone cannot be resolved.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # .blocklist.local is git-ignored by design: a public repo cannot carry the
       # list of names it must not mention. Supply it as a repository secret
@@ -44,6 +50,43 @@ jobs:
       # relying on the fallback, so the scan can only ever read this checkout.
       - name: env-scan
         run: env BU="$PWD" bash bin/env-scan
+
+      # bin/env-scan above reads file CONTENT and cannot see who authored a
+      # commit. That is how an employer's work email address reached this
+      # public repo's history through the author and committer fields, with
+      # every content scan reporting clean. This step closes that hole.
+      #
+      # Only the commits this push or pull request ADDS are scanned. The
+      # commits already on main are not: they cannot change without rewriting
+      # a published branch, and a gate that was red over them would be
+      # switched off within a day.
+      #
+      # The identity half needs no secret, so unlike the blocklist it also
+      # runs on pull requests from forks - which is where the leak came from.
+      - name: env-scan-commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          set -eu
+          ZERO=0000000000000000000000000000000000000000
+          have() { git cat-file -e "$1^{commit}" 2>/dev/null; }
+          if [ -n "${BASE_SHA:-}" ] && have "$BASE_SHA" && have "$HEAD_SHA"; then
+            RANGE="$BASE_SHA..$HEAD_SHA"                 # a pull request
+          elif [ -n "${BEFORE:-}" ] && [ "$BEFORE" != "$ZERO" ] && have "$BEFORE"; then
+            RANGE="$BEFORE..$AFTER"                      # a push with a known base
+          elif have "$AFTER~1"; then
+            RANGE="$AFTER~1..$AFTER"                     # a new branch: the tip alone
+          else
+            # Never fall back to a bare SHA: `git rev-list <sha>` is ALL of
+            # history, which would fail on commits that predate this gate.
+            echo "::warning::cannot work out which commits are new; skipping the commit scan"
+            exit 0
+          fi
+          echo "range: $RANGE"
+          env BU="$PWD" bash bin/env-scan-commits --range "$RANGE"
 
   lint:
     name: shell syntax and shellcheck
@@ -341,6 +384,14 @@ jobs:
           ./bin/env-doctor || true
           echo "--- change log ---"
           cat "$SETUP_ENV_LOG"
+
+      # The other half of the scan gate: bin/env-scan reads file content and
+      # cannot see who authored a commit, which is how an employer address
+      # reached this repo's history with every content scan reporting clean.
+      # The value never being printed is a REGRESSION GUARD, not a nicety:
+      # CI logs on a public repo are public.
+      - name: commit identities are checked, and never echoed
+        run: ./tests/test-env-scan-commits.sh
 
       # The hook is the local gate. Prove it actually refuses a bad commit, in a
       # throwaway repo, so a change that quietly disables it fails the build.

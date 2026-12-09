@@ -4,10 +4,14 @@
 # =============================================================================
 #
 # DESCRIPTION: The one YAML parser in this repo, as an enforced subset.
-#   Sourced after lib/common.bash (it calls die from there). Two readers sit on
-#   top of it and each declares the subset it accepts:
+#   Sourced after lib/common.bash (it calls die from there). Three callers sit
+#   on top of it and each declares the subset it accepts:
 #     lib/release-conf.bash    release.yaml, ALLOW_LISTS=0
-#     lib/branchset-conf.bash  gh/*.yaml, ALLOW_LISTS=1
+#     lib/gh-conf.bash         gh/*.yaml, ALLOW_LISTS=1
+#     bin/env-scan-commits     identities.yaml, ALLOW_LISTS=1
+#
+#   The second line read lib/branchset-conf.bash until 2026-12-08: no such file
+#   has ever existed, and the reader it meant is lib/gh-conf.bash.
 #
 #   Why a parser at all. This repo's prerequisites are git, curl, gh and
 #   sqlite3 - there is no yq, and adding one would mean a tools/install_yq.sh

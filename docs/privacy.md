@@ -12,6 +12,7 @@ out". This page is that answer.
 |---|---|
 | Private keys (`id_*`, `*.pem`, `*.key`) | 1Password; `scripts/install-ssh-keys.sh` writes them to `~/.ssh` |
 | Employer, project, customer or internal host names | `.blocklist.local`, and `~/.zshrc.local` for anything in your shell |
+| An employer's name or work address as a commit's author or committer | `identities.yaml` lists the identities allowed here; set `user.email` per machine |
 | Internal hostnames and addresses in SSH config | `ssh/config.d/*.conf` (git-ignored), published only as `*.conf.gpg` |
 | Tokens, API keys, passwords | A secrets manager or the OS keychain, never an rc file or `settings.json` `env` |
 | Absolute home paths (`/Users/you`, `/home/you`) | `$HOME` |
@@ -50,6 +51,55 @@ env-scan --only secret        # one category
 env-scan --skip email         # all but one
 ```
 
+## The scan that reads commits, not files
+
+`bin/env-scan` reads file **content**. It never looks at who made a commit, and
+for a long time nothing did — which is how an employer's name and work email
+address reached this repo's history in the author and committer fields of eight
+commits on `main`, and in three merge subjects, while every content scan
+reported the tree clean. A content scanner cannot see a field that is not in a
+file.
+
+`bin/env-scan-commits` closes that hole:
+
+| Check | What it flags | Needs the blocklist? |
+|---|---|---|
+| `identity` | An author or committer not listed in `identities.yaml` | No |
+| `message` | A subject or body matching a term in `.blocklist.local` — a fork name in a merge subject, an employer address in a `Co-Authored-By` trailer | Yes |
+
+Four properties worth knowing, because each is a deliberate choice:
+
+- **It is an allow list, not a block list.** A block list only stops the
+  employers you already thought of. Listing the handful of identities that are
+  correct fails closed for every other one, including the ones that do not
+  exist yet.
+- **It scans the range, never all of history.** Only the commits a push or
+  pull request *adds*. The commits already on `main` cannot change without
+  rewriting a published branch, and a gate that was permanently red over them
+  would be switched off within a day.
+- **It never prints the offending value**, only the commit and which field.
+  CI logs on a public repo are public, so a gate that echoed the address would
+  publish the string it exists to keep out. `tests/test-env-scan-commits.sh`
+  asserts this, so it stays true.
+- **The identity half needs no secret**, so unlike the `blocklist` category it
+  runs on pull requests from forks too. That matters: a fork is exactly where
+  this repo's employer identity came from, and repository secrets are never
+  available to a fork's pull request.
+
+```bash
+env-scan-commits                            # origin/main..HEAD
+env-scan-commits --range HEAD~5..HEAD
+```
+
+`identities.yaml` is tracked, unlike `.blocklist.local`, because every identity
+it names is already public in this repo's history. There is nothing to hide,
+and a git-ignored policy file would not reach a fork's pull request.
+
+Note what this gate does **not** do: it is CI-side only. The pre-commit hook
+checks staged content, so a commit made with the wrong `user.email` is caught
+when it is pushed, not when it is made. Setting `user.email` correctly on each
+machine is still the first line of defence.
+
 ### Your own terms
 
 `blocklist.example` is a template, not a live blocklist: copy it.
@@ -87,7 +137,9 @@ git commit --no-verify     # bypasses it
 
 **CI.** `.github/workflows/ci.yml` runs the full scan on every push to `main`
 and every pull request, so anything committed with `--no-verify` is caught
-before it merges. The same workflow proves the hook still works, by installing
+before it merges. It runs `bin/env-scan-commits` in the same job, which is the
+only gate on commit metadata — the hook cannot be that gate, because it checks
+what is staged rather than who is about to be recorded as the author. The same workflow proves the hook still works, by installing
 it in a throwaway repo and checking that a commit carrying a fake AWS key is
 refused — a change that quietly disables the hook fails the build.
 
@@ -191,6 +243,19 @@ the file in a later commit does not unpublish it.
 
 1. Rotate first: revoke the key or token, change the password. That is the only
    step that actually helps.
-2. Add the term to `.blocklist.local` (and to the `ENV_BLOCKLIST` secret) so it
-   cannot come back.
+2. Add the term to `.blocklist.local` (and to the `ENV_BLOCKLIST` secret), or
+   the identity to `identities.yaml`, so it cannot come back.
 3. Only then worry about history.
+
+Step 3 is last because it rarely achieves what people expect. Rewriting a
+published branch does not unpublish anything: GitHub keeps serving a commit by
+its SHA after the branch that held it is deleted, and every pull request keeps
+a permanent `refs/pull/N/head` that a force-push does not touch. Removing the
+commits from a branch's graph is not the same as removing them from GitHub.
+Purging the rest needs GitHub Support, who [act only where the risk cannot be
+mitigated by rotating a credential](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
+— and only once no fork still holds the data.
+
+So for something that cannot be rotated, such as a name, the honest order is:
+stop it recurring, delete the forks and accounts that still show it, and treat
+the history as disclosed.
