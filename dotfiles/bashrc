@@ -21,6 +21,10 @@ command -v pyenv >/dev/null 2>&1 && eval "$(pyenv init -)"
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 
+# Fallback prompt, for a machine with no repo. Once env.sh is sourced (the block
+# setup-env.sh appends below) lib/init-prompt.bash replaces this with the
+# configurable coloured prompt -- see docs/customize.md. Keep this line plain:
+# every colour here would need its own \[ \] guards, and this file is not linted.
 PS1='\u@\h \W \$ '
 export WORK="$HOME/work"
 alias ll='ls -lah'

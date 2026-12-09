@@ -26,6 +26,10 @@ export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
 
 # --- prompt ---
+# Fallback prompt, for a machine with no repo. Once env.sh is sourced (the block
+# setup-env.sh appends below) lib/init-prompt.bash replaces this with the
+# configurable coloured prompt -- see docs/customize.md. Keep this line plain:
+# every colour here would need its own %{ %} guards, and this file is not linted.
 PS1="%n@%m %1~ %# "
 
 # --- navigation ---

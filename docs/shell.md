@@ -18,7 +18,8 @@ only expansion is paused, and only until the last line of `env.sh`.
 |---|---|---|
 | `go_project <name> [0\|1]` | `init-go-projects` | `cd` to `$WORK/<name>`, set `PROJECT_NAME`, update the prompt, open its workspace in your editor (`$EDITOR_APP`, default Cursor via `cursor-ide`; `0` = don't) |
 | `go-<name>` | `init-project-aliases` | Generated alias per folder in `$WORK` for `go_project <name>` |
-| `change_prompt <text>` | `init-terminal` | Set the prompt prefix |
+| `change_prompt [prefix]` | `init-terminal` | Put a project prefix in front of the prompt, e.g. `(myproj) `. No argument uses `$PROJECT_NAME`, or `NONE`. Works in bash as well as zsh now, and honours its argument; it used to set zsh's `PROMPT` only, and ignore what you passed |
+| `env_prompt_apply [prefix]` `env_prompt_render` `ENV_PROMPT_*` | `init-prompt` | The interactive prompt: the colour of the user, the host and the path, the separator between them, and whether the path is the last directory or all of it. `env-prompt` is the command for it; the settings live in `.env.host` ([Customize](customize.md#prompt), [Commands](commands.md)) |
 | `info` `warn` `err` `debug` `success` `ok` `die` | `common` | Colored log helpers. `ok` is `success`. `die` prints with `err` and exits 1. `warn` shows at the default verbosity; `BU_VERBOSE_LEVEL` 2 adds `debug` |
 | `show_help` `handle_help` `file_mode` `editor_open` | `common` | Help text for `bin/` and `tools/install.sh` (header comments), file modes, and opening a path in `$EDITOR_APP` |
 | `path_prepend VAR DIR` | `env.sh` | Put `DIR` at the front of a colon list such as `PATH`, once |

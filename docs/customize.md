@@ -26,6 +26,51 @@
 | Commands | add a script to `bin/` | `chmod +x`; on `PATH` in new shells |
 | SSH hosts | `ssh/config.d/<host>.conf` + an `Include` line in `ssh/config` | Personal user/key go in `ssh/config.d/local.conf` (git-ignored) |
 | Claude skills | `claude/skills/<name>/SKILL.md` | Appears as `/<name>` |
+| Prompt colours | `env-prompt --set user=red host=bgreen path=cyan`, or `ENV_PROMPT_COLOR_USER` / `_HOST` / `_PATH` in `.env.host` | `env-prompt --list-colors` shows the tokens, `--preview` draws the result. See [Prompt](#prompt) |
+| Prompt layout | `env-prompt --set separator=' \| ' style=full suffix='$ '`, or `ENV_PROMPT_SEPARATOR` / `_PATH_STYLE` / `_SUFFIX` | `style` is `short` (last directory) or `full` (whole path) |
+| Turn the prompt off | `env-prompt --set off`, or `ENV_PROMPT=off` | Leaves `PS1` exactly as your rc file set it |
+
+## Prompt
+
+`lib/init-prompt.bash` builds the prompt for every interactive bash and zsh, out
+of shell builtins only: there is no cache file and no subprocess, so a prompt
+costs nothing to draw. The default is the user in yellow, `@host` in green and
+the last directory in white, with `" : "` between them:
+
+```bash
+env-prompt                           # what it is set to now, in both dialects
+env-prompt --list-colors             # the colour tokens to choose from
+env-prompt --preview zsh             # draw it, without changing any shell
+env-prompt --set user=red path=208   # change it
+```
+
+`env-prompt --set` writes `ENV_PROMPT_*` exports into a marked block in
+`.env.host`, which is git-ignored — so the prompt is per-machine and never
+published. It checks every value before it writes anything, so a typo changes
+nothing, and re-running the same `--set` reports `unchanged`. Nothing can change
+the prompt of the shell you run it from: open a new one, or `so`.
+
+Settings are `ENV_PROMPT`, `ENV_PROMPT_COLOR_USER`, `_HOST`, `_PATH`, `_SEP`,
+`_PREFIX`, `ENV_PROMPT_SEPARATOR`, `ENV_PROMPT_PATH_STYLE` and
+`ENV_PROMPT_SUFFIX`, all documented at the top of `lib/init-prompt.bash`. An
+exported value always wins over the file, so `ENV_PROMPT=off bash` is a one-off.
+A colour name the engine does not know renders that part uncoloured and says
+nothing — a typo must never cost you a working terminal — and `env-prompt
+--show` is what names it. `NO_COLOR`, or a `TERM` of `dumb`, keeps the layout
+and drops every colour.
+
+Two things worth knowing:
+
+- **pyenv-virtualenv.** If you use it, `pyenv virtualenv-init` installs a hook
+  that saves and restores `PS1` when an environment is activated or deactivated,
+  and `go_project` deactivates one. Put
+  `export PYENV_VIRTUALENV_DISABLE_PROMPT=1` in `.env.host` to stop it touching
+  the prompt.
+- **bash on macOS.** `setup-env.sh` adds its `source env.sh` line to
+  `~/.bash_profile` there, which only a *login* shell reads, while the portable
+  `~/.bashrc` is what a `bash` started inside another shell reads. That second
+  shell never loads `env.sh`, so it keeps the plain fallback prompt from
+  `~/.bashrc`. Source `env.sh` from `~/.bashrc` too if you want both.
 
 When you add or rename any of these, update the matching page in `docs/` and
 the index in `README.md`.
