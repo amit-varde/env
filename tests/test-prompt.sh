@@ -21,9 +21,9 @@
 #   3. the zsh string carries no raw escape byte and no %{ %} to mis-pair
 #   4. zsh's own prompt expansion produces the colors and the plain text
 #   5. the guard-stripping logic itself, on every bash including 3.2, then
-#      bash's own ${PS1@P} where the bash running this is new enough -- the
-#      first half exists because a 4.4-gated check skips on macOS and on 3.2,
-#      so a broken assertion there is invisible until the Linux runner sees it
+#      bash's own ${PS1@P} where the bash running this is new enough. ${x@P}
+#      DISCARDS \[ and \], so it can show that the decoder consumed them and
+#      emitted the colour, but never where they were: groups 2 and 6 do that
 #   6. a REAL interactive shell through a pty -- the only proof that bash 3.2,
 #      which macOS still ships, consumes the \[ \] guards rather than printing
 #      them
@@ -198,13 +198,19 @@ eq "and leaves exactly the plain prompt text" \
 if [ "${BASH_VERSINFO[0]}" -gt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -ge 4 ]; }; then
     PS1="$PS1B"
     exp="${PS1@P}"
-    check "every escape is inside a readline-invisible region" \
-        "$(printf '%s' "$exp" | strip_guards | LC_ALL=C grep -q "$ESC" && echo 1 || echo 0)"
-    # Every SGR lives inside a guard, so what is left needs no stripping: it
-    # must already be the plain text, byte for byte.
+    # ${x@P} runs the prompt decoder but DROPS \[ and \] instead of turning
+    # them into \001 \002, so it cannot show where the guards are -- there is
+    # nothing left to find. Group 2 checks that on the raw string and group 6
+    # proves a real shell consumes them. tr -d keeps this honest on any bash
+    # that does emit the markers.
+    vis="$(printf '%s' "$exp" | LC_ALL=C tr -d '\001\002' | strip_sgr)"
     eq "the visible text is right" \
         "$(id -un)@$(hostname -s 2>/dev/null || hostname) : $(basename "$PWD") : " \
-        "$(printf '%s' "$exp" | strip_guards)"
+        "$vis"
+    check "the decoder really emitted the colour" \
+        "$(printf '%s' "$exp" | LC_ALL=C grep -q "$ESC\[0;33m" && echo 0 || echo 1)"
+    check "and consumed the guards, leaving no literal \\[" \
+        "$(printf '%s' "$exp" | grep -qF '\[' && echo 1 || echo 0)"
 else
     echo "  skip \${PS1@P} needs bash 4.4+ (this is ${BASH_VERSION}); group 6 covers 3.2"
 fi
