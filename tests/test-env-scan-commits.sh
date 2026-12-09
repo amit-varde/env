@@ -56,7 +56,7 @@ ALLOWED_NAME="Amit Varde"
 ALLOWED_MAIL="40674136+amit-varde@users.noreply.github.com"
 # A stand-in for an employer-issued address. Never added to identities.yaml,
 # and asserted below never to appear in the gate's output.
-BAD_MAIL="someone@an-employer.example"
+BAD_MAIL="someone@an-employer.example"  # env-scan:ignore - .example is an IANA-reserved TLD and cannot be a real address
 
 # A counter, so every commit below changes a file for real. An empty commit
 # would make the gate look like it passed when it had nothing to look at.
@@ -124,7 +124,7 @@ churn
 git -C "$SRC" add -A
 GIT_AUTHOR_NAME="$ALLOWED_NAME" GIT_AUTHOR_EMAIL="$ALLOWED_MAIL" \
 GIT_COMMITTER_NAME="$ALLOWED_NAME" GIT_COMMITTER_EMAIL="$ALLOWED_MAIL" \
-  git -C "$SRC" commit -q -m "a clean subject" -m "Co-Authored-By: X <x@an-employer.example>"
+  git -C "$SRC" commit -q -m "a clean subject" -m "Co-Authored-By: X <x@an-employer.example>"  # env-scan:ignore - .example is IANA-reserved; this trailer is the thing under test
 out="$(scan --range "$GOOD..HEAD")"; rc=$?
 check "fails on the body too"      '[ "$rc" -eq 1 ]'
 
