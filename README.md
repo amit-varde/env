@@ -50,6 +50,7 @@ older notes.
 ./scripts/export-dotfiles.sh    # scrubbed copies of your rc files in _review/
 # read _review/, move keepers into claude/ and dotfiles/
 env-scan                        # or ./scripts/scan.sh - must report clean
+env-scan-commits                # author/committer identities, must report clean
 ```
 
 Nothing moves from `_review/` into the repo on its own: you read it and decide.
