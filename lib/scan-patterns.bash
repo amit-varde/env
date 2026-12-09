@@ -10,6 +10,11 @@
 #
 #   Deliberately has no dependencies - not even lib/common.bash - because
 #   scripts/lib.sh is sourced by scripts that never load the shell library.
+#   The ONE exception is lib/main-checkout.bash, a sibling that ships in this
+#   directory and is itself dependency-free; blocklist_file needs it to find
+#   the repo's main working tree. It is sourced only if it is not already
+#   loaded and the file is present, so a partial copy of lib/ degrades to "no
+#   worktree fallback" instead of failing the scan.
 #   Not named init-*, so env.sh's module loop does not source it into shells.
 #
 # VARIABLES:
@@ -29,11 +34,13 @@
 #   blocklist_file DIR    print the blocklist path for repo DIR, or nothing
 #   blocklist_pattern DIR print the terms as one alternation, or nothing
 #
-#   Both print nothing when DIR/.blocklist.local is absent, and the blocklist
-#   check is then skipped. blocklist.example is a TEMPLATE, never a live
-#   blocklist: its placeholder terms (/Users/yourname, your\.name@) are exactly
-#   the strings PATH_OK_RE and EMAIL_OK_RE allow on purpose, so using it as a
-#   blocklist would flag the documentation it is meant to illustrate.
+#   DIR's own .blocklist.local wins. When DIR has none and DIR is a LINKED
+#   WORKTREE, both fall back to the list in the same repo's main working tree.
+#   Only when there is no list in either place do they print nothing, and the
+#   blocklist check is then skipped. blocklist.example is a TEMPLATE, never a
+#   live blocklist: its placeholder terms (/Users/yourname, your\.name@) are
+#   exactly the strings PATH_OK_RE and EMAIL_OK_RE allow on purpose, so using
+#   it as a blocklist would flag the documentation it is meant to illustrate.
 #
 #   Your real terms are per-machine and uncommittable by nature: a public repo
 #   cannot carry the list of names it must not mention. So CI cannot check
@@ -56,14 +63,48 @@ PATH_OK_RE='^/(Users|home)/(username|me|you|yourname|your_name|name|user|USER|so
 EMAIL_RE='[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
 EMAIL_OK_RE='^(git@|first[._]last@|firstname[._]lastname@|\.+@|you@|me@|user@|name@|your[._]?name@|noreply@|[A-Za-z0-9._%+-]*@users\.noreply\.github\.com$|[A-Za-z0-9._%+-]+@openssh\.com$)'
 
-# blocklist_file [DIR]: the live blocklist for repo DIR, or nothing when absent.
+# Finding a repo's main working tree is lib/main-checkout.bash's job. Source it
+# rather than keeping a second copy of that one-liner, which would be free to
+# drift. Guarded both ways: skip it when already loaded, and tolerate its
+# absence so this file still answers without the worktree fallback.
+if ! command -v main_checkout_path >/dev/null 2>&1; then
+    _scan_patterns_dir="$(dirname "${BASH_SOURCE[0]}")"
+    if [ -f "$_scan_patterns_dir/main-checkout.bash" ]; then
+        # shellcheck source=main-checkout.bash
+        . "$_scan_patterns_dir/main-checkout.bash"
+    fi
+    unset _scan_patterns_dir
+fi
+
+# blocklist_file [DIR]: the live blocklist for repo DIR, or nothing when neither
+# DIR nor the main working tree of DIR's repo has one.
 # DIR defaults to $SCAN_ROOT, which each caller sets to the repo it means.
+#
 # Do NOT fall back to $BU here: $BU is exported into every login shell by
 # env.sh and may point at a DIFFERENT checkout than the one being scanned.
+# The worktree fallback below is not that mistake. git resolves the main working
+# tree from DIR itself, so it can only ever reach the SAME repo as DIR - never
+# whichever checkout a login shell happens to point at.
+#
+# Why the fallback exists: .blocklist.local is git-ignored, by necessity, so it
+# does not travel into a linked worktree. Without this, every worktree scanned
+# with its own path silently skipped the whole blocklist category - and the
+# working rules say to do all work in a worktree, so that was the normal case,
+# not the edge case. It fails closed: the fallback can only ever ADD terms to
+# check, never drop one, and DIR's own list still wins when it has one.
 blocklist_file() {
     local dir="${1:-${SCAN_ROOT:-}}"
+    local main
     [ -n "$dir" ] || return 0
-    [ -f "$dir/.blocklist.local" ] && printf '%s\n' "$dir/.blocklist.local"
+    if [ -f "$dir/.blocklist.local" ]; then
+        printf '%s\n' "$dir/.blocklist.local"
+        return 0
+    fi
+    command -v main_checkout_path >/dev/null 2>&1 || return 0
+    main="$(main_checkout_path "$dir")"
+    [ -n "$main" ] || return 0
+    [ "$main" != "$dir" ] || return 0
+    [ -f "$main/.blocklist.local" ] && printf '%s\n' "$main/.blocklist.local"
     return 0
 }
 

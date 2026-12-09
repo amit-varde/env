@@ -138,9 +138,16 @@ while IFS= read -r f; do
     fi
 done <<< "$FILES"
 
+# Say when a whole category was skipped, on BOTH paths. This used to be
+# appended to the clean line alone, so a run that reported findings looked like
+# a full scan while the blocklist category had never run. Absence must not look
+# like success.
+BL_NOTE=""
+[ -n "$BL" ] || BL_NOTE=", no .blocklist.local so no blocklist check"
+
 if [ "$NFIND" -eq 0 ]; then
-    [ "$QUIET" -eq 1 ] || echo "env-scan: clean ($NFILES files$([ -n "$BL" ] || echo ', no .blocklist.local so no blocklist check'))"
+    [ "$QUIET" -eq 1 ] || echo "env-scan: clean ($NFILES files$BL_NOTE)"
     exit 0
 fi
-echo "env-scan: $NFIND finding(s) in $NFILES files. Fix them, or add 'env-scan:ignore' to a line that is a false positive."
+echo "env-scan: $NFIND finding(s) in $NFILES files$BL_NOTE. Fix them, or add 'env-scan:ignore' to a line that is a false positive."
 exit 1

@@ -118,11 +118,19 @@ mention. Two consequences worth being clear about:
   only on a clean run, and not under `-q`. A run that reports findings does not
   mention the category it skipped, so a green-looking scan is not evidence that
   your own terms were checked.
-- **It is per-checkout, so a worktree has none.** `blocklist_file` in
-  `lib/scan-patterns.bash` looks for the file in the checkout being scanned.
-  A git worktree is a separate checkout, so the category is skipped there
-  unless you copy the file in — and the copy then drifts from the original.
-  Copy it into each worktree you work in, and re-copy it after you edit either.
+- **One list serves every worktree of the repo.** The file does not travel
+  into a linked worktree, because it is git-ignored. `blocklist_file` in
+  `lib/scan-patterns.bash` therefore falls back to the list in the same repo's
+  main working tree, so you keep one list and every worktree is covered. A
+  worktree's own `.blocklist.local` still wins if you put one there.
+
+  This was a real hole until 2026-12-09, not a hypothetical one: the category
+  was skipped in every linked worktree, while the working rules say to do all
+  work in a worktree — so it was skipped in the normal case and the scan still
+  reported clean. The fallback resolves the main working tree with git, from
+  the directory being scanned, so it can only ever reach the same repo; it is
+  not the `$BU` fallback the library warns against, which could point at any
+  checkout. `tests/test-blocklist-worktree.sh` holds it in place.
 - **CI cannot see it.** Add the same list as a repository secret named
   `ENV_BLOCKLIST` (Settings → Secrets and variables → Actions) and the workflow
   writes it before scanning. Secrets are not available to pull requests from
