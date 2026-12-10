@@ -113,12 +113,34 @@ internal projects, host and domain names. `.blocklist.local` is git-ignored,
 which is unavoidable: a public repo cannot carry the list of names it must not
 mention. Two consequences worth being clear about:
 
-- **Without it, the blocklist category does nothing.** The scan says so when it
-  runs. The other four categories still work.
+- **Without it, the blocklist category does nothing.** The other four categories
+  still work. The scan says `no .blocklist.local so no blocklist check` — but
+  only on a clean run, and not under `-q`. A run that reports findings does not
+  mention the category it skipped, so a green-looking scan is not evidence that
+  your own terms were checked.
+- **One list serves every worktree of the repo.** The file does not travel
+  into a linked worktree, because it is git-ignored. `blocklist_file` in
+  `lib/scan-patterns.bash` therefore falls back to the list in the same repo's
+  main working tree, so you keep one list and every worktree is covered. A
+  worktree's own `.blocklist.local` still wins if you put one there.
+
+  This was a real hole until 2026-12-09, not a hypothetical one: the category
+  was skipped in every linked worktree, while the working rules say to do all
+  work in a worktree — so it was skipped in the normal case and the scan still
+  reported clean. The fallback resolves the main working tree with git, from
+  the directory being scanned, so it can only ever reach the same repo; it is
+  not the `$BU` fallback the library warns against, which could point at any
+  checkout. `tests/test-blocklist-worktree.sh` holds it in place.
 - **CI cannot see it.** Add the same list as a repository secret named
   `ENV_BLOCKLIST` (Settings → Secrets and variables → Actions) and the workflow
   writes it before scanning. Secrets are not available to pull requests from
-  forks, so on those runs the blocklist category is skipped.
+  forks, so on those runs the blocklist category is skipped. The secret is a
+  second copy of the list and does not update itself: edit the file and the
+  secret in the same sitting, or CI silently checks a stale list.
+
+```bash
+grep -vE '^[[:space:]]*(#|$)' .blocklist.local | gh secret set ENV_BLOCKLIST -R <owner>/<repo>
+```
 
 The pre-commit hook on your own machine is therefore the real gate for your own
 terms. CI is the backstop for everything else.

@@ -402,6 +402,16 @@ jobs:
       - name: commit identities are checked, and never echoed
         run: ./tests/test-env-scan-commits.sh
 
+      # .blocklist.local is git-ignored, so it does not travel into a linked
+      # worktree - and the working rules say to do all work in a worktree. The
+      # blocklist category was therefore skipped in the normal case while the
+      # scan still reported clean. blocklist_file now falls back to the main
+      # working tree's list; this proves the fallback reaches the scanner, that
+      # a worktree's own list still wins, and that a skipped category is
+      # announced on the findings path and not only on the clean one.
+      - name: one blocklist per repo, reachable from every worktree
+        run: ./tests/test-blocklist-worktree.sh
+
       # The hook is the local gate. Prove it actually refuses a bad commit, in a
       # throwaway repo, so a change that quietly disables it fails the build.
       - name: the pre-commit hook refuses a leaking commit

@@ -47,13 +47,21 @@ allow:
   # commits, and the global git identity on this machine, so it has to be
   # listed or every future commit fails this gate.
   #
-  # UNRESOLVED: this address also matches a term in .blocklist.local, so the
-  # blocklist says to keep this name out of the repo while this file says the
-  # name is allowed to author it. One of the two is wrong and it is a decision,
-  # not a bug: either drop that term from the blocklist (it is a personal
-  # domain, not an employer's), or move the commit identity to the noreply
-  # address above and remove this line. Until then the marker below keeps the
-  # content scan from failing on the contradiction rather than hiding it.
-  - '^Amit Varde <amit@bazinga-labs\.com>$'  # env-scan:ignore - see UNRESOLVED above
+  # For one day on 2026-12-08 this line contradicted .blocklist.local, which
+  # listed "bazinga" as a name to keep out of the repo while this file said the
+  # same name was allowed to author it. Resolved by dropping the blocklist term:
+  # bazinga-labs.com is a personal domain, not an employer's or a client's, so
+  # it is not a name this repo has to keep out. The reasoning is recorded in
+  # .blocklist.local itself, which is git-ignored and per-machine, so a reader
+  # of the public repo will not find it there. Do not re-add the term.
+  #
+  # The other option - moving the commit identity to the noreply address above
+  # and deleting this line - stays open, if you would rather no personal domain
+  # appeared in this repo's history at all.
+  #
+  # The address still matches the generic "email" category of bin/env-scan, as
+  # any real address in a tracked file does, so the marker stays. It suppresses
+  # that one category on this one line and nothing else.
+  - '^Amit Varde <amit@bazinga-labs\.com>$'  # env-scan:ignore - a real address is the point of this line
   # GitHub itself, as the committer of merge commits made through the web UI.
   - '^GitHub <noreply@github\.com>$'
