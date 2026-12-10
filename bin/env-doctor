@@ -229,6 +229,23 @@ if [ -d "$CH/skills" ]; then
     [ "$n_bak" -eq 0 ] || warn "$n_bak backup(s) named *.bak-* in ~/.claude/skills load as duplicate skills. Fix: mkdir -p ~/.claude/skills-backup && mv ~/.claude/skills/*.bak-* ~/.claude/skills-backup/"
 fi
 
+# The optional model routing rule. Claude Code auto-loads every .md in
+# ~/.claude/rules, so the link is the on/off switch. Off is the default, so "not
+# linked" is information and never a warning; a link that dangles, points
+# elsewhere, or is a stale copy is worth one.
+rule_src="$BU_MAIN/claude/rules-available/model-routing.md"
+rule_link="$CH/rules/model-routing.md"
+if [ -L "$rule_link" ] && [ ! -e "$rule_link" ]; then
+    warn "dangling model routing rule link: $rule_link. Fix: rm \"$rule_link\" then ./setup-env.sh --only claude"
+elif [ -L "$rule_link" ]; then
+    if same_file "$rule_link" "$rule_src"; then good "model routing rule on (~/.claude/rules/model-routing.md -> the repo's)"
+    else warn "~/.claude/rules/model-routing.md does not point at the repo's rule. Fix: rm \"$rule_link\" then ./setup-env.sh --only claude"; fi
+elif [ -e "$rule_link" ]; then
+    warn "~/.claude/rules/model-routing.md is a real file, so it will not follow the repo. Fix: rm \"$rule_link\" then ./setup-env.sh --only claude"
+elif [ -f "$rule_src" ]; then
+    good "model routing rule off (optional, the default). Turn it on: ./setup-env.sh --only claude"
+fi
+
 # Links into a temporary worktree. These still resolve today, so no other check
 # here sees them, and they break the moment `gu worktree --cleanup` removes that
 # checkout - gu-common first, which every /gu-* skill runs by absolute path.
@@ -236,7 +253,7 @@ fi
 # not. The targets it writes are absolute. Any linked worktree counts, not only
 # the .claude/worktrees spelling: Cursor's worktrees live somewhere else.
 wt_pointing=""
-for l in "$CH" "$CH/settings.json" "$CH"/skills/*; do
+for l in "$CH" "$CH/settings.json" "$CH"/skills/* "$CH"/rules/*; do
     [ -L "$l" ] || continue
     path_is_linked_worktree "$(readlink "$l")" || continue
     wt_pointing="$wt_pointing ${l#$HOME/}"
@@ -306,6 +323,47 @@ PY
     esac
 else
     warn "No ~/.claude/settings.json; Code Mode defaults off. Fix: ./setup-env.sh --only claude"
+fi
+
+# Subagent default model: the config half of the optional model routing rule, and
+# the only half that changes what a subagent actually costs. Optional, so unset is
+# information. Read from the same layers as Code Mode, lowest first.
+if [ -f "$CLAUDE_SETTINGS" ]; then
+    sam_line="$(CLAUDE_SETTINGS="$CLAUDE_SETTINGS" CLAUDE_LOCAL="$CH/settings.local.json" CLAUDE_KEY=CLAUDE_CODE_SUBAGENT_MODEL python3 - <<'PY' 2>/dev/null || true
+import json, os
+
+key = os.environ["CLAUDE_KEY"]
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+val = None
+src = "unset"
+for path, label in ((os.environ["CLAUDE_SETTINGS"], "settings.json"),
+                    (os.environ.get("CLAUDE_LOCAL", ""), "settings.local.json")):
+    if not path or not os.path.isfile(path):
+        continue
+    try:
+        env = load(path).get("env", {})
+    except (OSError, json.JSONDecodeError, TypeError):
+        continue
+    if isinstance(env, dict) and key in env:
+        val = env[key]
+        src = label
+if key in os.environ:
+    val = os.environ[key]
+    src = "shell"
+print(f"{val if val is not None else ''}\t{src}")
+PY
+)"
+    sam_val="$(printf '%s' "$sam_line" | cut -f1)"
+    sam_src="$(printf '%s' "$sam_line" | cut -f2)"
+    if [ -n "$sam_val" ]; then
+        good "subagent default model: $sam_val (CLAUDE_CODE_SUBAGENT_MODEL via $sam_src)"
+    else
+        good "no subagent default model (optional; subagents inherit the session model). Set env.CLAUDE_CODE_SUBAGENT_MODEL in settings.local.json"
+    fi
 fi
 
 if have claude; then

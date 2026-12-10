@@ -282,6 +282,13 @@ jobs:
       - name: Claude skills and the gu-common helper are linked
         run: ./tests/test-claude-skill-links.sh
 
+      # ~/.claude is normally this repo's claude/ folder, and Claude Code loads
+      # every .md under ~/.claude/rules always-on. So the optional model routing
+      # rule must stay off until someone says yes: an unattended run (-y, no
+      # terminal, this job) must never turn it on.
+      - name: The optional model routing rule stays off by default
+        run: ./tests/test-claude-rules-link.sh
+
       # Two backups of one file in the same second (an overlay repo backing up
       # ~/.zshrc right after setup-env.sh did) must not overwrite each other.
       - name: Same-second backups keep distinct names
