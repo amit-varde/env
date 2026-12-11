@@ -20,7 +20,7 @@ BEGIN {
 
 function word(t) {                      # color one space-separated state word
   if (t ~ /^(merged|merged\(#[0-9]+\)|pass|CURRENT|FF|ok|deleted|LOCAL_MERGED)$/) return GRN t R
-  if (t ~ /^(LOCKED|LOCKED\(.*\)|missing|MERGE_CONFLICT|fail|FETCH_FAILED.*|BLOCKED|DIRTY|UPSTREAM_GONE|GONE)$/) return RED t R
+  if (t ~ /^(LOCKED|LOCKED\(.*\)|PARTIAL|missing|MERGE_CONFLICT|fail|FETCH_FAILED.*|BLOCKED|DIRTY|UPSTREAM_GONE|GONE)$/) return RED t R
   if (t ~ /^(upstream-gone|pr-merged.*|pending|DECIDE|BEHIND|DEFAULT|no-upstream|LFS|incoming-\.claude|not-at-recorded-commit|.*commits-on-no-remote|DRAFT)$/) return YEL t R
   if (t ~ /^(kept|unmerged|remote-only|LOCAL_GONE|LOCAL_UNPUSHED|LOCAL_SQUASHED|REMOTE_UNMERGED|open-pr\(#[0-9]+\)|protected)$/) return YEL t R
   if (t ~ /^(LOCAL_CURRENT|LOCAL_SYNCED)$/) return CYN t R

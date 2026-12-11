@@ -30,9 +30,9 @@ run it, the output stays plain `|` rows. `GU_COLOR=always|never` or `NO_COLOR=1`
 | /gu-update, /gu-update-all | safely update this repo, named repos, or all | `ws --plan`, `update` |
 | /gu-lock, /gu-unlock (+ `-all`) | freeze or unfreeze repos | `lock`, `unlock` (`lock --status`) |
 | /gu-push, /gu-push-all | commit and push to the right branch | `push`, `ctx`, `readme`, `ws` |
-| /gu-pr-create | open a PR (titled after its worktree) | `ctx`, `pr` |
+| /gu-pr-create | open a PR (titled after its worktree) | `ctx`, `push`, `pr` |
 | /gu-pr-status, /gu-pr-status-all | PR and CI state, failure diagnosis | `prs`, `pr`, `threads`, `ci` |
-| /gu-pr-feedback | address review comments, update, push | `pr`, `ctx`, `threads` |
+| /gu-pr-feedback | update, address review comments, push | `pr`, `ctx`, `threads`, `push` |
 | /gu-pr-review | review someone's PR | `prs --review`, `pr` |
 | /gu-merge | merge a PR or branch, then clean up its worktree | `prs --here`, `br`, `pr`, `readme`, `ci`, `worktree` |
 | /gu-actions | runs, logs, reruns, dispatch, YAML | `ctx`, `ci` |

@@ -16,8 +16,12 @@ Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skill
 2. Locked submodules under it: ask `Unlock submodules too` (`--recursive`) · `Only the top repo`.
 3. Run `gu unlock <repo> [--recursive]`. On `(sandbox? ...)`, give the user the printed `! gu unlock ...`.
 4. Verify with `gu lock --status` and `git -C <repo> status --short`, which should show no mode noise.
-   Unlock restores `core.hooksPath`, write access and `go+rX` (the `unlock` alias, 755,
-   without making plain files executable).
+   Unlock restores `core.hooksPath`, write access, and the group/other permissions each path had
+   before the lock. A `PARTIAL` repo (an interrupted lock) unlocks the same way.
+5. A `note: original permissions unknown` line means an older `gu` locked the repo and recorded
+   nothing, so group/other access stays removed. Relay it, then ask `Leave it private`
+   (recommended) · `Grant group/other read` (`chmod -R go+rX <repo>`, which also exposes private
+   files such as `.env`).
 
-If the lock state is gone but files are still read-only, offer `chmod -R u+w,go+rX <repo>`,
+If the lock state is gone but files are still read-only, offer `chmod -R u+w <repo>`,
 and warn that it also makes intentionally read-only files writable.

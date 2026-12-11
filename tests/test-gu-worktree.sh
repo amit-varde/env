@@ -404,6 +404,79 @@ check "a summary line follows" "$(has "$OUT" "done: 1 removed")"
 RC=0; OUT=$(printf 'a\n' | PATH="$T/bin:$PATH" FAKE_GH_OUT="$T/gh.out" WORK="$WORK" bash "$U" worktree cleanup demo 2>&1) || RC=$?
 check "piped without a terminal it never asks" "$(lacks "$OUT" "[a]ll")"
 
+echo "21. unlock puts back the permissions each path had, and no more"
+PERM="$WORK/perm"
+git init -q -b main "$PERM"
+git -C "$PERM" config user.email t@t
+git -C "$PERM" config user.name t
+mkdir -p "$PERM/sub"
+echo a > "$PERM/shared"; echo b > "$PERM/group"; printf '#!/bin/sh\n' > "$PERM/sub/run"
+git -C "$PERM" add -A
+git -C "$PERM" commit -q -m a
+echo s > "$PERM/secret.env"   # untracked and private
+chmod 755 "$PERM" "$PERM/sub" "$PERM/sub/run"
+chmod 644 "$PERM/shared"; chmod 640 "$PERM/group"; chmod 600 "$PERM/secret.env"
+modes() { ( cd "$PERM" && perl -e 'printf "%o %s\n", (lstat $_)[2] & 07777, $_ for @ARGV' . shared group sub sub/run secret.env ); }
+same_modes() { [ "$(modes)" = "$before" ] && echo 0 || echo 1; }
+hookspath() { git -C "$PERM" config --local --get core.hooksPath || echo unset; }
+before=$(modes)
+for lv in git files full; do
+  gu lock "$PERM" --level "$lv"
+  check "lock --level $lv" "$RC" "$(cat "$T/err")"
+  check "$lv: group/other access is removed" "$(lacks "$(modes)" "644 shared")" "$(modes)"
+  gu unlock "$PERM"
+  check "$lv: unlock restores every mode" "$(same_modes)" "$(modes)"
+done
+git -C "$PERM" config core.hooksPath .githooks
+gu lock "$PERM"
+gu unlock "$PERM"
+check "unlock restores the repo's own core.hooksPath" "$([ "$(hookspath)" = .githooks ] && echo 0 || echo 1)" "$(hookspath)"
+git -C "$PERM" config --unset core.hooksPath
+
+echo "22. a lock killed part way is finished by lock, and undone by unlock"
+mkdir -p "$T/killbin"
+REAL_CHMOD=$(command -v chmod)
+# Kills gu right after the first change to the tree, with core.hooksPath already moved.
+printf '#!/bin/sh\nif [ "$1" = -R ] && [ "$2" = go-rwx ]; then "%s" "$@"; kill -9 $PPID; fi\nexec "%s" "$@"\n' \
+  "$REAL_CHMOD" "$REAL_CHMOD" > "$T/killbin/chmod"
+chmod +x "$T/killbin/chmod"
+killed_lock() { RC=0; OUT=$(PATH="$T/killbin:$PATH" WORK="$WORK" bash "$U" lock "$PERM" --level full 2>"$T/err") || RC=$?; }
+killed_lock
+check "the lock really was killed" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)" "rc=$RC"
+gu lock --status "$PERM"
+check "status says PARTIAL" "$(has "$OUT" "|PARTIAL|full|")" "$OUT"
+gu unlock "$PERM"
+check "unlock undoes a partial lock" "$RC" "$(cat "$T/err")"
+check "modes are back" "$(same_modes)" "$(modes)"
+check "core.hooksPath is unset again" "$([ "$(hookspath)" = unset ] && echo 0 || echo 1)" "$(hookspath)"
+killed_lock
+gu lock "$PERM" --level full
+check "lock finishes a partial lock" "$(has "$OUT" "finishing an interrupted lock")" "$OUT"
+gu lock --status "$PERM"
+check "status then says LOCKED" "$(has "$OUT" "|LOCKED|full|")" "$OUT"
+gu unlock "$PERM"
+check "the saved originals survived the second run" "$(same_modes)" "$(modes)"
+
+echo "23. locks left behind by an older gu"
+gu lock "$PERM"
+rm -f "$PERM/.git/gu-lock/modes-before"
+gu unlock "$PERM"
+check "unlock without saved modes succeeds" "$RC" "$(cat "$T/err")"
+check "it keeps group/other access removed" "$(has "$(modes)" "600 shared")" "$(modes)"
+check "and says how to grant it" "$(has "$OUT" "chmod -R go+rX")" "$OUT"
+# The old interrupted lock: core.hooksPath moved, no state file.
+gu lock "$PERM"
+rm -f "$PERM/.git/gu-lock/state"
+gu lock --status "$PERM"
+check "an old interrupted lock reads PARTIAL" "$(has "$OUT" "|PARTIAL|")" "$OUT"
+gu unlock "$PERM"
+check "unlock recovers it" "$([ "$(hookspath)" = unset ] && echo 0 || echo 1)" "$(hookspath)"
+gu lock "$PERM"
+rm -f "$PERM/.git/gu-lock/state"
+gu lock "$PERM"
+gu unlock "$PERM"
+check "locking it again, then unlocking, leaves core.hooksPath unset" "$([ "$(hookspath)" = unset ] && echo 0 || echo 1)" "$(hookspath)"
+
 echo
 echo "passed: $pass   failed: $fail"
 [ "$fail" -eq 0 ]
