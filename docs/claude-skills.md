@@ -35,7 +35,7 @@ on one PR, run, release or checkout, where a tree-wide sweep has nothing to mean
 | | `/gu-update-all` | The same, for every repo under `$WORK` | `/gu-update-all`<br>`/gu-update-all --dry-run` |
 | | `/gu-lock` | Lock a repo locally: block commits, branch changes, pulls and pushes, optionally make files read-only, and drop group/other access | `/gu-lock my-repo-2 --reason "tapeout freeze"`<br>`/gu-lock --status` |
 | | `/gu-lock-all` | Freeze every repo under `$WORK` at once (it names them all before doing it) | `/gu-lock-all --reason "tapeout freeze"` |
-| | `/gu-unlock` | Undo `/gu-lock` exactly (hooks, write access, group/other access) | `/gu-unlock my-repo-2` |
+| | `/gu-unlock` | Undo `/gu-lock` (hooks, write access, and each file's earlier group/other permissions) | `/gu-unlock my-repo-2` |
 | | `/gu-unlock-all` | Undo it everywhere, asking which locks are still wanted | `/gu-unlock-all` |
 | **Branches and worktrees**<br>Work on several changes at once without touching your main checkout, and keep branches tidy. Worktrees live in `<repo>/.claude/worktrees`, next to Claude's own ([Worktree flow](worktree-flow.md)). | `/gu-worktree` | Add, list, rename and clean up worktrees, including removing ones whose PR was merged | `/gu-worktree --add my-repo-1 login-fix`<br>`/gu-worktree --cleanup` |
 | | `/gu-worktree-all` | List, clean up or gather worktrees across every repo under `$WORK` | `/gu-worktree-all`<br>`/gu-worktree-all --cleanup` |
