@@ -58,7 +58,7 @@ a tree-wide sweep means something; `merge`, `pr-create`, `pr-feedback`, `pr-revi
    `ghq` (a gh call with classified errors), `protected`, `JQ_CI`, `kv`, `gu_force`.
    If it can cover more than one repo, take its repos from `repos_from_args` (which handles `--all-repos`)
    and accept `--all-repos` in the flag loop; if it has verbs, route them through `gu_subcmd` so each has
-   a `--flag` spelling. Never add a short flag: `-r` and `-f` are the only two, and a further one needs
+   a `--flag` spelling. Never add a short flag: `-f`, `-r` and `-n` are the only three, and a further one needs
    CONVENTIONS.md changed first. Never parse `-f` yourself either - `bin/gu` strips it before your flag
    loop runs; if your command asks something or has a git-level force, read `gu_force` and honour the hard
    stops CONVENTIONS.md lists.

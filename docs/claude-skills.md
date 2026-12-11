@@ -53,7 +53,7 @@ on one PR, run, release or checkout, where a tree-wide sweep has nothing to mean
 | | `/gu-pr-review` | Review someone else's PR, and post comments only after you approve them | `/gu-pr-review 57`<br>`/gu-pr-review https://github.com/owner/repo/pull/57` |
 | | `/gu-merge` | Pick an open PR or branch and merge it into `main` after checking CI, reviews, conflicts and the README and docs, then clean up its branch and worktree | `/gu-merge`<br>`/gu-merge 42` |
 | **GitHub project work**<br>The GitHub side of a project beyond a single PR: issues, Actions runs, and releases. Reading is free; filing, re-running, triggering and publishing ask first. | `/gu-issues` | Search, file, comment on and close issues | `/gu-issues 118`<br>`/gu-issues flaky regression` |
-| | `/gu-actions` | View, re-run, cancel and trigger GitHub Actions runs, and read failing logs | `/gu-actions`<br>`/gu-actions 1234567890` |
+| | `/gu-actions` | View, re-run, cancel and trigger GitHub Actions runs, and read failing logs. `list` shows everything you can do right now | `/gu-actions`<br>`/gu-actions list`<br>`/gu-actions 1234567890` |
 | | `/gu-release` | Suggest the next version, draft grouped release notes, and tag and publish a release | `/gu-release`<br>`/gu-release v1.4.0` |
 | **Access and machine setup**<br>Get a machine able to reach GitHub and your remote hosts. Run these once on a new machine, or when a login or key stops working. | `/gu-auth` | Log in to GitHub, fix invalid tokens, missing scopes and SSO | `/gu-auth`<br>"gh says my token is invalid" |
 | | `/env-ssh` | Check `~/.ssh` permissions, link config and keys, set user/key, clean old backups, verify hosts ([details](ssh.md)) | `/env-ssh status`<br>`/env-ssh test myhost` |

@@ -14,8 +14,8 @@
 #     a submodule whose gitlink this commit would record with unpushed commits
 #     a diverged branch, unless you say how to sync it
 #   Never stashes, resets, cleans, deletes a branch, passes --no-verify, or uses
-#   bare --force. With -f it may use --force-with-lease, and only after a rebase
-#   it performed in the same run.
+#   bare --force. With -f it may use --force-with-lease, when origin rejects the
+#   push as a non-fast-forward; the commits that drops are named first.
 #
 #   One repo at a time: a single message cannot serve several. For every repo
 #   under $WORK with work to push, use the /gu-push-all skill.
@@ -42,8 +42,8 @@
 #   -y, --yes            Don't ask before committing and pushing
 #   -f, --force-defaults -y, and pass -f to `gu push`: take the default for every
 #                        decision (tracked files only, rebase a diverged branch,
-#                        --force-with-lease after that rebase). The refusals
-#                        above still stop it
+#                        --force-with-lease if the push is still rejected). The
+#                        refusals above still stop it
 #   -h, --help           Show this help
 #
 # ENVIRONMENT VARIABLES:

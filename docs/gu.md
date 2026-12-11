@@ -40,7 +40,8 @@ Every option is a `--long-flag`, and so is every verb: `gu br --switch main`, `g
 `gu prs` is the one place where a verb could not become its own name: `repo` would collide with
 `--repo owner/name`, so that one is `--here`.
 
-There are two short flags in the whole kit. `-r` is `--recursive` (`gu update -r <depth>`, how many
+There are three short flags in the whole kit. `-n` is `--dry-run` (`gu push`, `gu worktree --cleanup`).
+`-r` is `--recursive` (`gu update -r <depth>`, how many
 levels of submodules to update; `gu lock`/`gu unlock` take it too), and `--recursive` is the spelling
 used everywhere else. `-f` is `--force-defaults`: "don't ask me" - take the recommended default for
 every decision, and the git-level force where a command has one. **Every** command accepts `-f`,
@@ -48,7 +49,8 @@ including the read-only ones that have nothing to force, so no invocation ever e
 it and exports `GU_FORCE=1`, and `GU_FORCE=1` in your environment is the same as passing it. It answers
 questions, not refusals: a locked repo, an operation in progress, a protected branch, a secret finding,
 a README gap, an unpushed submodule and a conflict all still stop, and it never invents a commit message
-or a branch name.
+or a branch name. The one exception: when the branch given to `gu update --to` or `gu-update --to`
+exists nowhere, `-f` (or `--force`) uses the repo's default branch.
 
 ## Output
 
@@ -74,7 +76,7 @@ or a branch name.
 | `gu ctx [repo] [--no-fetch] [--no-gh]` | `gu-ctx` | Everything about one repo: identity, branch and sync, worktree name, changed files, unpushed commits, submodules, its PR, branch protection, guides, templates, CI, commit style |
 | `gu prs [--mine\|--review\|--here]` | `gu-prs` | PR lists: yours (default), waiting for your review, or (`--here`) this repo's open PRs with CI, review and mergeability. `--here` rather than `--repo`, which stays the GitHub `owner/name` selector |
 | `gu pr [number\|branch\|url]` | `gu-pr` | One PR: state, CI (failing and pending names), review, mergeability, behind, unresolved threads, allowed merge methods |
-| `gu ci [pr\|--run ID\|--branch B]` | `gu-ci` | Failing CI: the first errors from GitHub Actions logs, links for other CI, and whether the same check is flaky on the default branch |
+| `gu ci [pr\|--list\|--run ID\|--branch B]` | `gu-ci`, `gu-actions` | Failing CI: the first errors from GitHub Actions logs, links for other CI, and whether the same check is flaky on the default branch. `--list` (also `gu-actions list`) shows what you can do now, with the command for each: start a manual workflow, re-run or read a failed run, cancel a running one, download an artifact |
 | `gu threads [number] [--all]` | `gu-threads` | Unresolved review threads: thread id, comment id, path:line, author, text |
 | `gu br [--list\|--switch\|--create\|--delete] [repo] [--repo R]` | `gu-br` | Branches. `list` is the inventory below; `switch <b>` moves HEAD (carrying uncommitted changes, and creating a local tracking branch for a remote-only one); `create <b> [--from REF]` cuts from `origin/<default>` without pushing; `delete <b>... [--remote --yes] [--force]` deletes only what is provably merged and keeps the rest. With `--remote` the local branch goes first; if origin then refuses, the output says which half was deleted and prints a `recover:` command for it |
 | `gu branches [repo] [--base B] [--all]` | `gu-branches` | The same command as `gu br list`, under its older name: merged, squashed, gone, unpushed and remote-only branches, with ahead/behind, last commit and PR. `--all` adds a `where` column and the branches the kinds skip |

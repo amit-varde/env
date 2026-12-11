@@ -26,7 +26,7 @@
 # that rejects the commit, nothing to commit and nothing unpushed, and a sync conflict.
 # Never stashes, resets, cleans, detaches HEAD, deletes a branch, pushes more than one ref,
 # passes --no-verify or --allow-empty, or uses bare --force (only --force-with-lease, and
-# only with -f after a rebase this run performed).
+# only with -f, when origin rejects the push as a non-fast-forward).
 #
 # -f takes three defaults and nothing else: tracked files only, rebase a diverged branch,
 # and --force-with-lease when the push is rejected as a non-fast-forward. It cannot tell an

@@ -21,7 +21,7 @@
 #             only), 1 the repo's own submodules, 2 those plus theirs, -1 every level. Spellings:
 #             `--recursive <depth>`, `-r <depth>`, `--recursive=<depth>`, `-r=<depth>`,
 #             `--depth=<depth>`. A bare `--recursive`/`-r` is an error, not a guessed depth.
-#             `-r` is the one short flag in the kit (CONVENTIONS.md).
+#             (CONVENTIONS.md lists the kit's short flags.)
 #             Submodules left over - below the depth, dirty, unpushed, conflicted or uninitialized -
 #             are never touched and are always named.
 # Before touching files, checks every incoming path is writable from here; if not (sandbox), prints

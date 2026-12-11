@@ -26,11 +26,11 @@ asks for one of those across repos, say so and offer to loop it per repo instead
 still work and always will, so don't "fix" a user who types one. `--all-repos` is the scope flag
 above; plain `--all` is per-command and means something else (every submodule in `ws`, every
 branch kind in `br --list`, resolved threads too in `threads`, Cursor's worktrees too in
-`worktree --reset`). Never invent a short flag; `gu help` is the list. There is exactly one
-short flags, and `gu help` is the list: `-r` = `--recursive` (on `update`, `lock` and
-`unlock`), which on `update` takes a submodule depth (`0` none, `N` levels, `-1` every level,
-also spelled `--depth=<n>`), and `-f` = `--force-defaults` below. `--recursive` is the spelling
-every doc uses, and any further short flag needs this line changed first.
+`worktree --reset`). There are three short flags: `-f` = `--force-defaults` below (every
+command); `-r` = `--recursive` (on `update`, `lock` and `unlock`; on `update` it takes a
+submodule depth: `0` none, `N` levels, `-1` every level, also spelled `--depth=<n>`); and
+`-n` = `--dry-run` (on `push` and `worktree --cleanup`). The long spelling is the one every
+doc uses. Never invent another: a further short flag needs this line changed first.
 
 **Force.** `-f` (`--force-defaults`) means "don't ask me": take the recommended default for
 every decision, and the git-level force where a command has one (`br --delete --force`,

@@ -1,7 +1,7 @@
 ---
 name: gu-worktree
 description: Add, list, rename, remove, and clean up git worktrees in <repo>/.claude/worktrees (where Claude Code keeps its own), so the main checkout stays untouched; shows each worktree's PR and status (active, merged, dirty, behind, local-only), finds worktrees whose PR was merged (squash merges too) and removes them with their branch, and gathers stray worktrees into place. Use for "/gu-worktree", "add a worktree", "new worktree", "list worktrees", "rename a worktree", "remove a worktree", "clean up merged worktrees", "prune worktrees", "move my worktrees", or "check out in a worktree".
-argument-hint: "[repo] [--add|--list|--rename|--cleanup] [branch | --pr N]"
+argument-hint: "[repo] [--add|--list|--move|--cleanup] [branch | --pr N]"
 ---
 
 # Worktrees
@@ -11,7 +11,7 @@ A worktree lives where Claude Code puts its own: `<repo>/.claude/worktrees/<name
 `.claude/worktrees/` line in `.git/info/exclude` (`gu worktree --add` writes it when missing). `<name>` defaults
 to the branch (`pr-<n>` for a pull request). Claude desktop sessions create worktrees in the same folder, with
 branches named `claude/<name>`. With a bare `/gu-worktree`, ask first: `Add` · `List` · `Rename` · `Clean up` (also `--add`,
-`--list`, `--rename`, `--cleanup`). Listing, cleaning up or gathering across every repo under
+`--list`, `--move`, `--cleanup`; `--rename` means `--move`). Listing, cleaning up or gathering across every repo under
 `$WORK` is `/gu-worktree-all`.
 The flow end to end (create, work, PR, merge, clean up) is `docs/worktree-flow.md` in the env repo.
 
