@@ -40,7 +40,8 @@ Every option is a `--long-flag`, and so is every verb: `gu br --switch main`, `g
 `gu prs` is the one place where a verb could not become its own name: `repo` would collide with
 `--repo owner/name`, so that one is `--here`.
 
-There are two short flags in the whole kit. `-r` is `--recursive` (`gu update -r <depth>`, how many
+There are three short flags in the whole kit. `-n` is `--dry-run` (`gu push`, `gu worktree --cleanup`).
+`-r` is `--recursive` (`gu update -r <depth>`, how many
 levels of submodules to update; `gu lock`/`gu unlock` take it too), and `--recursive` is the spelling
 used everywhere else. `-f` is `--force-defaults`: "don't ask me" - take the recommended default for
 every decision, and the git-level force where a command has one. **Every** command accepts `-f`,
@@ -48,7 +49,8 @@ including the read-only ones that have nothing to force, so no invocation ever e
 it and exports `GU_FORCE=1`, and `GU_FORCE=1` in your environment is the same as passing it. It answers
 questions, not refusals: a locked repo, an operation in progress, a protected branch, a secret finding,
 a README gap, an unpushed submodule and a conflict all still stop, and it never invents a commit message
-or a branch name.
+or a branch name. The one exception: when the branch given to `gu update --to` or `gu-update --to`
+exists nowhere, `-f` (or `--force`) uses the repo's default branch.
 
 ## Output
 

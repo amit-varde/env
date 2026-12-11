@@ -89,7 +89,7 @@ gu_scope_flag() {     # $1 arg -> 0 when it is the scope flag
 # (--force on br delete, worktree remove). It never passes a refusal: a locked repo, an
 # operation in progress, a protected branch, a secret finding, an unpushed submodule and a
 # conflict all still stop, and it never invents a commit message or a branch name.
-# CONVENTIONS.md states the whole rule; -f and -r are the only short flags in the kit.
+# CONVENTIONS.md states the whole rule; -f, -r and -n are the only short flags in the kit.
 GU_FORCE="${GU_FORCE:-}"   # 1 when -f was passed (or exported); set by gu_take_force
 
 gu_force_flag() {     # $1 arg -> 0 when it is the force flag
