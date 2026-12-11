@@ -24,6 +24,7 @@
 #   create_release.sh.
 #
 # FUNCTIONS (each is release_git_<name>):
+#   tarball_archive TAG PREFIX PATH...   the tar stream of TAG, for the release tarball
 #   open                       find the git dirs; set GIT_DIR_SELF, GIT_DIR_COMMON
 #   default_branch             print origin's default branch
 #   local_tag_sha TAG          the commit a local tag points at, or nothing
@@ -198,3 +199,10 @@ release_git_tag_publish() {
 }
 
 release_git_tag_publish_text() { printf 'git push origin refs/tags/%s' "$TAG"; }
+# release_git_tarball_archive TAG PREFIX PATH... -> the tar stream of TAG on
+# stdout, every entry below PREFIX/ (lib/release-tarball.bash calls this).
+release_git_tarball_archive() {
+    local tag="$1" prefix="$2"
+    shift 2
+    git archive --format=tar --prefix="$prefix/" "$tag" -- "$@"
+}

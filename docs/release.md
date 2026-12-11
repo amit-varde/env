@@ -296,9 +296,10 @@ cd dist && shasum -a 256 env-0.3.0.tar.gz > env-0.3.0.tar.gz.sha256
 ```
 
 The build is `lib/release-tarball.bash`. The archive command is one function
-there (`release_tarball_archive`), so a backend that has no local git can
-replace it - for `gh`, `gh api repos/<slug>/tarball/<tag>`, whole repo only -
-and keep the temporary names, checksum and moves. The function also takes a path
+there (`release_tarball_archive`), which asks the chosen backend: the git
+backends run `git archive`; the `gh` backend, which has no git, downloads
+`gh api repos/<slug>/tarball/<tag>` (whole repo only) and repacks it under the
+same top folder. Both keep the temporary names, checksum and moves. The function also takes a path
 list (today the whole tree, `.`), which is how a manifest can drive it.
 
 ### The release package manifest
@@ -390,6 +391,7 @@ the backend is offered and again when it runs:
 | Gate guards (`tests/check-helper-drift.sh`, `tests/test-shell-files.sh`) | run | **skipped**: they need a checkout. CI ran the suite on this commit and the `ci` gate still requires it |
 | README check (`gu readme`) | runs | **skipped** |
 | Commit identity | the local pre-commit scan | the changelog commit is made by GitHub, so it is read back and checked against `identities.yaml` with `bin/env-scan-commits`. A wrong identity stops the release before the pull request. If it **cannot be read back, the release goes on and says `commit identity NOT verified`**: CI's identity check still runs at the merge, and nothing here can prove what identity GitHub assigns to a commit made through the API |
+| Tarball (`dist/`) | `git archive` of the tag: same bytes on every machine | GitHub's tarball of the tag, repacked under the same top folder: **the same files, not the same bytes** as the git build (no directory entries, this machine's owner ids), and whole repo only. The checksum file describes the file that was built |
 | Typed `yes` before the tag goes public | yes | yes, unchanged: the tag object is made first and the ref that publishes it only after the answer |
 
 The offer cannot be answered by a script: with no terminal it takes its

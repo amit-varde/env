@@ -47,7 +47,7 @@
 #   open, default_branch, local_tag_sha, local_tag_type, remote_tag_sha,
 #   last_tag, log_subjects, commit_date, sync_tags, gate_worktree,
 #   prepare_resume, publish_branch, after_merge, tag_create, tag_publish,
-#   tag_publish_text
+#   tag_publish_text, tarball_archive TAG PREFIX [PATH...]
 #   And the gates only this backend has:
 #   gate_scan, gate_lint, check_identity COMMIT_SHA, cleanup
 #
@@ -400,6 +400,36 @@ release_gh_tag_publish() {
 }
 
 release_gh_tag_publish_text() { printf 'gh api -X POST repos/%s/git/refs -f ref=refs/tags/%s -f sha=<the tag object>' "$SLUG" "$TAG"; }
+
+# release_gh_tarball_archive TAG PREFIX [PATH...] -> the tar stream of TAG on
+# stdout, every entry below PREFIX/. Downloads GitHub's tarball of the tag and
+# repacks it: GitHub names the top folder <owner>-<repo>-<sha>, and this one
+# must match the git backends' (<repo>-<version>). Entries are written in
+# byte order so a re-run on one machine gives the same bytes; the bytes still
+# differ from `git archive` (no directory entries, this machine's owner ids), the
+# files do not. Whole repo only: GitHub's endpoint has no path filter, so a
+# path list other than "." is refused rather than quietly ignored.
+release_gh_tarball_archive() {
+    local tag="$1" prefix="$2" d rc
+    shift 2
+    if [ $# -gt 0 ] && [ "$*" != . ]; then
+        err "the gh backend can only archive the whole tag, not: $*"
+        return 1
+    fi
+    d="$(mktemp -d "${TMPDIR:-/tmp}/env-release-tar.XXXXXX")" || { err "cannot create a scratch directory"; return 1; }
+    if ! gh api "repos/$SLUG/tarball/$tag" > "$d/src.tar.gz" 2>"$d/src.err"; then
+        err "cannot download $tag of $SLUG: $(head -3 "$d/src.err" | tr '\n' ' ')"
+        rm -rf "$d"; return 1
+    fi
+    mkdir -p "$d/t/$prefix" \
+        && tar -xzf "$d/src.tar.gz" -C "$d/t/$prefix" --strip-components=1 \
+        && ( cd "$d/t" && find "$prefix" \( -type f -o -type l \) | LC_ALL=C sort > "$d/list" ) \
+        || { err "cannot unpack the download of $tag"; rm -rf "$d"; return 1; }
+    ( cd "$d/t" && tar -cf - -T "$d/list" )
+    rc=$?
+    rm -rf "$d"
+    return "$rc"
+}
 
 release_gh_cleanup() {
     [ -z "$RELEASE_GH_COPY" ] || rm -rf "$RELEASE_GH_COPY"
