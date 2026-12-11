@@ -15,11 +15,16 @@ Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skill
 1. **Facts:** `gu release [repo] [--target B]` prints the last tag, commits since, the suggested version with the reason,
    and a notes draft grouped Breaking / Features / Fixes / Other. Also `gh release list --limit 5`.
    `WARN <name>: <why>` lines are advisory; show each one to the user before step 2.
+   The suggestion follows the repo's `release.yaml`: the major is `release_schema.X`, set by hand, and pull requests
+   choose only the minor (a feature) or the patch. When the repo has no `release.yaml`, or no `release_schema` with
+   `X`, `Y` and `Z`, it prints `suggested: (none)` and the lines to add: show them and ask the user for the version.
 2. **Version** (skip if given): `<suggested>` · the other SemVer bumps · `-rc.1` prerelease. Follow the repo's tag scheme.
 3. **Notes:** `Use the grouped draft` (show it, edited into one line per PR) · `GitHub --generate-notes` · `I'll write them`.
 4. **Check:** CI is green on the target (`gu ci --branch <target>`), and the changelog is bumped if the repo keeps one.
    `version-files: path=value ...` is every version file on `origin/<target>` (`none` if it keeps none).
    Read the `WARN` lines from step 1:
+   - `WARN breaking-no-major`: a breaking change that is not a feature, so it carries no major bump. Say so and
+     offer `Release it as the suggested patch` · `Raise release_schema.X first, for a new major`.
    - `WARN default-branch`: the repo's default branch is not `main`/`master`, or is a working branch
      (`feature/*`, `claude/*`, `fix/*`). Recommend making `main` the default on GitHub first, and ask
      before tagging anything else.

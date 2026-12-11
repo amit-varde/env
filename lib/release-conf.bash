@@ -41,7 +41,25 @@
 #   release_conf_bool KEY [FILE]      Exit 0 for true, 1 for false, die otherwise
 #   release_conf_keys PREFIX [FILE]   Child key names under PREFIX, one per line
 #
-#   KEY is the dotted path: "tag_prefix", "release.draft", "pin.path".
+#   KEY is the dotted path: "release_schema.tag_prefix", "release.draft",
+#   "pin.path". Key names are lower_snake_case, except the three version
+#   fields of release_schema, X, Y and Z, which are uppercase on purpose.
+#
+#   The release layout (what release_dirs and release_schema mean) is checked
+#   here too, so create_release.sh, `gu release` and bin/pin-env-repo.sh refuse
+#   a file in the old layout the same way:
+#   release_conf_validate [FILE]      Die unless the layout is current: no
+#                                     top-level tag_prefix, release_dirs is ".",
+#                                     release_schema.tag_prefix is set, and
+#                                     release_schema holds only known keys.
+#                                     Warns about a leftover first_version
+#   release_conf_tag_prefix [FILE]    The tag prefix, from release_schema
+#   release_conf_dirs [FILE]          release_dirs: "." and nothing else yet
+#   release_conf_schema_x [FILE]      X when release_schema has X, Y and Z, all
+#                                     valid (X a whole number, Y and Z "auto").
+#                                     Prints nothing and returns 3 when any of
+#                                     the three is missing; dies on a bad value
+#   release_conf_schema_hint [FILE] [X]  The lines to add for what is missing
 #
 # ENVIRONMENT:
 #   RELEASE_CONF   Path of the release.yaml to read. Default: the one beside
@@ -121,6 +139,134 @@ release_conf_bool() {
         false) return 1 ;;
         *) die "\"$key\" must be true or false, not \"$v\"" ;;
     esac
+}
+
+# _release_conf_flat_get FLAT KEY -> the value of KEY in an already-parsed FLAT.
+_release_conf_flat_get() {
+    printf '%s\n' "$1" | awk -F'\t' -v k="$2" '$1 == k { print $2 }'
+}
+
+# _release_conf_warn MESSAGE... -> a warning on stderr. `warn` when the caller
+# has lib/common.bash's, a plain line when it is sourced somewhere without it.
+_release_conf_warn() {
+    if declare -F warn >/dev/null 2>&1; then warn "$*"; else printf 'WARN: %s\n' "$*" >&2; fi
+}
+
+# _release_conf_where [FILE] -> the path to name in a message.
+_release_conf_where() {
+    if [ -n "${1:-}" ]; then printf '%s' "$1"; else release_conf_file; fi
+}
+
+# release_conf_dirs [FILE] -> ".", or die. release_dirs names the directories a
+# release covers. It is required, written out even though "." (the whole repo)
+# is the only value, so the key's name is fixed and a file is ready for the
+# sub-directory form recorded under "Future" in docs/release.md.
+release_conf_dirs() {
+    local f="${1:-}" v where
+    v="$(release_conf_get release_dirs "$f")" || exit 1
+    where="$(_release_conf_where "$f")"
+    if [ -z "$v" ]; then
+        die "$where has no release_dirs. Add this line at the left margin:
+       release_dirs: \".\""
+    fi
+    if [ "$v" != "." ]; then
+        die "$where: release_dirs is \"$v\", but sub-directory releases are not implemented yet. The only value is \".\" (the whole repo)."
+    fi
+    printf '%s' "$v"
+}
+
+# release_conf_tag_prefix [FILE] -> the tag prefix, read from release_schema.
+# A top-level tag_prefix is the old layout and is REFUSED, not ignored: a
+# prefix read from nowhere would tag the release under the wrong name.
+release_conf_tag_prefix() {
+    local f="${1:-}" flat where
+    flat="$(release_conf_flat "$f")" || exit 1
+    where="$(_release_conf_where "$f")"
+    if [ -n "$(_release_conf_flat_get "$flat" tag_prefix)" ]; then
+        die "$where: tag_prefix moved to release_schema.tag_prefix. Put it under release_schema:, and remove the top-level line."
+    fi
+    release_conf_require release_schema.tag_prefix "$f"
+}
+
+# release_conf_validate [FILE] -> die unless the release layout is current.
+# Run once by each program that reads a release.yaml for a release, before it
+# reads any value from it. Every other function here is strict about its own
+# key; this one is strict about the file as a whole.
+release_conf_validate() {
+    local f="${1:-}" flat where k
+    flat="$(release_conf_flat "$f")" || exit 1
+    where="$(_release_conf_where "$f")"
+    release_conf_tag_prefix "$f" >/dev/null || exit 1
+    release_conf_dirs "$f" >/dev/null || exit 1
+    for k in $(release_conf_keys release_schema "$f"); do
+        case "$k" in
+            tag_prefix|X|Y|Z) ;;
+            *) die "$where: release_schema.$k is not a known key. The keys are tag_prefix, X, Y and Z (X, Y and Z are uppercase)." ;;
+        esac
+    done
+    if [ -n "$(_release_conf_flat_get "$flat" first_version)" ]; then
+        _release_conf_warn "$where: first_version is ignored. The first release is 0.1.0 when release_schema.X is 0 and X.0.0 when it is 1 or more. Remove the line."
+    fi
+}
+
+# release_conf_schema_x [FILE] -> X, when release_schema has X, Y and Z set.
+# Y and Z are the minor and the patch, chosen from the pull requests; "auto" is
+# the only value they take, so a file that says anything else is wrong rather
+# than a different policy. X is the major, set by hand: a whole number with no
+# leading zero. Returns 3, printing nothing, when any of the three is missing:
+# that is "no schema yet", which the caller answers with the lines to add or
+# with --major/--minor/--patch. A value that is present and wrong dies.
+release_conf_schema_x() {
+    local f="${1:-}" flat where x y z
+    flat="$(release_conf_flat "$f")" || exit 1
+    where="$(_release_conf_where "$f")"
+    x="$(_release_conf_flat_get "$flat" release_schema.X)"
+    y="$(_release_conf_flat_get "$flat" release_schema.Y)"
+    z="$(_release_conf_flat_get "$flat" release_schema.Z)"
+    if [ -n "$x" ]; then
+        case "$x" in
+            0) ;;
+            [1-9]*) case "$x" in *[!0-9]*) die "$where: release_schema.X must be a whole number, not \"$x\"." ;; esac ;;
+            *) die "$where: release_schema.X must be a whole number with no leading zero, not \"$x\"." ;;
+        esac
+    fi
+    [ -z "$y" ] || [ "$y" = auto ] || die "$where: release_schema.Y must be auto, not \"$y\"; the minor is chosen from the pull requests."
+    [ -z "$z" ] || [ "$z" = auto ] || die "$where: release_schema.Z must be auto, not \"$z\"; the patch is chosen from the pull requests."
+    [ -n "$x" ] && [ -n "$y" ] && [ -n "$z" ] || return 3
+    printf '%s' "$x"
+}
+
+# release_conf_schema_hint [FILE] [X] -> the lines this file lacks, ready to
+# paste. X is the major to suggest (default 0; a caller that knows the last
+# tag passes its major). With no FILE, or one that does not exist, the whole of
+# what a release.yaml needs for a release.
+release_conf_schema_hint() {
+    local f="${1:-}" major="${2:-0}" flat="" need_sec=1 k
+    if [ -n "$f" ] && [ -f "$f" ]; then
+        flat="$(release_conf_flat "$f")" || exit 1
+    fi
+    printf 'Add these lines to release.yaml (X: the major of your last tag, 0 when there is none):\n'
+    if [ -z "$(_release_conf_flat_get "$flat" release_dirs)" ]; then
+        printf '  release_dirs: "."\n'
+    fi
+    if [ -n "$flat" ] && printf '%s\n' "$flat" | grep -q '^release_schema\.'; then
+        need_sec=0
+        printf '  (under the existing release_schema:)\n'
+    else
+        printf '  release_schema:\n'
+    fi
+    if [ "$need_sec" -eq 1 ] || [ -z "$(_release_conf_flat_get "$flat" release_schema.tag_prefix)" ]; then
+        printf '    tag_prefix: v\n'
+    fi
+    for k in X Y Z; do
+        if [ -z "$(_release_conf_flat_get "$flat" "release_schema.$k")" ]; then
+            case "$k" in
+                X) printf '    X: %s       # Major: manual\n' "$major" ;;
+                Y) printf '    Y: auto    # Minor: new features\n' ;;
+                Z) printf '    Z: auto    # Patch: fixes and everything else\n' ;;
+            esac
+        fi
+    done
 }
 
 # release_conf_keys PREFIX -> the child key names under PREFIX, one per line,

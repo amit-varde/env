@@ -71,9 +71,12 @@ mkrepo() {
 }
 
 CI=".github/workflows/ci.yml=on: push"
+# The release.yaml a repo needs before `gu release` can suggest a version: the
+# major is set by hand (X), the minor and patch come from the pull requests.
+SCHEMA=$'release.yaml=release_dirs: "."\nrelease_schema:\n  tag_prefix: v\n  X: 0\n  Y: auto\n  Z: auto'
 
 echo "1. a repo on main with CI is quiet"
-mkrepo good main "$CI"
+mkrepo good main "$CI" "$SCHEMA"
 gu release good
 check "it suggests a version"           "$(has "$OUT" "suggested: v0.1.0")" "$OUT"
 check "  no default-branch warning"     "$(lacks "$OUT" "WARN default-branch")" "$OUT"
@@ -135,7 +138,7 @@ check "  no version-mismatch"           "$(lacks "$OUT" "WARN version-mismatch")
 check "  no version-not-bumped"         "$(lacks "$OUT" "WARN version-not-bumped")" "$OUT"
 
 echo "10. two files at 0.0.1 against a suggested v0.1.0"
-mkrepo py main "$CI" $'pyproject.toml=[project]\nname = "demo"\nversion = "0.0.1"' \
+mkrepo py main "$CI" "$SCHEMA" $'pyproject.toml=[project]\nname = "demo"\nversion = "0.0.1"' \
   'src/demo/__init__.py=__version__ = "0.0.1"'
 gu release py
 check "it lists both files"             "$(has "$OUT" "version-files: pyproject.toml=0.0.1 src/demo/__init__.py=0.0.1")" "$OUT"
@@ -181,6 +184,53 @@ check "a bump not pushed still warns"   "$(has "$OUT" "WARN version-not-bumped")
 git -C "$d" push -q origin main
 gu release py
 check "  pushed, it is quiet"           "$(lacks "$OUT" "WARN version-not-bumped")" "$OUT"
+
+echo "14. no release.yaml: no version is suggested, and the lines to add are shown"
+mkrepo bare main "$CI"
+gu release bare
+check "it says none"                    "$(has "$OUT" "suggested: (none) - no version can be suggested")" "$OUT"
+check "  it shows release_dirs"         "$(has "$OUT" 'release_dirs: "."')" "$OUT"
+check "  it shows X, Y and Z"           "$(has "$OUT" "X: 0")" "$OUT"
+check "  it still drafts the notes"     "$(has "$OUT" "--- notes draft")" "$OUT"
+
+echo "15. a release.yaml with no X, Y and Z shows only the missing lines"
+mkrepo noxyz main "$CI" $'release.yaml=release_dirs: "."\nrelease_schema:\n  tag_prefix: v'
+gu release noxyz
+check "it says none"                    "$(has "$OUT" "suggested: (none)")" "$OUT"
+check "  it names the existing section" "$(has "$OUT" "(under the existing release_schema:)")" "$OUT"
+check "  it does not repeat release_dirs" "$(lacks "$OUT" 'release_dirs: "."')" "$OUT"
+
+echo "16. X is one above the last tag: the next version is X.0.0"
+mkrepo bump main "$CI" $'release.yaml=release_dirs: "."\nrelease_schema:\n  tag_prefix: v\n  X: 1\n  Y: auto\n  Z: auto'
+git -C "$WORK/bump" tag -a v0.4.0 -m v0.4.0 && git -C "$WORK/bump" push -q origin v0.4.0
+printf 'x\n' > "$WORK/bump/fix.txt"; git -C "$WORK/bump" add fix.txt; git -C "$WORK/bump" commit -qm "fix!: a break"
+git -C "$WORK/bump" push -q origin main
+gu release bump
+check "it suggests v1.0.0"              "$(has "$OUT" "suggested: v1.0.0 (major)")" "$OUT"
+
+echo "17. a breaking fix is a patch, with a warning"
+mkrepo brk main "$CI" "$SCHEMA"
+git -C "$WORK/brk" tag -a v0.2.0 -m v0.2.0 && git -C "$WORK/brk" push -q origin v0.2.0
+printf 'x\n' > "$WORK/brk/fix.txt"; git -C "$WORK/brk" add fix.txt; git -C "$WORK/brk" commit -qm "fix(gu br)!: refuse more"
+git -C "$WORK/brk" push -q origin main
+gu release brk
+check "it suggests v0.2.1"              "$(has "$OUT" "suggested: v0.2.1 (patch)")" "$OUT"
+check "  it warns breaking-no-major"    "$(has "$OUT" "WARN breaking-no-major")" "$OUT"
+check "  and still lists it as Breaking" "$(has "$OUT" "## Breaking")" "$OUT"
+
+echo "18. X two above the last tag is refused, in the answer"
+mkrepo far main "$CI" $'release.yaml=release_dirs: "."\nrelease_schema:\n  tag_prefix: v\n  X: 2\n  Y: auto\n  Z: auto'
+git -C "$WORK/far" tag -a v0.4.0 -m v0.4.0 && git -C "$WORK/far" push -q origin v0.4.0
+printf 'x\n' > "$WORK/far/fix.txt"; git -C "$WORK/far" add fix.txt; git -C "$WORK/far" commit -qm "fix: x"
+git -C "$WORK/far" push -q origin main
+gu release far
+check "it suggests nothing"             "$(has "$OUT" "suggested: (none)")" "$OUT"
+check "  it says the major rises one at a time" "$(has "$OUT" "rises one at a time")" "$OUT"
+
+echo "19. a release.yaml in the old layout stops gu release"
+mkrepo old2 main "$CI" $'release.yaml=tag_prefix: v\nfirst_version: 0.1.0'
+gu release old2
+check "it says tag_prefix moved"        "$(has "$OUT" "moved to release_schema.tag_prefix")" "$OUT"
 
 echo
 echo "passed: $pass  failed: $fail"

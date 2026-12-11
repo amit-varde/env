@@ -91,18 +91,27 @@ main() {
   local prs; prs=$(ghq pr list --state merged --base "$target" --limit 200 ${since:+--search "$since"} \
       --json number,title,labels --jq '.[] | "\(.number)|\(.title)|\([.labels[].name]|join(","))"' 2>/dev/null)
   [ -n "$prs" ] || prs=$(printf '%s\n' "$subjects" | sed 's/^/-|/; s/$/|/')   # no gh: fall back to commit subjects
-  local settings prefix first suggested ver reason bump
-  settings="$(release_notes_settings "$top")"
-  prefix="${settings%% *}"; first="${settings#* }"
-  if suggested="$(release_notes_next "$last" "$prefix" "$first" "$prs")"; then
+  local settings prefix x suggested ver reason rc breaking src
+  settings="$(release_notes_settings "$top")" || return 1
+  prefix="${settings%% *}"; x="${settings#* }"
+  src="release_schema.X in release.yaml"
+  if [ "$x" = none ]; then
+    # No release.yaml, or no X, Y and Z in it: no version is suggested, because
+    # the major is chosen by hand and there is nothing here to read it from.
+    kv suggested "(none) - no version can be suggested: ${top##*/}'s release.yaml has no release_schema with X, Y and Z"
+    release_notes_hint "$top" "$(release_notes_major_of "$last" "$prefix")" | sed 's/^/  /'
+  elif suggested="$(release_notes_next "$last" "$prefix" "$x" "$prs")"; then
     ver="${suggested%% *}"
     reason="${suggested#* }"
     kv suggested "$prefix$ver ($reason)"
+    breaking="$(release_notes_breaking "$prs")"
+    [ -z "$breaking" ] || printf 'WARN breaking-no-major: these breaking changes are not features, so they carry no major bump (only release_schema.X changes the major): %s\n' \
+      "$(printf '%s\n' "$breaking" | sed 's/^- //' | tr '\n' ';' | sed 's/;$//; s/;/; /g')"
     [ -z "$vfiles" ] || printf '%s\n' "$vfiles" | sed 's/^[^=]*=//' | grep -qxF "$ver" \
       || echo "WARN version-not-bumped: no version file says $ver. Bump them to $ver, or tag the version they hold"
   else
-    bump="$(release_notes_bump "$prs")"
-    kv suggested "($bump) - last tag isn't ${prefix}X.Y.Z; ask"
+    rc=$?
+    kv suggested "(none) - $(release_notes_next_error "$rc" "$last" "$prefix" "$x" "$src")"
   fi
   echo "--- notes draft"
   release_notes_render "$prs"
