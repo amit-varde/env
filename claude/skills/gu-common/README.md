@@ -27,7 +27,7 @@ run it, the output stays plain `|` rows. `GU_COLOR=always|never` or `NO_COLOR=1`
 | Skill | For | gu |
 |---|---|---|
 | /gu-status, /gu-status-all | status of a repo, or of every repo and submodule | `ws` |
-| /gu-update, /gu-update-all | safely update this repo, named repos, or all | `ws --plan`, `update` |
+| /gu-update, /gu-update-all | safely update this repo, named repos, or all, optionally switching branch | `ws --plan`, `update` |
 | /gu-lock, /gu-unlock (+ `-all`) | freeze or unfreeze repos | `lock`, `unlock` (`lock --status`) |
 | /gu-push, /gu-push-all | commit and push to the right branch | `push`, `ctx`, `readme`, `ws` |
 | /gu-pr-create | open a PR (titled after its worktree) | `ctx`, `push`, `pr` |

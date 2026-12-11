@@ -1,7 +1,7 @@
 ---
 name: gu-update
-description: Safely update git repos - the current repo (any repo, not only under ~/work), named repos, or every repo under ~/work (--all, or /gu-update-all) - fetches, fast-forwards repos that are behind and not ahead (including a worktree whose local files already match the incoming commit) in one confirmed batch, then walks through real local edits, diverged, detached, gone-upstream or conflicting repos one at a time. Never forces, resets, discards real local edits, or pushes. Use for "/gu-update", "update this repo", "pull a repo", "update all my repos", "pull everything", "sync all repos".
-argument-hint: "[repo ...] [--recursive <depth>] [--dry-run]"
+description: Safely update git repos - the current repo (any repo, not only under ~/work), named repos, or every repo under ~/work (--all, or /gu-update-all) - fetches, fast-forwards repos that are behind and not ahead (including a worktree whose local files already match the incoming commit) in one confirmed batch, then walks through real local edits, diverged, detached, gone-upstream or conflicting repos one at a time. Never forces, resets, discards real local edits, or pushes. With --to <branch> it also switches each repo to that branch before updating. Use for "/gu-update", "update this repo", "pull a repo", "update all my repos", "pull everything", "sync all repos", "switch to main and pull", "put every repo on main".
+argument-hint: "[repo ...] [--to <branch>] [--recursive <depth>] [--dry-run]"
 ---
 
 # Update repos
@@ -19,6 +19,32 @@ level. The default is `0`, so a plain update is the superproject only. Pass the 
 every `gu update` call. A bare `--recursive` with no number is an error - ask, don't guess.
 Submodules left over (below the depth, dirty, unpushed, conflicted, uninitialized) are never
 touched and are always named.
+
+**`--to <branch>`** (or "switch to X and update"): follow "Switching branches" below instead of
+steps 1-3.
+
+## Switching branches (`--to <branch>`)
+1. **Plan (read-only):** `gu ws --fetch --plan [repo...]` (allowed_domains: github.com), then per repo
+   `gu update --to <branch> <repo> --dry-run --no-fetch`. It prints
+   `plan|<current>|<target>|exact|fallback|<dirty files>`, or a `REFUSED:` line (locked, operation in
+   progress, branch held by a worktree or on several remotes). Skip refused repos, and any repo the
+   plan marked `FETCH_FAILED`. Show `current -> target` per repo, with the count of uncommitted files
+   that will come along.
+2. **Missing branch** (`fallback` rows: the branch exists neither locally nor on a remote, and
+   `<target>` is the default branch): ask before anything else - `Skip those repos (Recommended)` ·
+   `Use their default branch` · `Cancel`. When every row is a fallback, say the name looks mistyped.
+   Only a `-f`/`--force` from the user skips this question.
+3. Ask once: `Switch and update` · `Let me pick` (multiSelect) · `Dry run - stop` (always stop here
+   for `--dry-run`).
+4. Per repo: `gu update --to <branch> <repo> --recursive <depth> --no-fetch`, with depth `-1` unless
+   the user gave one, so clean submodules follow the new branch. Add `-f` only to fallback rows the
+   user accepted. Read the result: `updated:` / `current:` done; `not updated:` the repo is on the new
+   branch but diverged, has no upstream, or has an edit in the way (offer step 3 below); `REFUSED:`
+   it did not move; `NEEDS_USER:` give the user the printed `!` command.
+5. Report as in step 5, plus each printed `back:` command (how to return to the previous branch).
+
+Uncommitted changes are carried across and never stashed. Running the same command again is safe:
+repos already switched are only updated.
 
 ## 1. Plan (read-only)
 `gu ws --fetch --plan [repo...] | column -t -s'|'` (allowed_domains: github.com). The last two columns are the bucket and the depth. The depth is how many submodule levels that row's update moves (`0` none, `-1` every level). Do not reclassify a bucket by running git; the plan already decided.

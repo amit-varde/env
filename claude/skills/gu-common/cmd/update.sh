@@ -1,5 +1,15 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
-#: update [--ff|--default|--stash-pull] [repo] [--rebase] [--recursive|-r <depth>] - one safe update step (used by gu-update); refuses anything risky; the verbs also work positionally
+#: update [--ff|--default|--stash-pull|--to <branch>] [repo] [--rebase] [--recursive|-r <depth>] [--dry-run] [--no-fetch] [--force] - one safe update step (used by gu-update); refuses anything risky; the verbs also work positionally
+# to          switch to <branch>, then fast-forward it. Uncommitted changes come along, as with
+#             `gu br --switch` (whose refusals apply: locked, operation in progress, branch held
+#             by a worktree, branch on several remotes). A branch that is only on a remote is
+#             created tracking it. When <branch> exists nowhere, the repo's default branch is
+#             used, but only with -f (or --force): without it that is REFUSED, so a typo cannot
+#             move a repo. Never stashes: when incoming commits touch an edited file, the repo
+#             stays on the new branch, not updated, with the edit untouched.
+#             --dry-run prints `plan|<current>|<target>|exact|fallback|<dirty files>`.
+#             Recovery: every switch prints `back: gu br --switch <previous> <repo>`, and running
+#             the same command again only updates.
 # ff          behind and not ahead: pull --ff-only, then sync moved submodules if they are clean.
 #             A dirty tree is included when every local change already matches the incoming
 #             commit. Those copies are cleared (not stashed) so the fast-forward can update
@@ -103,10 +113,106 @@ sync_submodules() { # $1 top, $2 depth: 0 none, N levels, -1 every level
   return 0
 }
 
+# ---------- --to ----------
+
+to_resolve() {      # $1 top, $2 wanted branch -> TO_BRANCH, TO_MATCH (exact|fallback); 1 no default, 2 ambiguous
+  local top="$1" want="$2" r n=0 def
+  TO_BRANCH="$want"; TO_MATCH=exact
+  [ "$(branch "$top")" = "$want" ] && return 0
+  G "$top" show-ref --verify --quiet "refs/heads/$want" && return 0
+  for r in $(G "$top" remote); do
+    G "$top" show-ref --verify --quiet "refs/remotes/$r/$want" && n=$((n + 1))
+  done
+  [ "$n" = 1 ] && return 0
+  [ "$n" -gt 1 ] && return 2
+  def=$(default_branch "$top")
+  [ "$def" = "?" ] && return 1
+  TO_BRANCH="$def"; TO_MATCH=fallback
+}
+
+# git itself refuses to overwrite a local edit, so nothing is stashed. Local files that
+# already match the incoming commit are cleared first, as `--ff` does.
+to_fast_forward() { # $1 top
+  local top="$1"
+  if ff_worktree_is_upstream "$top"; then
+    ff_clear_upstream_copies "$top" || { ff_restore_upstream_copies "$top"; ff_drop_clear_lists; return 1; }
+  fi
+  if ! G "$top" -c merge.autoStash=false merge --ff-only --quiet '@{u}'; then
+    ff_restore_upstream_copies "$top"; ff_drop_clear_lists
+    return 1
+  fi
+  ff_drop_clear_lists
+}
+
+update_to() {       # $1 top, $2 wanted branch, $3 depth, $4 dry run, $5 fetch, $6 extra flags for hints
+  local top="$1" want="$2" depth="$3" dry="$4" fetch="$5" rflag="$6"
+  local name cur where fetched=1 st=0 out rc=0 up ab behind ahead bad before
+  name=$(repo_label "$top")
+  if [ "$fetch" = 1 ]; then
+    GIT_TERMINAL_PROMPT=0 G "$top" fetch --all --prune --quiet || fetched=0
+  fi
+  to_resolve "$top" "$want" || st=$?
+  case "$st" in
+    1) echo "REFUSED: no branch $want, and $name has no default branch"; exit 2 ;;
+    2) echo "REFUSED: $want is on more than one remote"
+       echo "next: git -C $top switch --track <remote>/$want"; exit 2 ;;
+  esac
+  # With stale refs, "no such branch" may only mean "not fetched yet".
+  if [ "$TO_MATCH" = fallback ] && [ "$fetched" = 0 ]; then
+    echo "REFUSED: fetch failed, so cannot tell whether $want exists"; exit 2
+  fi
+  [ "$fetched" = 1 ] || warn "fetch failed for $name (network/sandbox?) - it may not be up to date"
+  cur=$(branch "$top")
+  if [ "$TO_BRANCH" != "$cur" ] && where=$(wt_checked_out "$(wt_main "$top")" "$TO_BRANCH"); then
+    echo "REFUSED: $TO_BRANCH is checked out at $where"; exit 2
+  fi
+  if [ "$dry" = 1 ]; then
+    echo "plan|$cur|$TO_BRANCH|$TO_MATCH|$(n_dirty "$top")"
+    return 0
+  fi
+  if [ "$TO_MATCH" = fallback ]; then
+    if ! gu_force; then
+      echo "REFUSED: no branch $want here or on any remote"
+      echo "next: check the spelling, or: gu update --to $want $name -f  (uses the default branch, $TO_BRANCH)"
+      exit 2
+    fi
+    echo "note: $name has no branch $want; using its default branch, $TO_BRANCH"
+  fi
+  if [ "$TO_BRANCH" != "$cur" ]; then
+    out=$(GU_COLOR=never bash "$GU_HOME/bin/gu" br switch "$TO_BRANCH" --repo "$top" 2>&1) || rc=$?
+    printf '%s\n' "$out"
+    [ "$rc" = 0 ] || exit "$rc"
+    case "$cur" in DETACHED@*) ;; *) echo "back: gu br --switch $cur $name" ;; esac
+  fi
+  up=$(upstream "$top")
+  [ "$up" = - ] && { echo "not updated: $TO_BRANCH has no upstream"; exit 2; }
+  ab=$(behind_ahead "$top" '@{u}' HEAD); behind=${ab%/*}; ahead=${ab#*/}
+  if [ "$behind" = 0 ]; then
+    echo "current: $name $TO_BRANCH$([ "$ahead" = 0 ] || echo " ($ahead unpushed)")"
+  elif [ "$ahead" != 0 ]; then
+    echo "not updated: $TO_BRANCH has diverged (behind $behind, ahead $ahead)"; exit 2
+  else
+    bad=$(writable_check "$top" '@{u}')
+    if [ -n "$bad" ]; then
+      echo "NEEDS_USER: can't write here (sandbox):"; printf '  %s\n' $bad
+      echo "run: ! gu update --to $want $name$rflag"
+      exit 4
+    fi
+    before=$(G "$top" rev-parse --short HEAD)
+    if ! to_fast_forward "$top"; then
+      echo "not updated: incoming commits touch files you have edited; your edits are untouched"
+      exit 2
+    fi
+    echo "updated: $name $TO_BRANCH $before..$(G "$top" rev-parse --short HEAD)"
+  fi
+  sync_submodules "$top" "$depth"
+}
+
 main() {
   gu_subcmd "" "ff default stash-pull" "$@"
   set -- ${GU_SUBARGS[@]+"${GU_SUBARGS[@]}"}
   local action="$GU_SUB" rebase=0 depth=0 rflag="" repo="" a top b def before bad up
+  local to="" dry=0 fetch=1 force=0
   # The depth can be negative, so it is read as the NEXT argument rather than by
   # pattern: a `for a in "$@"` loop would see -1 as an unknown option.
   while [ $# -gt 0 ]; do
@@ -117,6 +223,13 @@ main() {
         [ $# -ge 2 ] || die "update: $a needs a depth (0 none, N levels, -1 every level)"
         depth="$2"; shift ;;
       --recursive=*|-r=*|--depth=*) depth="${a#*=}" ;;
+      --to)
+        [ -n "${2:-}" ] || die "update: --to needs a branch"
+        to="$2"; shift ;;
+      --to=*) to="${a#*=}"; [ -n "$to" ] || die "update: --to needs a branch" ;;
+      --dry-run) dry=1 ;;
+      --no-fetch) fetch=0 ;;
+      --force) force=1 ;;
       -*) die "update: unknown option $a" ;;
       *) repo="$a" ;;
     esac
@@ -127,10 +240,22 @@ main() {
   esac
   [ "$depth" = 0 ] || rflag=" --recursive $depth"
   [ "$rebase" = 1 ] && rflag="$rflag --rebase"
-  [ -n "$action" ] || die "usage: gu update --ff|--default|--stash-pull [repo] [--rebase] [--recursive|-r <depth>]"
+  if [ -n "$to" ]; then
+    [ -z "$action" ] || die "update: --to switches and fast-forwards by itself; drop --$action"
+    [ "$rebase" = 0 ] || die "update: --to only fast-forwards; drop --rebase"
+    case "$to" in -*) die "update: --to needs a branch, not '$to'" ;; esac
+    [ "$force" = 1 ] && { GU_FORCE=1; export GU_FORCE; }
+  else
+    [ "$dry$fetch$force" = 010 ] || die "update: --dry-run, --no-fetch and --force go with --to"
+    [ -n "$action" ] || die "usage: gu update --ff|--default|--stash-pull|--to <branch> [repo] [--rebase] [--recursive|-r <depth>]"
+  fi
   top=$(resolve_repo "$repo")
   [ -n "$(lock_level "$top")" ] && { echo "REFUSED: locked ($(lock_level "$top")) - /gu-unlock first"; exit 2; }
   [ "$(op_in_progress "$top")" != - ] && { echo "REFUSED: $(op_in_progress "$top") in progress"; exit 2; }
+  if [ -n "$to" ]; then
+    update_to "$top" "$to" "$depth" "$dry" "$fetch" "$rflag"
+    return
+  fi
   b=$(branch "$top"); before=$(G "$top" rev-parse --short HEAD)
 
   case "$action" in

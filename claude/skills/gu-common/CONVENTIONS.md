@@ -46,7 +46,9 @@ operation in progress (rebase, merge, cherry-pick, revert), a protected or defau
 secret the scan found, a README gap on the default branch, a submodule with unpushed commits,
 `upstream: GONE`, and a conflict. It supplies no content and no target either: never a commit
 message, a branch name, `--all-repos`, `--remote` or a path. `gu push -f` with no `--message`
-is refused, not guessed. Bare `--force` still has no spelling anywhere in the kit.
+is refused, not guessed. One exception: when the branch given to `update --to` exists nowhere,
+`-f` uses the repo's default branch instead. Bare `--force` is accepted in one place only,
+`gu update --to` and `gu-update`, as a synonym for `-f`; it never means `git push --force`.
 
 **Questions.** Use AskUserQuestion: 2-4 options, the recommended one first with
 ` (Recommended)`, and each description saying what happens and why (from the `gu` facts).
