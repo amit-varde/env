@@ -291,6 +291,12 @@ shellcheck`, then:
   target repo. A fake `npx` records the command, so nothing is downloaded.
   A skill whose lock names a different source is refused, and `--dry-run`
   writes nothing
+- `tests/test-install-git.sh` — `tools/install_git.sh` on macOS must install
+  Homebrew's git even when the failing Xcode stub is the `git` on `PATH`, where
+  the shared `install_formula` helper would call it already installed. A fake
+  `brew` and `uname` stand in, so nothing is installed. A second run changes
+  nothing, `--update` and `--reinstall` call the right `brew` command, and
+  `tools/detect.sh` ignores the stub
 - `tests/test-setup-env-tools.sh` — the tool manifest, the change log,
   `env-toolcheck.sh` and `--tools`, in a throwaway `HOME`
 - `tests/test-alias.sh` — every function the `alias` file defines is cleared of
@@ -565,6 +571,7 @@ python` when you want the same stack as the rest of the tools.
 | Tool | macOS | Linux |
 |---|---|---|
 | `homebrew` | installs Homebrew | skipped |
+| `git` | Homebrew's git, never the Xcode stub at `/usr/bin/git` | package manager (root) |
 | `sqlite3` | preinstalled | package manager (root) |
 | `oh_my_zsh` | zsh if needed, then Oh My Zsh into `~/.oh-my-zsh` | same (does not edit `.zshrc` or change login shell) |
 | `pyenv`, `python`, `pip`, `nvm` | home directory (`~/.pyenv`, `~/.nvm`); build libraries via brew | same; build libraries via the package manager if root is available, else a warning |
@@ -574,6 +581,40 @@ python` when you want the same stack as the rest of the tools.
 | `shellcheck` | brew | package manager (root); `ShellCheck` on Fedora/EPEL. The linter the [CI](#ci) gate runs |
 | `claude` | brew cask | Anthropic's installer script, under `~/.local` |
 | `macvim`, `docker`, `iterm2`, `cursor`, `vscode` | brew casks | skipped; it prints where to get it |
+
+#### `git` on macOS
+
+`/usr/bin/git` on macOS is a stub from the Xcode Command Line Tools. It exists
+on a machine with no git, and after an Xcode update it refuses to run
+(an `xcrun` error or a licence message) until the tools are reinstalled or
+the licence is accepted. A script that calls `git` then fails halfway, which is
+how `create_release.sh` broke. `tools/install_git.sh` installs Homebrew's git
+instead, so git no longer depends on Xcode:
+
+```bash
+./tools/install_git.sh              # install when Homebrew's git is missing
+./tools/install_git.sh --update     # brew upgrade git
+./tools/install_git.sh --reinstall  # brew reinstall git
+./tools/install_git.sh --dry-run    # print the commands, change nothing
+```
+
+- **Detection looks at Homebrew's copy, not `command -v git`.** `tool_present git`,
+  `tool_version git`, `env-toolcheck.sh` and the manifest use
+  `$(brew --prefix)/bin/git` on macOS, because `command -v git` finds the stub
+  whether or not a working git exists. On Linux they use `command -v git`.
+- **Idempotent.** With Homebrew's git present, a second run prints
+  `already installed: git (<path>)` and changes nothing.
+- **PATH order.** `command -v git` is Homebrew's git only when its bin
+  directory comes before `/usr/bin`. The script never edits a shell startup
+  file; it warns when the order is wrong. `eval "$(brew shellenv)"` (which
+  `init-paths` runs) fixes it.
+- **Failure and recovery.** Homebrew missing: nothing is changed; run
+  `tools/install_homebrew.sh`. A `brew` failure leaves Homebrew's own state
+  only (this script keeps none), so re-running it is the recovery; `brew
+  doctor` explains a stuck lock. The Xcode stub is never touched.
+- **Known gap.** The `prereqs` step of `setup-env.sh` and `bootstrap.sh` still
+  tests `have git`, which accepts the stub. Run `tools/install_git.sh` on a Mac
+  whose git fails.
 
 Without root, a package that needs the package manager is not installed: the
 installer prints the exact command to give an admin and moves on. Add a tool by

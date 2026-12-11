@@ -117,7 +117,7 @@ sel="$(PATH="$CLEAN_PATH" bash -c '
   echo "mixed:$(resolve_tools_sel "gh installed")"
   resolve_tools_sel nosuchtool >/dev/null 2>&1 || echo "rejected:yes"
 ' 2>/dev/null)"
-check "--tools all expands to every tool"        'contains "$sel" "all: homebrew sqlite3" && contains "$sel" "claude"'
+check "--tools all expands to every tool"        'contains "$sel" "all: homebrew git sqlite3" && contains "$sel" "claude"'
 check "--tools installed finds the present ones" 'contains "$sel" "installed:" && contains "$sel" " gh"'
 check "--tools missing leaves the present ones out" '! echo "$sel" | grep "^missing:" | grep -q " gh "'
 check "a keyword and a name can be mixed"        'contains "$sel" "mixed: gh"'

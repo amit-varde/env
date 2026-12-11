@@ -33,6 +33,9 @@ unset _DETECT_DIR
 tool_present() {
   case "$1" in
     homebrew)  command -v brew >/dev/null 2>&1 || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ] ;;
+    # macOS: Homebrew's git only. `command -v git` finds /usr/bin/git, the Xcode
+    # stub, which exists on a machine with no usable git (tools/install_git.sh).
+    git)       if [ "$OS_NAME" = mac ]; then brew_bin_path git >/dev/null; else command -v git >/dev/null 2>&1; fi ;;
     sqlite3)   command -v sqlite3 >/dev/null 2>&1 ;;
     oh_my_zsh) [ -d "$HOME/.oh-my-zsh" ] ;;
     pyenv)     command -v pyenv >/dev/null 2>&1 || [ -x "${PYENV_ROOT:-$HOME/.pyenv}/bin/pyenv" ] ;;
@@ -64,6 +67,8 @@ tool_version() {
   local v=""
   case "$1" in
     homebrew)  v="$(brew --version 2>/dev/null | sed -n 's/^Homebrew \([0-9.]*\).*/\1/p' | head -n 1)" ;;
+    git)       if [ "$OS_NAME" = mac ]; then v="$("$(brew_bin_path git)" --version 2>/dev/null | awk '{print $3}')"
+               else v="$(git --version 2>/dev/null | awk '{print $3}')"; fi ;;
     sqlite3)   v="$(sqlite3 --version 2>/dev/null | awk '{print $1}')" ;;
     oh_my_zsh) v="$(git -C "$HOME/.oh-my-zsh" describe --tags --always 2>/dev/null)" ;;
     pyenv)     v="$(pyenv --version 2>/dev/null | awk '{print $2}')" ;;

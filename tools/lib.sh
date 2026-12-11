@@ -18,28 +18,32 @@ INSTALL_ORDER=(
   # 1. Package manager (macOS only; needed by most brew-based installers)
   homebrew
 
-  # 2. Prerequisite used by cursor-ide
+  # 2. git (macOS: Homebrew's own git, not the Xcode stub at /usr/bin/git;
+  #    needs homebrew above, and oh_my_zsh, pyenv and nvm below clone with it)
+  git
+
+  # 3. Prerequisite used by cursor-ide
   sqlite3
 
-  # 3. Shell framework (needs zsh)
+  # 4. Shell framework (needs zsh)
   oh_my_zsh
 
-  # 4. Python stack (pyenv -> versions -> pip)
+  # 5. Python stack (pyenv -> versions -> pip)
   pyenv
   python
   pip
 
-  # 5. Node version manager
+  # 6. Node version manager
   nvm
 
-  # 6. Editors
+  # 7. Editors
   vim
   macvim
 
-  # 7. Containers
+  # 8. Containers
   docker
 
-  # 8. CLI, terminal, IDEs
+  # 9. CLI, terminal, IDEs
   gh
   shellcheck
   iterm2
@@ -150,6 +154,26 @@ ensure_brew() {
 brew_has() { # formula|cask name
   command -v brew >/dev/null 2>&1 || return 1
   brew list "--$1" "$2" >/dev/null 2>&1
+}
+
+# brew_bin_path BINARY: print Homebrew's own copy of BINARY ($(brew --prefix)/bin/BINARY)
+# and exit 0 when it is executable; print nothing and exit 1 otherwise (no brew,
+# or the formula is not installed). Unlike `command -v`, it cannot be fooled by
+# a system program of the same name: /usr/bin/git is an Xcode stub that
+# `command -v git` finds whether or not Homebrew's git is installed. Looks for
+# brew on PATH, then in the two default prefixes (Apple silicon, Intel).
+brew_bin_path() {
+  local b p
+  b="$(command -v brew 2>/dev/null)"
+  if [ -z "$b" ]; then
+    for p in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+      [ -x "$p" ] && { b="$p"; break; }
+    done
+  fi
+  [ -n "$b" ] || return 1
+  p="$("$b" --prefix 2>/dev/null)" || return 1
+  [ -n "$p" ] && [ -x "$p/bin/$1" ] || return 1
+  printf '%s\n' "$p/bin/$1"
 }
 
 # install_formula formula [binary]: brew on macOS, the system package manager on Linux
