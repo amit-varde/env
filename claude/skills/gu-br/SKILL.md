@@ -64,10 +64,15 @@ push, so say the branch is local only. Pushing is a separate yes → `/gu-push`.
 Never pre-select `LOCAL_UNPUSHED`, and show `git log <default>..<branch>` before it.
 
 `gu br --delete <branch>... [repo]`, plus `--remote --yes` for the remote half. It deletes a
-branch only when the work is provably in the default branch, and keeps the rest:
+branch only when the work is provably in the default branch, and keeps the rest. With
+`--remote` that goes for origin's branch as well as the local one:
 
 - `kept|<b>|unmerged|N commit(s) not in <base>` — relay it with the commits. `--force` only
   after an explicit yes that names that branch, and name its PR if it has one.
+- `kept|<b>|remote-unmerged|origin/<b> is at <sha>, ...` — origin has commits that are not
+  in the default branch, often someone else's; neither half was deleted. Relay the commits
+  and say they are on origin. A yes to deleting the local branch does not cover them:
+  `--force` needs its own yes. `Delete local only` (drop `--remote`) is the other option.
 - `REFUSED|<b>|protected`, `|open-pr(#n)`, `|worktree`, `|current`, `|default` — no flag
   changes these. Say what would have to happen instead.
 - `REFUSED|<b>|remote|local deleted (was <sha>), remote NOT deleted; ...` — half done: the local
@@ -75,6 +80,10 @@ branch only when the work is provably in the default branch, and keeps the rest:
   `recover:` line; run it only if the user wants the local branch back. Once origin allows the
   delete, the same command removes the remote half.
 - `REFUSED|<b>|remote|no local branch, remote NOT deleted; ...` — nothing changed.
+- `REFUSED|<b>|remote|cannot read origin, ...` or `cannot fetch origin's commit` — nothing
+  was deleted, and `--force` does not skip this. Give the reason.
+- `recover:` after a `deleted` row — the command that puts the branch back on origin. Always
+  relay it; run it only if the user asks.
 - `NEEDS_USER:` — give the user the `! gu ...` line and continue from what they paste.
 
 Deleting on the remote is outward-facing: confirm the final list, then pass `--yes`.

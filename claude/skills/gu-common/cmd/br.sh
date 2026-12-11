@@ -35,13 +35,20 @@
 #   supplies --remote). --remote also deletes it on origin and needs
 #   --yes; it is refused for a protected branch and for one with an open PR, because
 #   deleting a PR's head branch closes the PR.
+#   --remote needs the same proof for origin's branch, asked of origin itself rather than
+#   the tracking ref: it can hold commits the local branch lacks, or have no local branch.
+#   Without the proof the row reads kept|<b>|remote-unmerged and NEITHER half is deleted
+#   until --force. Neither is deleted either when origin cannot be read. Every remote
+#   delete prints a `recover:` line, the push that puts the branch back from this clone
+#   (until git gc prunes the commit). The delete carries a lease on the commit that was
+#   checked, so a push that lands in between makes origin refuse it.
 #   The local branch goes first. If origin then refuses its half, the REFUSED row says the
 #   local branch was deleted and the remote one was not, and a `recover:` line gives the
 #   command that puts the local branch back. Running the same delete again, once origin
 #   allows it, removes the remote half.
 #   Never the default branch, the branch HEAD is on, or one a worktree holds.
-# Exit: 0 done, 1 bad usage, 2 refused (nothing changed, except the half-done --remote
-# delete above), 4 needs the user (sandbox).
+# Exit: 0 done, 1 bad usage, 2 refused or kept (that branch is unchanged, except the
+# half-done --remote delete above), 4 needs the user (sandbox).
 # Read-only except switch, create and delete.
 #
 # No config file. The base branch comes from git (origin/HEAD) and protection from GitHub,
@@ -328,9 +335,25 @@ br_row() {            # action|branch|kind|detail
   printf '%s|%s|%s|%s\n' "$1" "$2" "$3" "$4"
 }
 
+br_remote_tip() {     # $1 top, $2 branch -> BR_TIP: origin's SHA for it, empty when origin has none.
+                      # Asks origin itself, because the tracking ref can be stale either way.
+                      # Returns 1, with git's words in BR_OUT, when origin cannot be read.
+  local url
+  BR_TIP=""
+  # The push URL: that is the repository a delete would change. No origin means nothing there.
+  url=$(G "$1" remote get-url --push origin) || return 0
+  br_git "$1" ls-remote "$url" "refs/heads/$2"
+  [ "$BR_RC" = 0 ] || return 1
+  BR_TIP=$(printf '%s\n' "$BR_OUT" | awk -v r="refs/heads/$2" '$2 == r { print $1; exit }')
+}
+
+br_first_line() {     # $1 git output -> its first line, safe to put in a table cell
+  printf '%s\n' "$1" | head -1 | sed -e 's/|/ /g' -e 's/[[:space:]]*$//'
+}
+
 br_delete() {
   local repo="" base="" remote=0 yes=0 force=0 names="" top main cur sl ghf ghloaded=0
-  local b note proven localgone kind why where ahead p opr sha err ndel=0 nkept=0 refused=0 unknown=0
+  local b note proven localgone kind why where ahead p opr sha rsha rahead err ndel=0 nkept=0 refused=0 unknown=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) base="${2:-}"; shift ;;
@@ -434,6 +457,44 @@ br_delete() {
       else
         why="local (--force: $ahead commit(s) not in $WT_DEFREF)"
       fi
+    fi
+    # Origin's half is checked before either half is deleted: its branch can hold commits
+    # the local one lacks, and a branch that is only on origin was never checked above.
+    rsha=""; rahead=0
+    if [ "$remote" = 1 ]; then
+      if ! br_remote_tip "$top" "$b"; then
+        br_row REFUSED "$b" remote "cannot read origin, nothing deleted: $(br_first_line "$BR_OUT")"
+        refused=1; continue
+      fi
+      rsha=$BR_TIP
+      if [ -z "$rsha" ] && [ "$localgone" = 0 ]; then
+        br_row REFUSED "$b" missing "no local branch, and origin no longer has it; git fetch --prune clears the stale ref"
+        refused=1; continue
+      fi
+    fi
+    if [ -n "$rsha" ]; then
+      # The commit has to be here to be judged, and for the recover: line to work later.
+      if ! G "$top" cat-file -e "$rsha^{commit}"; then
+        br_git "$top" fetch --quiet --no-tags origin "refs/heads/$b"
+        if ! G "$top" cat-file -e "$rsha^{commit}"; then
+          br_row REFUSED "$b" remote "cannot fetch origin's commit ${rsha:0:7}, nothing deleted: $(br_first_line "$BR_OUT")"
+          refused=1; continue
+        fi
+      fi
+      if ! G "$top" merge-base --is-ancestor "$rsha" "$WT_DEFREF"; then
+        br_ghf
+        case "$(wt_merge_note "$main" "$b" "$ghf" "$rsha")" in
+          merged|merged\(#*\)) ;;
+          *) rahead=$(G "$top" rev-list --count "$WT_DEFREF..$rsha") ;;
+        esac
+      fi
+      if [ "$rahead" != 0 ] && [ "$force" = 0 ]; then
+        br_row kept "$b" remote-unmerged "origin/$b is at $(G "$top" rev-parse --short "$rsha"), $rahead commit(s) not in $WT_DEFREF; nothing deleted; --force to delete anyway"
+        G "$top" log --oneline -10 "$WT_DEFREF..$rsha" | sed -e 's/|/ /g' -e 's/^/  /'
+        nkept=$((nkept + 1)); refused=1; continue
+      fi
+    fi
+    if [ "$localgone" = 1 ]; then
       # Read before the delete: the recover: line needs it if origin then refuses its half.
       sha=$(G "$top" rev-parse "refs/heads/$b")
       # -d first, so an ordinary merge takes the safe path and git has the last word.
@@ -451,12 +512,16 @@ br_delete() {
       fi
     fi
     if [ "$remote" = 1 ]; then
-      if ! G "$top" show-ref --verify --quiet "refs/remotes/origin/$b"; then
+      if [ -z "$rsha" ]; then
         br_row deleted "$b" "$kind" "$why; nothing on origin"
       else
-        br_git "$top" push origin --delete "$b"
+        # The lease deletes the branch only if it is still at the commit checked above.
+        br_git "$top" push "--force-with-lease=refs/heads/$b:$rsha" origin ":refs/heads/$b"
         if [ "$BR_RC" != 0 ]; then
-          err=$(printf '%s\n' "$BR_OUT" | head -1 | sed -e 's/|/ /g' -e 's/[[:space:]]*$//')
+          case "$BR_OUT" in
+            *"(stale info)"*) err="the branch moved after it was checked; run the delete again" ;;
+            *) err=$(br_first_line "$BR_OUT") ;;
+          esac
           if [ "$localgone" = 1 ]; then
             # The local half has already happened, so say so and how to undo it. %q, because
             # a path may hold spaces and a branch name may hold shell metacharacters.
@@ -468,10 +533,13 @@ br_delete() {
           refused=1; continue
         fi
         if [ "$localgone" = 1 ]; then
-          br_row deleted "$b" "$kind" "$why+remote"
-        else
-          br_row deleted "$b" "$kind" "$why"
+          why="$why+remote"
         fi
+        if [ "$rahead" != 0 ]; then
+          why="$why (--force: $rahead commit(s) on origin not in $WT_DEFREF)"
+        fi
+        br_row deleted "$b" "$kind" "$why"
+        printf 'recover: git -C %q push origin %q\n' "$top" "$rsha:refs/heads/$b"
       fi
     else
       br_row deleted "$b" "$kind" "$why"

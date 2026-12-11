@@ -577,10 +577,11 @@ wt_pr_of() {          # $1 pr file, $2 branch, $3 state -> newest PR number in t
 }
 
 wt_merge_note() {     # $1 main, $2 branch, $3 file from wt_gh_prs or "" -> one merge note, or nothing
-  local main="$1" br="$2" ghf="$3" tip b sha num st
+                      # $4, optional: judge this commit (origin's tip, say) instead of the local branch's.
+  local main="$1" br="$2" ghf="$3" tip="${4:-}" b sha num st
   wt_default "$main"
   [ -n "$WT_DEF" ] && [ "$br" != "$WT_DEF" ] || return 0
-  tip=$(git -C "$main" rev-parse --verify --quiet "refs/heads/$br") || return 0
+  [ -n "$tip" ] || tip=$(git -C "$main" rev-parse --verify --quiet "refs/heads/$br") || return 0
   # A branch still at the default tip has no work of its own yet: not "merged".
   if [ "$tip" != "$(git -C "$main" rev-parse --verify --quiet "$WT_DEFREF")" ] \
       && git -C "$main" merge-base --is-ancestor "$tip" "$WT_DEFREF" 2>/dev/null; then
