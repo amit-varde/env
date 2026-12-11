@@ -8,9 +8,10 @@
 # difference between them: lib/release-conf.bash passes 0 and
 # lib/gh-conf.bash passes 1. So this checks both halves of that switch.
 #
-# The ALLOW_LISTS=0 half is a REGRESSION GUARD. release.yaml's subset has never
-# had lists, and extracting the parser out of lib/release-conf.bash must not
-# have widened it by accident: a list, a third nesting level and an indented
+# The ALLOW_LISTS=0 half is a REGRESSION GUARD on the switch. release.yaml had no
+# lists until release_backend, and lib/release-conf.bash now reads it with
+# lists on; the switch itself must still refuse them when it is off, so a
+# caller that asks for the narrow subset gets it: a list, a third nesting level and an indented
 # valueless key are all still refused with lists off.
 #
 # The ALLOW_LISTS=1 half is the new form, and is checked the same way the rest
@@ -71,8 +72,13 @@ refused() { yaml_subset_parse "$1" "${2:-1}" >/dev/null 2>&1; [ $? -ne 0 ]; }
 # flat KEY FILE -> the values of KEY, newline separated (a list gives several)
 flat() { with_lists "$2" | awk -F'\t' -v k="$1" '$1 == k { print $2 }'; }
 
-echo "lists off: the subset release.yaml has always had"
-check "release.yaml still parses with lists off" 'no_lists "$REPO/release.yaml" >/dev/null'
+echo "lists off: the subset release.yaml had before release_backend"
+# release.yaml reads with lists ON since release_backend (lib/release-conf.bash),
+# so the real file is no longer expected to parse with them off. The lists-off
+# half stays as the regression guard on the switch itself, over fixtures.
+check "release.yaml parses with lists on" 'with_lists "$REPO/release.yaml" >/dev/null'
+check "a file with no list parses with lists off" '[ "$(no_lists "$(conf "s:
+  a: 1")" | cut -f2)" = 1 ]'
 check "a list is still refused"         'refused "$(conf "s:
   - one")" 0'
 check "a top-level list is still refused" 'refused "$(conf "s:
