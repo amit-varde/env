@@ -245,6 +245,11 @@ jobs:
       - name: gu release warnings
         run: ./tests/test-gu-release.sh
 
+      # `gu ci --list` prints commands to paste, built from names that CI jobs
+      # chose. gh is a fake on PATH; one artifact name tries to run a command.
+      - name: gu ci --list shows what can be done
+        run: ./tests/test-gu-ci-list.sh
+
       # create_release.sh and pin-env-repo.sh both ask release-tag.bash what a
       # published tag is, so the annotated-tag peel and the X.Y.Z filter are
       # not two awks.
