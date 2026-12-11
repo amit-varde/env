@@ -1,5 +1,53 @@
 # Changelog
 
+## v1.0.0
+
+### Breaking
+- fix(gu br)!: require proof that origin's branch is merged before deleting it #43 https://github.com/amit-varde/env/pull/43 2026-12-11
+    Stacked on #40. Merge that first; this PR then needs `main` as its base.
+
+### Features
+- feat(gu ci): add gu-actions list, and correct drifted docs #42 https://github.com/amit-varde/env/pull/42 2026-12-11
+    Adds `gu-actions list`: what you can do with GitHub Actions in this repo right now, with the command for each. Read-only.
+- feat(gu update): switch branches while updating with --to #41 https://github.com/amit-varde/env/pull/41 2026-12-11
+    Adds branch switching to updates.
+- feat: ship an optional model routing rule for Claude Code #36 https://github.com/amit-varde/env/pull/36 2026-12-10
+    Adds an **optional** model routing policy for Claude Code: a rule file under `claude/rules-available/`, a documented `CLAUDE_CODE_SUBAGENT_MODEL` snippet, and `env-doctor` reporting for both. Everything is off by default — installing or updating env does not change how anyone's models are chosen.
+- feat(scan): gate commit author and committer identities #35 https://github.com/amit-varde/env/pull/35 2026-12-09
+- feat: colour and customise the shell prompt #33 https://github.com/amit-varde/env/pull/33 2026-12-09
+    Set the colours and layout of your shell prompt, in bash and zsh, without
+    editing any file by hand. A new shell now shows the user in yellow, `@host` in
+    green and the last directory in white, with `" : "` between them — and
+    ```bash
+    env-prompt --list-colors          # the tokens to choose from
+    env-prompt --preview zsh          # draw it, without changing any shell
+    env-prompt --set user=red path=208
+    ```
+    changes it. Before this, the prompt was a hardcoded colourless `PS1=` line in
+    each of the three rc templates, and the only way to change it was to edit them.
+- feat(gu release): warn on default branch, missing CI and version files #32 https://github.com/amit-varde/env/pull/32 2026-12-08
+    `gu release` gains advisory `WARN <name>: <why>` lines that the `/gu-release` skill reads before tagging. None of them stops the command. All of them read `origin/<target>`, the commit a tag would land on, not the working tree.
+    - **default-branch**: the target isn't `main`/`master`, or `origin/HEAD` is a working branch (`feature/*`, `claude/*`, `fix/*`), even with `--target main`.
+    - **no-ci**: `origin/<target>` has no `.github/workflows/*.yml` or `*.yaml`.
+    - **version files**: `version-files: path=value ...` for `pyproject.toml` `[project].version`, `__version__` in `src/*/__init__.py` or `*/__init__.py`, `package.json` `"version"`, `Cargo.toml` `[package].version` and `VERSION`. `WARN version-mismatch` fires when they disagree, and `/gu-release` then stops before tagging. `WARN version-not-bumped` fires when none equals the suggested version. Parsing uses grep, sed and awk only, for hosts whose newest python is 3.6.
+    Docs: `claude/skills/gu-release/SKILL.md` steps 1 and 4, `docs/gu.md`, `docs/setup.md` and `README.md`. CI runs the new test.
+    The shared bump/notes module this was planned with is already on main (`release-notes.bash`, #25), so it isn't part of this PR.
+
+### Fixes
+- fix(gu br): say what happened to each half when origin refuses a delete #40 https://github.com/amit-varde/env/pull/40 2026-12-11
+- fix(gu): restore permissions on unlock, survive interrupted locks, push PRs through gu push #39 https://github.com/amit-varde/env/pull/39 2026-12-11
+    Fixes three safety gaps in the `gu` kit.
+- fix(scan): one blocklist per repo, and resolve the blocklist/allow-list contradiction #37 https://github.com/amit-varde/env/pull/37 2026-12-10
+    Follow-up to #35, which landed the commit-identity gate. One policy decision,
+    one bug fix, and the docs for both.
+
+### Other
+- docs: name the model-routing test in the README tests table #38 https://github.com/amit-varde/env/pull/38 2026-12-10
+    One line in `README.md`: the `tests/` row now names `test-claude-rules-link.sh` alongside the other scripts it names individually. No code, no CI, no behaviour.
+- Scrub employer, client and vendor names from the public repo #34 https://github.com/amit-varde/env/pull/34 2026-12-08
+    Employer, client and vendor names are gone from `docs/claude-review.md` and the three Claude workflow files, replaced by generic descriptions of the same pattern. Two links to a **private** repo are removed. The two genuine false positives in `tests/test-export-ssh-pub.sh` are marked `env-scan:ignore`. No behaviour changes.
+
+
 ## v0.2.0
 
 ### Features
