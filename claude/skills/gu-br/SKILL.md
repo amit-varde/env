@@ -70,6 +70,11 @@ branch only when the work is provably in the default branch, and keeps the rest:
   after an explicit yes that names that branch, and name its PR if it has one.
 - `REFUSED|<b>|protected`, `|open-pr(#n)`, `|worktree`, `|current`, `|default` — no flag
   changes these. Say what would have to happen instead.
+- `REFUSED|<b>|remote|local deleted (was <sha>), remote NOT deleted; ...` — half done: the local
+  branch is gone, origin still has it. Say both halves, give origin's reason, and relay the
+  `recover:` line; run it only if the user wants the local branch back. Once origin allows the
+  delete, the same command removes the remote half.
+- `REFUSED|<b>|remote|no local branch, remote NOT deleted; ...` — nothing changed.
 - `NEEDS_USER:` — give the user the `! gu ...` line and continue from what they paste.
 
 Deleting on the remote is outward-facing: confirm the final list, then pass `--yes`.

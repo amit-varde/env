@@ -84,6 +84,8 @@ mkdir -p "$DEMO"
 git -C "$DEMO" init -q -b main
 git -C "$DEMO" config user.email t@t
 git -C "$DEMO" config user.name t
+# A global commit.gpgsign would make every commit below depend on a working gpg agent.
+git -C "$DEMO" config commit.gpgsign false
 echo a > "$DEMO/f"
 git -C "$DEMO" add f
 git -C "$DEMO" commit -q -m a
@@ -415,6 +417,45 @@ check "GU_STATUS=1 adds git status for the repo" "$(has "$OUT" "== git status: d
 aliases=$(bash -c 'shopt -s expand_aliases; source "$1/alias" >/dev/null 2>&1; alias' _ "$REPO")
 check "alias gu-br is defined" "$(has "$aliases" "alias gu-br='gu br'")"
 check "alias gu-branches still is" "$(has "$aliases" "alias gu-branches='gu branches'")"
+
+echo "19. delete --remote when origin refuses says what happened to each half"
+git -C "$DEMO" branch stuck main
+git -C "$DEMO" push -q origin stuck
+tip=$(git -C "$DEMO" rev-parse stuck)
+short=$(git -C "$DEMO" rev-parse --short stuck)
+# A deletion is a push whose new object name is all zeros. Everything else is accepted.
+{
+  echo '#!/bin/sh'
+  echo 'while read -r old new ref; do'
+  echo '  case "$new" in'
+  echo '    *[!0]*) ;;'
+  echo '    *) echo "deletion refused by test hook" >&2; exit 1 ;;'
+  echo '  esac'
+  echo 'done'
+} > "$ORIGIN/hooks/pre-receive"
+chmod +x "$ORIGIN/hooks/pre-receive"
+on_origin() { [ -n "$(git -C "$ORIGIN" for-each-ref "refs/heads/$1")" ] && echo 0 || echo 1; }
+gu br --delete stuck demo --remote --yes
+check "it exits 2" "$(is "$RC" 2)" "$OUT"
+check "the row says the local branch was deleted, and where it was" "$(has "$OUT" "REFUSED|stuck|remote|local deleted (was $short)")"
+check "and that the remote one was not" "$(has "$OUT" "remote NOT deleted")"
+check "origin's reason is shown" "$(has "$OUT" "deletion refused by test hook")"
+check "the local branch is gone, as reported" "$(absent stuck)"
+check "the remote branch survives, as reported" "$(on_origin stuck)"
+recover=$(printf '%s\n' "$OUT" | sed -n 's/^recover: //p')
+check "the recover line has the full SHA" "$(has "$recover" "branch stuck $tip")"
+eval "$recover"
+check "running it brings the branch back" "$(is "$(git -C "$DEMO" rev-parse --verify --quiet refs/heads/stuck)" "$tip")"
+git -C "$DEMO" branch -D -q stuck
+gu br --delete stuck demo --remote --yes
+check "a refused remote-only delete exits 2" "$(is "$RC" 2)" "$OUT"
+check "the row says there was no local branch" "$(has "$OUT" "REFUSED|stuck|remote|no local branch, remote NOT deleted")"
+check "and offers nothing to recover" "$(lacks "$OUT" "recover:")"
+check "the remote branch is still there" "$(on_origin stuck)"
+rm -f "$ORIGIN/hooks/pre-receive"
+gu br --delete stuck demo --remote --yes
+check "once origin allows it, the same command finishes the job" "$(is "$RC" 0)" "$OUT"
+check "the remote branch is gone" "$([ "$(on_origin stuck)" = 1 ] && echo 0 || echo 1)"
 
 echo
 echo "passed: $pass   failed: $fail"

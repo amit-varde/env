@@ -35,8 +35,13 @@
 #   supplies --remote). --remote also deletes it on origin and needs
 #   --yes; it is refused for a protected branch and for one with an open PR, because
 #   deleting a PR's head branch closes the PR.
+#   The local branch goes first. If origin then refuses its half, the REFUSED row says the
+#   local branch was deleted and the remote one was not, and a `recover:` line gives the
+#   command that puts the local branch back. Running the same delete again, once origin
+#   allows it, removes the remote half.
 #   Never the default branch, the branch HEAD is on, or one a worktree holds.
-# Exit: 0 done, 1 bad usage, 2 refused (nothing changed), 4 needs the user (sandbox).
+# Exit: 0 done, 1 bad usage, 2 refused (nothing changed, except the half-done --remote
+# delete above), 4 needs the user (sandbox).
 # Read-only except switch, create and delete.
 #
 # No config file. The base branch comes from git (origin/HEAD) and protection from GitHub,
@@ -325,7 +330,7 @@ br_row() {            # action|branch|kind|detail
 
 br_delete() {
   local repo="" base="" remote=0 yes=0 force=0 names="" top main cur sl ghf ghloaded=0
-  local b note proven localgone kind why where ahead p opr ndel=0 nkept=0 refused=0 unknown=0
+  local b note proven localgone kind why where ahead p opr sha err ndel=0 nkept=0 refused=0 unknown=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --base) base="${2:-}"; shift ;;
@@ -429,6 +434,8 @@ br_delete() {
       else
         why="local (--force: $ahead commit(s) not in $WT_DEFREF)"
       fi
+      # Read before the delete: the recover: line needs it if origin then refuses its half.
+      sha=$(G "$top" rev-parse "refs/heads/$b")
       # -d first, so an ordinary merge takes the safe path and git has the last word.
       br_git "$top" branch -d "$b"
       if [ "$BR_RC" != 0 ]; then
@@ -449,7 +456,16 @@ br_delete() {
       else
         br_git "$top" push origin --delete "$b"
         if [ "$BR_RC" != 0 ]; then
-          br_row REFUSED "$b" remote "origin refused: $(printf '%s' "$BR_OUT" | head -1)"; refused=1; continue
+          err=$(printf '%s\n' "$BR_OUT" | head -1 | sed -e 's/|/ /g' -e 's/[[:space:]]*$//')
+          if [ "$localgone" = 1 ]; then
+            # The local half has already happened, so say so and how to undo it. %q, because
+            # a path may hold spaces and a branch name may hold shell metacharacters.
+            br_row REFUSED "$b" remote "local deleted (was $(G "$top" rev-parse --short "$sha")), remote NOT deleted; origin refused: $err"
+            printf 'recover: git -C %q branch %q %s\n' "$top" "$b" "$sha"
+          else
+            br_row REFUSED "$b" remote "no local branch, remote NOT deleted; origin refused: $err"
+          fi
+          refused=1; continue
         fi
         if [ "$localgone" = 1 ]; then
           br_row deleted "$b" "$kind" "$why+remote"
