@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.0.0
+## v0.3.0
 
 ### Breaking
 - fix(gu br)!: require proof that origin's branch is merged before deleting it #43 https://github.com/amit-varde/env/pull/43 2026-12-11
