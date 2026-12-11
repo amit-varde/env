@@ -265,6 +265,13 @@ jobs:
       - name: release tags peel and filter in one module
         run: ./tests/test-release-tag.sh
 
+      # release_utility_create_release.yaml lists the files that would form
+      # create_release.sh as a package. Nothing reads it at run time yet, so
+      # this is what notices a new library the list forgot, or a listed file
+      # that is gone or untracked, and checks the tarball built from the list.
+      - name: the create_release package manifest is complete and tracked
+        run: ./tests/test-release-manifest.sh
+
       # The update plan decides the bucket and how many submodule levels move.
       # gu-update passes that depth; a path with a space survives the status line.
       - name: the update plan owns the bucket and the depth

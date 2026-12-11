@@ -824,6 +824,98 @@ check "naming the version resumes it and rebuilds the notes" \
 check "still only the release step"     'called "release create v0.1.0" && ! called "run list"'
 check "and nothing re-tagged"           '[ "$(remote_tags)" = "v0.1.0 " ]'
 
+echo "the release tarball"
+# The tarball is built from the tag after it is pushed, into dist/. It is local
+# only, the same tag always gives the same bytes, and a failure leaves no
+# partial file under the final name.
+SHA_CMD="shasum -a 256"; command -v shasum >/dev/null 2>&1 || SHA_CMD="sha256sum"
+# tar_files TARBALL -> its files, the top folder stripped, one per line, sorted
+tar_files() { tar -tzf "$1" | sed 's|^[^/]*/||' | grep -v '^$' | grep -v '/$' | sort; }
+tree_files() { git -C "$WORK" ls-tree -r --name-only "$1" | sort; }
+# dist/ must be ignored: an unignored dist/ would make the clean-tree gate
+# refuse the NEXT release, long after the build that caused it.
+check "dist/ is git-ignored here"       '( cd "$REPO" && git check-ignore -q dist/x.tar.gz )'
+
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+out="$(rel $FAST --allow-push)"; rc=$?
+TB="$WORK/dist/env-0.1.0.tar.gz"
+check "a release builds the tarball"    '[ "$rc" -eq 0 ] && [ -s "$TB" ] && contains "$out" "built "'
+check "and its checksum file"           '[ -s "$TB.sha256" ]'
+check "the tarball is a step after the push and before the release" \
+      'echo "$out" | awk '"'"'/pushed v0.1.0/ { p = NR } /Tarball/ { t = NR } /GitHub release/ { g = NR } END { exit !(p && t > p && g > t) }'"'"
+check "every entry sits under env-0.1.0/" '! tar -tzf "$TB" | grep -v "^env-0.1.0/"'
+check "its files are exactly the tag's tree" \
+      '[ -n "$(tree_files v0.1.0)" ] && [ "$(tar_files "$TB")" = "$(tree_files v0.1.0)" ]'
+check "the checksum verifies"           '( cd "$WORK/dist" && $SHA_CMD -c env-0.1.0.tar.gz.sha256 >/dev/null 2>&1 )'
+check "the checksum names the file, not a path or a temporary name" \
+      '[ "$(awk "{ print \$2 }" "$TB.sha256")" = env-0.1.0.tar.gz ]'
+check "no temporary file is left in dist/" '[ -z "$(ls -A "$WORK/dist" | grep "tmp")" ]'
+check "the GitHub release does not carry it" '! called "tar.gz" && called "release create v0.1.0"'
+check "the build left the tree clean (dist/ is ignored)" '[ -z "$(git -C "$WORK" status --porcelain)" ]'
+
+# Same tag, same bytes: rebuilt over the existing pair, and rebuilt from nothing.
+cp "$TB" "$T/first.tar.gz"; cp "$TB.sha256" "$T/first.sha256"
+sleep 1                    # a clock in the gzip header would show now
+( cd "$WORK" && source "$REPO/lib/common.bash" && source "$REPO/lib/release-tarball.bash" && DRY=0 \
+  release_tarball_build v0.1.0 env-0.1.0 "$WORK/dist" . ) >/dev/null 2>&1; rc=$?
+check "a rebuild over the existing files succeeds" '[ "$rc" -eq 0 ]'
+check "and gives identical bytes"       'cmp -s "$TB" "$T/first.tar.gz" && cmp -s "$TB.sha256" "$T/first.sha256"'
+rm -rf "$WORK/dist"
+( cd "$WORK" && source "$REPO/lib/common.bash" && source "$REPO/lib/release-tarball.bash" && DRY=0 \
+  release_tarball_build v0.1.0 env-0.1.0 "$WORK/dist" . ) >/dev/null 2>&1
+check "a rebuild from nothing gives identical bytes too" \
+      'cmp -s "$TB" "$T/first.tar.gz" && cmp -s "$TB.sha256" "$T/first.sha256"'
+# A path list narrows the archive, which is what a manifest will use.
+( cd "$WORK" && source "$REPO/lib/common.bash" && source "$REPO/lib/release-tarball.bash" && DRY=0 \
+  release_tarball_build v0.1.0 narrow "$T/narrow" docs LICENSE ) >/dev/null 2>&1
+check "a path list holds only those paths" \
+      '[ -n "$(tar_files "$T/narrow/narrow.tar.gz")" ] && ! tar_files "$T/narrow/narrow.tar.gz" | grep -vE "^(docs/|LICENSE$)"'
+( cd "$WORK" && source "$REPO/lib/common.bash" && source "$REPO/lib/release-tarball.bash" && DRY=0 \
+  release_tarball_build v9.9.9 nothing "$T/missing" . ) >/dev/null 2>&1; rc=$?
+check "an unknown tag fails and keeps nothing" \
+      '[ "$rc" -ne 0 ] && [ ! -e "$T/missing/nothing.tar.gz" ] && [ ! -e "$T/missing/nothing.tar.gz.sha256" ] && [ -z "$(ls -A "$T/missing")" ]'
+
+echo "a dry run builds no tarball"
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+out="$(rel $FAST -n)"; rc=$?
+check "it prints the archive command"   '[ "$rc" -eq 0 ] && contains "$out" "[dry-run] git archive --format=tar --prefix=env-0.1.0/ v0.1.0"'
+check "and the checksum command"        'contains "$out" "tar.gz.sha256"'
+check "and creates no dist/"            '[ ! -e "$WORK/dist" ]'
+
+echo "the tarball fails after the push"
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+# An unwritable dist/ directory (ignored, so the tree gate still passes; a plain
+# FILE named dist would not be: the ignore rule "dist/" matches directories).
+mkdir "$WORK/dist"; chmod 555 "$WORK/dist"
+if [ -w "$WORK/dist" ]; then
+  echo "  skip  this user can write to a mode 555 directory (root?), so the failure cannot be staged"
+else
+  out="$(rel $FAST --allow-push)"; rc=$?
+  check "the run fails and says the tag is pushed" \
+        '[ "$rc" -ne 0 ] && contains "$out" "is pushed, but the tarball was not built"'
+  check "it names the re-run and the by-hand command" \
+        'contains "$out" "./create_release.sh --version v0.1.0" && contains "$out" "git archive --format=tar --prefix=env-0.1.0/ v0.1.0"'
+  check "the tag is on origin all the same" '[ "$(remote_tags)" = "v0.1.0 " ]'
+  check "no GitHub release was created"   '! called "release create"'
+  check "no partial file is left under the final name" '[ -z "$(ls -A "$WORK/dist")" ]'
+  chmod 755 "$WORK/dist"
+  out="$(rel $FAST)"; rc=$?
+  check "the re-run builds the tarball and creates the release" \
+        '[ "$rc" -eq 0 ] && [ -s "$WORK/dist/env-0.1.0.tar.gz" ] && called "release create v0.1.0"'
+  check "and nothing re-tagged"           '[ "$(remote_tags)" = "v0.1.0 " ]'
+fi
+chmod 755 "$WORK/dist" 2>/dev/null
+
+echo "--tag-only still builds the tarball"
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+out="$(rel $FAST --allow-push --tag-only)"; rc=$?
+check "the tarball is built"            '[ "$rc" -eq 0 ] && [ -s "$WORK/dist/env-0.1.0.tar.gz" ]'
+check "and there is no GitHub release"  '! called "release create"'
+
 echo "a published tag is never moved"
 fresh || exit 1; green
 # Origin gets a v0.1.0 of its own, at a commit this clone does not have, and
