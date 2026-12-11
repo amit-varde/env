@@ -29,6 +29,13 @@
 #   missing from release.yaml and no flags, the run stops before any gate and
 #   prints the lines to add; nothing is edited.
 #
+#   git must run, not merely exist: the preflight and the step just before the
+#   merge both run `git --version`, because on macOS /usr/bin/git can be an
+#   Xcode stub that refuses to run after an update. A run that stops after the
+#   merge says the pull request is merged and nothing is tagged; re-running it
+#   goes back to the default branch, fast-forwards it and tags. See Requirements
+#   in docs/release.md.
+#
 #   Untracked .agents/ and skills-lock.json (a local AI Hero install) are set
 #   aside for the worktree gate and put back before the release pull request,
 #   and also if the run stops earlier. Every other change still has to be
@@ -159,6 +166,8 @@ source "$_REL_DIR/lib/release-conf.bash"
 source "$_REL_DIR/claude/skills/gu-common/release-notes.bash"
 # shellcheck source=lib/release-tag.bash
 source "$_REL_DIR/lib/release-tag.bash"
+# shellcheck source=lib/release-git.bash
+source "$_REL_DIR/lib/release-git.bash"
 # shellcheck source=lib/release-pr.bash
 source "$_REL_DIR/lib/release-pr.bash"
 # shellcheck source=lib/release-tarball.bash
@@ -386,6 +395,10 @@ have git || die "git is required."
 release_tarball_sha_cmd >/dev/null \
     || die "neither shasum nor sha256sum is installed; the release tarball needs one.
        Both ship with macOS and with the Linux coreutils and perl packages."
+# `have` only finds a program on PATH. On macOS, /usr/bin/git is a stub that can
+# refuse to run (an Xcode update whose license was not accepted), and the first
+# thing it would break is a step that cannot be undone. Ask git now.
+release_git_require "Nothing was created, changed or merged."
 GH_NEEDED=1
 [ "$TAG_ONLY" -eq 1 ] && [ "$SKIP_CI" -eq 1 ] && GH_NEEDED=0
 if [ "$GH_NEEDED" -eq 1 ]; then
@@ -522,8 +535,8 @@ case "$RESUME" in
         ;;
     merged)
         VERSION="$(normalize_version "$TAG")"
-        warn "$TAG was merged but not tagged: a previous run stopped before the tag."
-        info "The gates run again, then it tags the merge commit."
+        warn "PR #$PR_NUM ($TAG) is merged, but nothing is tagged: a previous run stopped after the merge."
+        info "It switches to $DEF and fast-forwards it, runs the gates again, then tags the merge commit."
         ;;
     push)
         VERSION="$(normalize_version "$TAG")"
@@ -882,10 +895,12 @@ if [ "$RESUME" = release ]; then
     LAST_TAG="$(git describe --tags --abbrev=0 "refs/tags/$TAG^" 2>/dev/null || true)"
     RANGE_END="refs/tags/$TAG"
 else
-    if [ "$RESUME" = pr ]; then
-        git checkout "$DEF" || die "cannot switch back to $DEF to resume PR #$PR_NUM"
-    fi
     aside_local_skills
+    # A resumed run is on the release branch. Both resumes that follow the pull
+    # request (open, or merged and not yet tagged) go back to $DEF themselves.
+    case "$RESUME" in
+        pr|merged) release_pr_resume_branch ;;
+    esac
     step "Worktree"
     gate_worktree
     [ -n "$SHA" ] || die "the worktree gate refused; nothing was created.${GATE_FAILS:+ (failed:${GATE_FAILS})}"

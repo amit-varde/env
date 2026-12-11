@@ -63,19 +63,25 @@ export BU_VERBOSE_LEVEL=${BU_VERBOSE_LEVEL:-0}
 
 # ---- Output (copied into bootstrap.sh) --------------------------------------
 _get_caller_info() {
+    # The frame to report is the caller of the logging helper, not the helper:
+    # die() calls err(), so with die in the stack the caller is one frame
+    # further out (before this, die reported its own line in common.bash).
     if [[ -n "${ZSH_VERSION:-}" ]]; then
         # funcfiletrace = call sites ([1] called us, [2] called err/debug);
         # funcsourcetrace would give where functions were defined.
-        # shellcheck disable=SC2154  # funcfiletrace is a zsh variable
-        local trace=("${funcfiletrace[@]}")
-        if [[ ${#trace[@]} -gt 1 ]]; then
-            echo "${trace[2]##*:}:$(basename "${trace[2]%:*}" 2>/dev/null)"
+        # shellcheck disable=SC2154  # funcfiletrace and funcstack are zsh variables
+        local trace=("${funcfiletrace[@]}") zdepth=2
+        while [[ "${funcstack[$((zdepth + 1))]:-}" == "die" ]]; do zdepth=$((zdepth + 1)); done
+        if [[ ${#trace[@]} -ge $zdepth ]]; then
+            echo "${trace[$zdepth]##*:}:$(basename "${trace[$zdepth]%:*}" 2>/dev/null)"
             return
         fi
     fi
 
-    local lineno="${BASH_LINENO[1]:-}"
-    local file="${BASH_SOURCE[2]:-}"
+    local depth=1
+    while [[ "${FUNCNAME[$((depth + 1))]:-}" == "die" ]]; do depth=$((depth + 1)); done
+    local lineno="${BASH_LINENO[$depth]:-}"
+    local file="${BASH_SOURCE[$((depth + 1))]:-}"
     echo "${lineno}:$(basename "${file}" 2>/dev/null)"
 }
 

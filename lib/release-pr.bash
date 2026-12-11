@@ -26,6 +26,8 @@
 #   release_pr_record_jq     the gh --jq program that builds one pull request record
 #   release_pr_restore_aside put .agents and skills-lock.json back in the worktree
 #   release_pr_flow          open or resume the pull request, wait, merge
+#   release_pr_resume_branch go back to the default branch and fast-forward it,
+#                            for a resumed run that was left on the release branch
 #
 # =============================================================================
 
@@ -456,6 +458,20 @@ release_pr_wait() {
     done
 }
 
+# release_pr_merged_die NUM WHAT
+# die for a step that failed AFTER the pull request merged. Same words every
+# time, because the reader's first question is what state the repo is in: the
+# pull request is merged on GitHub, nothing is tagged, and a re-run resumes.
+release_pr_merged_die() {
+    local num="$1" what="$2"
+    die "$what
+       PR #$num IS MERGED on GitHub. Nothing is tagged, and no release exists.
+       Fix the cause above, then resume with:
+         ./create_release.sh --version $TAG
+       The re-run switches to $DEF, fast-forwards it to origin, runs the gates
+       again and tags the merge commit. It does not open another pull request."
+}
+
 release_pr_merge() {
     local num="$1" old new
     if ! confirm "Merge PR #$num (Release $TAG)?" Y; then
@@ -463,16 +479,24 @@ release_pr_merge() {
         info "Finish it later with: ./create_release.sh --version $TAG"
         exit 0
     fi
+    # Asked again here, not only in the preflight: git can break while the
+    # script waits for CI, and everything after the merge needs it. Merging
+    # first and finding out afterwards is the one order that strands a release.
+    release_git_require "PR #$num is open and was NOT merged. Nothing was tagged."
     gh pr merge "$num" --repo "$SLUG" --merge \
         || die "could not merge PR #$num. It stays open; re-run ./create_release.sh."
     ok "merged PR #$num"
     old="$SHA"
-    git checkout "$DEF" || die "cannot switch back to $DEF"
-    git fetch --quiet --tags --prune origin || die "cannot fetch origin after the merge"
+    git checkout "$DEF" \
+        || release_pr_merged_die "$num" "cannot switch back to $DEF."
+    git fetch --quiet --tags --prune origin \
+        || release_pr_merged_die "$num" "cannot fetch origin after the merge."
     new="$(git rev-parse "refs/remotes/origin/$DEF")"
-    [ -n "$new" ] || die "origin/$DEF disappeared after the merge"
-    [ "$new" != "$old" ] || die "PR #$num merged, but origin/$DEF is still $(printf '%.7s' "$old"). Nothing was tagged."
-    git merge --ff-only "$new" || die "cannot fast-forward $DEF to origin/$DEF ($(printf '%.7s' "$new"))"
+    [ -n "$new" ] || release_pr_merged_die "$num" "origin/$DEF disappeared after the merge."
+    [ "$new" != "$old" ] \
+        || release_pr_merged_die "$num" "PR #$num merged, but origin/$DEF is still $(printf '%.7s' "$old")."
+    git merge --ff-only "$new" \
+        || release_pr_merged_die "$num" "cannot fast-forward $DEF to origin/$DEF ($(printf '%.7s' "$new"))."
     SHA="$new"
     if gate_on ci; then
         step "CI on the merge commit"
@@ -556,6 +580,42 @@ release_pr_restore_aside() {
     done
     rmdir "$dir" 2>/dev/null || true
     return 0
+}
+
+# A resumed run starts wherever the last one stopped, which is the release
+# branch after the pull request was opened or merged. Go back to the default
+# branch and bring it level with origin, as the worktree gate needs, instead of
+# making the user do it by hand. Needs the git preflight to have passed.
+#
+# Refuses a dirty tree BEFORE it switches anything: a checkout would carry the
+# edits onto the default branch, where the next gate would refuse them anyway,
+# one step further from where the user was. The caller sets aside the local
+# skill install first, so those untracked paths do not count.
+#
+# Leaves behind: on success, the default branch checked out and fast-forwarded.
+# When the checkout works and the fast-forward does not, the default branch is
+# checked out and unchanged. The release branch and every commit stay.
+release_pr_resume_branch() {
+    local dirty state
+    case "$RESUME" in
+        merged) state="PR #$PR_NUM is merged and nothing is tagged." ;;
+        *)      state="PR #$PR_NUM is still open." ;;
+    esac
+    dirty="$(git status --porcelain)"
+    if [ -n "$dirty" ]; then
+        die "cannot resume $TAG: the working tree is not clean, and switching to $DEF would carry these edits with it:
+$(printf '%s\n' "$dirty" | head -10 | sed 's/^/       /')
+       $state Nothing was changed.
+       Commit or set aside your own changes (this never stashes for you), then re-run."
+    fi
+    git checkout "$DEF" \
+        || die "cannot switch back to $DEF to resume $TAG. $state Nothing was changed."
+    git fetch --quiet --tags --prune origin \
+        || die "cannot fetch origin to resume $TAG. $state $DEF is checked out; nothing else was changed."
+    git merge --ff-only "refs/remotes/origin/$DEF" \
+        || die "cannot fast-forward $DEF to origin/$DEF to resume $TAG. $state
+       $DEF is checked out and unchanged. It has commits origin does not: look at
+       them with  git log origin/$DEF..$DEF  and move them off $DEF first."
 }
 
 # Open the release pull request, or finish the one a previous run left open.
