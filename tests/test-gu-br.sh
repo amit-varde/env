@@ -457,6 +457,151 @@ gu br --delete stuck demo --remote --yes
 check "once origin allows it, the same command finishes the job" "$(is "$RC" 0)" "$OUT"
 check "the remote branch is gone" "$([ "$(on_origin stuck)" = 1 ] && echo 0 || echo 1)"
 
+# A second clone stands in for a colleague: its commits reach origin without DEMO
+# ever seeing them until it fetches.
+OTHER="$T/other"
+git clone -q "$ORIGIN" "$OTHER"
+git -C "$OTHER" config user.email o@o
+git -C "$OTHER" config user.name o
+git -C "$OTHER" config commit.gpgsign false
+colleague() { # add one commit to branch $1 on origin, creating it from main if needed
+  git -C "$OTHER" fetch -q --prune origin
+  git -C "$OTHER" checkout -q -B "$1" "origin/$1" 2>/dev/null || git -C "$OTHER" checkout -q -B "$1" origin/main
+  echo more >> "$OTHER/colleague-$1"
+  git -C "$OTHER" add "colleague-$1"
+  git -C "$OTHER" commit -q -m "colleague on $1"
+  git -C "$OTHER" push -q origin "$1"
+}
+tip_of() { git -C "$ORIGIN" rev-parse --verify --quiet "refs/heads/$1"; }
+shared() { # a branch at main, both here and on origin
+  git -C "$DEMO" branch "$1" main
+  git -C "$DEMO" push -q origin "$1"
+}
+recover_line() { printf '%s\n' "$OUT" | sed -n 's/^recover: //p'; }
+
+echo "20. delete --remote keeps a branch that is ahead on origin"
+shared ahead
+colleague ahead
+git -C "$DEMO" fetch -q origin
+tip=$(tip_of ahead)
+gu br --delete ahead demo --remote --yes
+check "it exits 2" "$(is "$RC" 2)" "$OUT"
+check "the row names origin's commit" "$(has "$OUT" "kept|ahead|remote-unmerged|origin/ahead is at $(git -C "$DEMO" rev-parse --short "$tip"), 1 commit(s) not in origin/main")"
+check "the commit is listed" "$(has "$OUT" "colleague on ahead")"
+check "--force is named" "$(has "$OUT" "--force to delete anyway")"
+check "origin still has the commit" "$(is "$(tip_of ahead)" "$tip")"
+check "the local branch is kept too" "$([ "$(absent ahead)" = 1 ] && echo 0 || echo 1)"
+check "the summary counts it as kept" "$(has "$OUT" "kept: 1")"
+
+shared unfetched
+colleague unfetched
+tip=$(tip_of unfetched)
+check "setup: this clone has not seen the commit" "$(git -C "$DEMO" cat-file -e "$tip" 2>/dev/null && echo 1 || echo 0)"
+gu br --delete unfetched demo --remote --yes
+check "a commit never fetched is still protected" "$(is "$RC" 2)" "$OUT"
+check "it says kept" "$(has "$OUT" "kept|unfetched|remote-unmerged|")"
+check "origin still has it" "$(is "$(tip_of unfetched)" "$tip")"
+
+echo "21. --force deletes it, and the recover line brings it back"
+shared forced
+colleague forced
+tip=$(tip_of forced)
+gu br --delete forced demo --remote --yes --force
+check "--force deletes both" "$(is "$RC" 0)" "$OUT"
+check "the row admits origin's commits were forced" "$(has "$OUT" "deleted|forced|merged|local+remote (--force: 1 commit(s) on origin not in origin/main)")"
+check "the local branch is gone" "$(absent forced)"
+check "the remote branch is gone" "$([ -z "$(tip_of forced)" ] && echo 0 || echo 1)"
+recover=$(recover_line)
+check "the recover line has the full SHA" "$(has "$recover" "$tip:refs/heads/forced")"
+eval "$recover" >/dev/null 2>&1
+check "running it restores the branch on origin" "$(is "$(tip_of forced)" "$tip")"
+
+echo "22. a branch that exists only on origin needs the same proof"
+colleague theirs
+git -C "$DEMO" fetch -q origin
+tip=$(tip_of theirs)
+gu br --delete theirs demo --remote --yes
+check "an unmerged one exits 2" "$(is "$RC" 2)" "$OUT"
+check "it says kept" "$(has "$OUT" "kept|theirs|remote-unmerged|")"
+check "origin still has it" "$(is "$(tip_of theirs)" "$tip")"
+gu br --delete theirs demo --remote -f
+check "-f deletes it" "$(is "$RC" 0)" "$OUT"
+check "it is gone from origin" "$([ -z "$(tip_of theirs)" ] && echo 0 || echo 1)"
+eval "$(recover_line)" >/dev/null 2>&1
+check "the recover line restores it" "$(is "$(tip_of theirs)" "$tip")"
+
+git -C "$DEMO" push -q origin main:refs/heads/landed
+tip=$(tip_of landed)
+gu br --delete landed demo --remote --yes
+check "a merged one is deleted without --force" "$(is "$RC" 0)" "$OUT"
+check "the row says remote-only" "$(has "$OUT" "deleted|landed|remote-only|origin only")"
+check "a proven delete prints a recover line too" "$(has "$(recover_line)" "$tip:refs/heads/landed")"
+
+colleague remotesquash
+git -C "$DEMO" fetch -q origin
+printf 'remotesquash %s 11 MERGED\n' "$(tip_of remotesquash)" > "$T/gh.prs"
+gu br --delete remotesquash demo --remote --yes
+check "a squash-merged one is deleted without --force" "$(is "$RC" 0)" "$OUT"
+check "it is gone from origin" "$([ -z "$(tip_of remotesquash)" ] && echo 0 || echo 1)"
+
+colleague movedon
+printf 'movedon %s 12 MERGED\n' "$(tip_of movedon)" > "$T/gh.prs"
+colleague movedon
+git -C "$DEMO" fetch -q origin
+tip=$(tip_of movedon)
+gu br --delete movedon demo --remote --yes
+check "commits pushed after the PR merged keep it" "$(is "$RC" 2)" "$OUT"
+check "origin still has them" "$(is "$(tip_of movedon)" "$tip")"
+: > "$T/gh.prs"
+
+echo "23. when origin cannot be read, neither half is deleted"
+shared offline
+git -C "$DEMO" remote set-url origin "$T/nowhere.git"
+gu br --delete offline demo --remote --yes
+check "it exits 2" "$(is "$RC" 2)" "$OUT"
+check "the row says why" "$(has "$OUT" "REFUSED|offline|remote|cannot read origin, nothing deleted")"
+check "the local branch survives" "$([ "$(absent offline)" = 1 ] && echo 0 || echo 1)"
+gu br --delete offline demo --remote -f
+check "-f does not skip that" "$(is "$RC" 2)" "$OUT"
+check "the local branch still survives" "$([ "$(absent offline)" = 1 ] && echo 0 || echo 1)"
+git -C "$DEMO" remote set-url origin "$ORIGIN"
+
+echo "24. a branch already gone from origin"
+shared vanished
+git -C "$ORIGIN" update-ref -d refs/heads/vanished
+gu br --delete vanished demo --remote --yes
+check "the local branch is deleted" "$(is "$RC" 0)" "$OUT"
+check "the row says there was nothing on origin" "$(has "$OUT" "deleted|vanished|merged|local; nothing on origin")"
+check "and offers nothing to recover" "$(lacks "$OUT" "recover:")"
+git -C "$DEMO" push -q origin main:refs/heads/stale
+git -C "$ORIGIN" update-ref -d refs/heads/stale
+gu br --delete stale demo --remote --yes
+check "a stale tracking ref alone is refused" "$(is "$RC" 2)" "$OUT"
+check "and says how to clear it" "$(has "$OUT" "git fetch --prune")"
+
+echo "25. a push that lands after the check is not deleted"
+shared raced
+colleague elsewhere
+newtip=$(tip_of elsewhere)
+# A git that moves origin's branch just after gu has read it.
+REAL_GIT=$(command -v git)
+mkdir -p "$T/racebin"
+{
+  echo '#!/bin/sh'
+  echo 'case " $* " in'
+  echo "  *' ls-remote '*)"
+  echo "    '$REAL_GIT' \"\$@\"; rc=\$?"
+  echo "    '$REAL_GIT' --git-dir='$ORIGIN' update-ref refs/heads/raced $newtip"
+  echo '    exit $rc ;;'
+  echo 'esac'
+  echo "exec '$REAL_GIT' \"\$@\""
+} > "$T/racebin/git"
+chmod +x "$T/racebin/git"
+PATH="$T/racebin:$PATH" gu br --delete raced demo --remote --yes
+check "it exits 2" "$(is "$RC" 2)" "$OUT"
+check "the row says the branch moved" "$(has "$OUT" "remote NOT deleted; origin refused: the branch moved after it was checked")"
+check "origin keeps the new commit" "$(is "$(tip_of raced)" "$newtip")"
+
 echo
 echo "passed: $pass   failed: $fail"
 [ "$fail" -eq 0 ]
