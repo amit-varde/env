@@ -223,6 +223,15 @@ jobs:
       - name: install_aihero_scripts.sh modes and refusals
         run: ./tests/test-install-aihero-scripts.sh
 
+      # /usr/bin/git on macOS is an Xcode stub that command -v finds even when
+      # it refuses to run, so the shared install_formula helper would call it
+      # "already installed". The test puts a failing git stub on PATH and a
+      # fake brew and uname, and checks that install_git.sh still installs
+      # Homebrew's git, that a second run changes nothing, and that detection
+      # ignores the stub. Nothing is installed.
+      - name: install_git.sh installs Homebrew's git, not the Xcode stub
+        run: ./tests/test-install-git.sh
+
       # A pushed tag cannot be taken back: other repos pin it. This drives
       # create_release.sh against a local bare origin with a fake gh - every
       # gate refuses what it should, a -y run stops before the push without
