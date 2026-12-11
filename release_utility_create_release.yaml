@@ -46,20 +46,28 @@ release_files:
   - lib/scan-patterns.bash
   - lib/yaml-subset.bash
   - lib/release-conf.bash
+  - lib/release-backend.bash
   - lib/release-git.bash
+  - lib/release-gh.bash
   - lib/release-tag.bash
   - lib/release-pr.bash
   - lib/release-tarball.bash
   - claude/skills/gu-common/release-notes.bash
   # the config it reads
   - release.yaml
+  # the commit-identity allow list the gh backend checks against
+  - identities.yaml
   # the gates it runs
   - bin/env-scan
+  - bin/env-scan-commits
   - scripts/shell-files.sh
   # docs, tests, licence
   - docs/release.md
   - tests/test-common-caller-info.sh
   - tests/test-create-release.sh
+  - tests/test-release-backends.sh
+  - tests/fixtures/release-harness.bash
+  - tests/fixtures/fake-gh
   - tests/test-release-conf.sh
   - tests/test-release-notes.sh
   - tests/test-release-tag.sh

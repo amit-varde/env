@@ -109,6 +109,10 @@ references() {
     | sed -E 's|^\$\{?[A-Za-z_]+\}?/||; s|[./]+$||' \
     | sort -u \
     | while IFS= read -r ref; do
+        # .git is the checkout the script runs in, never a packaged file. It is
+        # a directory in a clone but a plain file in a linked worktree, so the
+        # -f test alone would report it in one and not the other.
+        [ "$ref" = .git ] && continue
         [ -n "$ref" ] && [ -f "$REPO/$ref" ] && printf '%s\n' "$ref"
       done
   grep -vE '^[[:space:]]*#' "$REPO/$f" \
