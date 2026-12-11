@@ -1104,6 +1104,93 @@ out="$(rel $FAST)"; rc=$?
 check "a re-run merges the open pull request instead of opening another" \
       '[ "$rc" -eq 0 ] && ! called "pr create" && called "pr merge"'
 
+echo "a git that will not run stops the release early, and a merged release resumes"
+# On macOS /usr/bin/git is a stub, and after an Xcode update it exits 69 until
+# the license is accepted. `have git` still finds it, so the script used to get
+# as far as merging the pull request before the first git call failed, leaving
+# the pull request merged and nothing tagged.
+#
+# STUBGIT is a wrapper on PATH in front of the real git. It passes everything
+# through except what the environment tells it to break:
+#   STUB_GIT_FAIL_VERSION_FROM=N   `git --version` fails (exit 69, the Xcode
+#                                  message) from its Nth call on; 1 = always
+#   STUB_GIT_FAIL_AFTER_MERGE=1    `git checkout` fails once the fake gh has
+#                                  logged a `pr merge`
+# Only `git --version` is counted, and only the script's own git check asks it.
+STUBGIT="$T/stubgit"
+REAL_GIT="$(command -v git)"
+mkdir -p "$STUBGIT"
+cat > "$STUBGIT/git" <<STUB_EOF
+#!/usr/bin/env bash
+xcode_says() {
+  printf '%s\n' 'Agreeing to the Xcode license requires admin privileges, please run "sudo xcodebuild -license" and then retry this command.' >&2
+  exit 69
+}
+if [ "\${1:-}" = --version ]; then
+  n=\$(( \$(cat "\$STUB_GIT_COUNT" 2>/dev/null || echo 0) + 1 )); echo "\$n" > "\$STUB_GIT_COUNT"
+  [ -n "\${STUB_GIT_FAIL_VERSION_FROM:-}" ] && [ "\$n" -ge "\$STUB_GIT_FAIL_VERSION_FROM" ] && xcode_says
+fi
+if [ "\${STUB_GIT_FAIL_AFTER_MERGE:-}" = 1 ] && [ "\${1:-}" = checkout ] && grep -q 'pr merge' "\$GH_HOME/../gh.calls" 2>/dev/null; then
+  xcode_says
+fi
+exec "$REAL_GIT" "\$@"
+STUB_EOF
+chmod +x "$STUBGIT/git"
+export STUB_GIT_COUNT="$T/stubgit.count"
+# rel_stub "VAR=value ..." flags...: one run with the stub git in front
+rel_stub() {
+  local e="$1"; shift
+  : > "$STUB_GIT_COUNT"
+  # shellcheck disable=SC2086  # $e is a list of VAR=value words on purpose
+  ( cd "$WORK" && env $e PATH="$STUBGIT:$PATH" ./create_release.sh "$@" ) 2>&1
+}
+
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+out="$(rel_stub STUB_GIT_FAIL_VERSION_FROM=1 $FAST)"; rc=$?
+check "git that cannot run stops at the preflight" '[ "$rc" -ne 0 ] && contains "$out" "git does not run"'
+check "with git's own message, not a guess"     'contains "$out" "Agreeing to the Xcode license" && contains "$out" "exit status 69"'
+check "and it does not call this a missing repository" '! contains "$out" "not a git repository"'
+check "it points at the installer and the license" 'contains "$out" "tools/install_git.sh" && contains "$out" "xcodebuild -license accept"'
+check "it names the line that called die, not the helper" '! contains "$out" "common.bash"'
+check "it said nothing was changed"            'contains "$out" "Nothing was created, changed or merged"'
+check "it never asked GitHub anything"          '[ ! -s "$T/gh.calls" ]'
+check "and nothing was branched or tagged"     '[ -z "$(local_tags)" ] && [ -z "$(remote_tags)" ] && [ -z "$(git -C "$WORK" branch --list "release/*")" ]'
+
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+out="$(rel_stub STUB_GIT_FAIL_VERSION_FROM=2 $FAST)"; rc=$?
+check "git that breaks while the script waits stops before the merge" \
+      '[ "$rc" -ne 0 ] && contains "$out" "git does not run" && contains "$out" "PR #101 is open and was NOT merged"'
+check "the pull request was opened and is still open" 'called "pr create" && ! called "pr merge"'
+check "nothing was tagged"                      '[ -z "$(local_tags)" ] && [ -z "$(remote_tags)" ]'
+check "and re-running with a working git merges it" \
+      'out="$(rel $FAST)"; rc=$?; [ "$rc" -eq 0 ] && called "pr merge" && [ "$(call_count "pr create")" -eq 1 ]'
+
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+out="$(rel_stub STUB_GIT_FAIL_AFTER_MERGE=1 $FAST)"; rc=$?
+check "git that breaks after the merge stops there"  '[ "$rc" -ne 0 ] && called "pr merge" && contains "$out" "cannot switch back to main"'
+check "and says the pull request IS merged"     'contains "$out" "PR #101 IS MERGED" && contains "$out" "Nothing is tagged"'
+check "and how to resume"                       'contains "$out" "./create_release.sh --version v0.1.0"'
+check "nothing is tagged anywhere"              '[ -z "$(local_tags)" ] && [ -z "$(remote_tags)" ]'
+check "the checkout is left on the release branch" '[ "$(git -C "$WORK" rev-parse --abbrev-ref HEAD)" = release/v0.1.0 ]'
+
+echo "RESUME=merged goes back to the default branch itself"
+printf 'edit\n' >> "$WORK/README.md"
+out="$(rel $FAST)"; rc=$?
+check "a dirty tree is refused"                 '[ "$rc" -ne 0 ] && contains "$out" "the working tree is not clean" && contains "$out" "README.md"'
+check "and nothing was switched, tagged or lost" \
+      '[ "$(git -C "$WORK" rev-parse --abbrev-ref HEAD)" = release/v0.1.0 ] && grep -q "^edit$" "$WORK/README.md" && [ -z "$(local_tags)" ]'
+git -C "$WORK" checkout -q -- README.md
+out="$(rel $FAST)"; rc=$?
+check "from the release branch it switches to main, tags, and stops at the push" \
+      '[ "$rc" -eq 0 ] && contains "$out" "is merged, but nothing is tagged" && [ "$(git -C "$WORK" rev-parse --abbrev-ref HEAD)" = main ] && [ "$(local_tags)" = "v0.1.0 " ]'
+check "the tag is the merge commit"             '[ "$(git -C "$WORK" rev-parse "v0.1.0^{commit}")" = "$(git -C "$WORK" rev-parse origin/main)" ]'
+check "it did not open another pull request or merge again" '[ "$(call_count "pr create")" -eq 1 ] && [ "$(call_count "pr merge")" -eq 1 ]'
+out="$(rel $FAST --allow-push)"; rc=$?
+check "and --allow-push finishes it"            '[ "$rc" -eq 0 ] && [ "$(remote_tags)" = "v0.1.0 " ] && called "release create v0.1.0"'
+
 echo "the script never forces anything"
 # Comment lines are excluded: the header explains what the script will not do,
 # and naming those flags there is the documentation, not a use of them.

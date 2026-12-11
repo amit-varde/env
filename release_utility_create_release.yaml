@@ -46,6 +46,7 @@ release_files:
   - lib/scan-patterns.bash
   - lib/yaml-subset.bash
   - lib/release-conf.bash
+  - lib/release-git.bash
   - lib/release-tag.bash
   - lib/release-pr.bash
   - lib/release-tarball.bash
@@ -57,6 +58,7 @@ release_files:
   - scripts/shell-files.sh
   # docs, tests, licence
   - docs/release.md
+  - tests/test-common-caller-info.sh
   - tests/test-create-release.sh
   - tests/test-release-conf.sh
   - tests/test-release-notes.sh

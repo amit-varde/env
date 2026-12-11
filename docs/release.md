@@ -28,6 +28,42 @@ the release branch do not: they are `ENV_REPO` and `ENV_BRANCH` in
 
 ---
 
+## Requirements
+
+`create_release.sh` checks what it can before it changes anything, and tells
+you which of these is missing. Each is needed on the machine that runs it:
+
+| Requirement | Needed for | How it is checked |
+|---|---|---|
+| `git` that actually runs | every step | Preflight runs `git --version`, and runs it again just before the merge. `have git` is not enough: see below |
+| `gh`, logged in | CI status, the pull request, the merge, the GitHub release | Preflight: `gh auth status`. Only `--tag-only --skip-ci` runs without it. Log in with `gh auth login` ([`/gu-auth`](../claude/skills/gu-auth/SKILL.md)) |
+| `shellcheck` | the lint gate | The gate refuses when it is missing. `env-install shellcheck`, or `--skip-lint` on a machine that cannot have it |
+| bash 3.2 or newer | the script and `lib/*.bash` | They avoid bash 4 features because `/bin/bash` on macOS is 3.2 ([Setup](setup.md#supported-platforms)), so no newer bash is needed on a Mac |
+| `awk`, `sed`, `grep`, `sort`, `tr`, `cut`, `head`, `tail`, `find`, `date`, `mktemp`, `mv`, `cp`, `sleep` | the gates, the notes and the changelog | The POSIX tools of macOS and Linux, used with options both have. Nothing else is installed for them |
+| Network to GitHub | fetching, the push, `gh` | The worktree gate fails with "cannot fetch from origin" |
+| This repo's layout | the gates and the notes | `release.yaml`, `env.conf`, `bin/env-scan`, `scripts/shell-files.sh`, `lib/` and `claude/skills/gu-common/release-notes.bash`. `bin/gu` is optional: without it the README check is skipped with a warning |
+
+**`git` is the only one of these that can be an Xcode stub.** On macOS
+`/usr/bin/git` is not git; it hands over to the git inside Xcode or the Command
+Line Tools. After the App Store updates Xcode, that git refuses to run, with
+exit status 69, until its new license is accepted. `gh`, `shellcheck` and the
+standard tools are plain programs and do not do this. A script that only asks
+whether `git` is on `PATH` is fooled, because the stub is there. So the
+preflight runs `git --version`, with stdin closed so the license prompt cannot
+wait for an answer, and stops with git's own message if it fails. Two fixes:
+
+```bash
+sudo xcodebuild -license accept     # accept the new license
+tools/install_git.sh                # or use Homebrew's git, which Xcode does not own
+```
+
+The same check runs again just before the merge. CI can take half an hour, an
+Xcode update can land in that time, and the merge is the first step that
+cannot be taken back. If the check fails there, the pull request is open and
+unmerged, and the message says so.
+
+---
+
 ## Cutting a release
 
 ```bash
@@ -323,7 +359,7 @@ finish only the rest.
 
 | Phase | How it fails | What it leaves behind | How to recover |
 |---|---|---|---|
-| Preflight | Missing `git`/`gh`, unreadable config; a bad flag exits 2 | nothing | fix it, run again |
+| Preflight | Missing `git`/`gh`, a `git` that will not run (the Xcode stub), unreadable config; a bad flag exits 2 | nothing | fix it, run again. For the stub: `sudo xcodebuild -license accept` or `tools/install_git.sh` |
 | Resume check | Refuses an inconsistent tag/release state | nothing | follow the one-line fix it prints |
 | Worktree | Wrong branch, dirty, untracked files, operation in progress, out of sync | a `git fetch` ran; nothing else | commit or set aside your changes, `gu update`, run again |
 | Scan | Any finding | nothing | remove it, or mark a false positive with an `env-scan:ignore` comment, commit, let CI run |
@@ -339,7 +375,8 @@ finish only the rest.
 | Notes | Empty notes, or you declined them | the notes file | edit it, re-run with `--notes-file <path>` |
 | Pull request | You declined, or `gh pr create` failed | a local `release/vX.Y.Z` branch, maybe pushed | run again. If the branch is already pushed it opens the pull request and does not commit a second changelog |
 | Checks | A required check failed, or you stopped the wait | the pull request stays open | fix the check, or just run again. It waits on that same pull request. The wait has no timeout while a check is still running |
-| Merge | `gh pr merge` failed, or you declined | the pull request stays open | run again and it merges, then tags |
+| Merge | `git` stopped running while the checks were waited out, `gh pr merge` failed, or you declined | the pull request stays open and unmerged | fix git if the message says so, run again, and it merges, then tags |
+| After the merge | `git checkout`, `git fetch` or the fast-forward failed, or `origin/main` did not move | **the pull request is merged**, nothing is tagged, the checkout is on `release/vX.Y.Z` | fix what the message names, then `./create_release.sh --version vX.Y.Z`. It goes back to `main` and fast-forwards it itself (a dirty tree is refused first, and nothing is switched), runs the gates and tags the merge commit. It does not open or merge another pull request |
 | Tag | `git tag` failed, or you declined | the pull request is already merged; a local tag if `git tag` succeeded | `git tag -d <tag>` drops a local tag. The changelog on the default branch stays; the next step is still the tag |
 | **Push** | You declined, or `-y` without `--allow-push` | the local tag. The release pull request is already merged, so the default branch moved | run again and it resumes **at the tag push**. To abandon the tag: `git tag -d <tag>` |
 | Tarball | `dist/` cannot be written, the archive failed, or no `shasum`/`sha256sum` (checked in preflight, so before anything is created) | the tag is on origin; no partial file under the final name in `dist/` (hidden `.tmp` files only after a kill) | run again and it builds the tarball, then creates the release. Or by hand, the two commands in [The release tarball](#the-release-tarball) |
