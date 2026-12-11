@@ -31,8 +31,8 @@ on one PR, run, release or checkout, where a tree-wide sweep has nothing to mean
 |---|---|---|---|
 | **Repo health across `$WORK`**<br>See where your repos stand and bring them up to date without losing local work. Lock a repo when it must not change, for example during a release or tapeout. | `/gu-status` | Show branch, behind/ahead, uncommitted work and submodule state, and what needs attention | `/gu-status`<br>`/gu-status my-repo-1 my-repo-2` |
 | | `/gu-status-all` | The same table for every repo under `$WORK` | `/gu-status-all`<br>`/gu-status-all --no-fetch` |
-| | `/gu-update` | Fetch and fast-forward this repo (or the ones named), and walk through dirty, diverged or conflicting ones interactively | `/gu-update`<br>`/gu-update my-repo-1 --dry-run` |
-| | `/gu-update-all` | The same, for every repo under `$WORK` | `/gu-update-all`<br>`/gu-update-all --dry-run` |
+| | `/gu-update` | Fetch and fast-forward this repo (or the ones named), and walk through dirty, diverged or conflicting ones interactively. `--to <branch>` switches branch first, and asks before using the default branch where it is missing | `/gu-update`<br>`/gu-update my-repo-1 --dry-run`<br>`/gu-update --to release-2.1` |
+| | `/gu-update-all` | The same, for every repo under `$WORK` | `/gu-update-all`<br>`/gu-update-all --dry-run`<br>`/gu-update-all --to main` |
 | | `/gu-lock` | Lock a repo locally: block commits, branch changes, pulls and pushes, optionally make files read-only, and drop group/other access | `/gu-lock my-repo-2 --reason "tapeout freeze"`<br>`/gu-lock --status` |
 | | `/gu-lock-all` | Freeze every repo under `$WORK` at once (it names them all before doing it) | `/gu-lock-all --reason "tapeout freeze"` |
 | | `/gu-unlock` | Undo `/gu-lock` (hooks, write access, and each file's earlier group/other permissions) | `/gu-unlock my-repo-2` |

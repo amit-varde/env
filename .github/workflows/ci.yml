@@ -364,6 +364,12 @@ jobs:
       - name: gu update submodule depth
         run: ./tests/test-gu-submodule-sync.sh
 
+      # `gu update --to` moves HEAD, so every refusal is checked twice: that it
+      # says so, and that the repo did not move. A mistyped branch name must
+      # change nothing unless -f or the prompt says otherwise.
+      - name: gu update --to switches branches safely
+        run: ./tests/test-gu-update-to.sh
+
       # The dotfile-variant block runs at every login in three dialects, so this
       # covers discovery and order, the safety skips (world-writable, swap files,
       # .bak-<timestamp>, .env.host), the generated blocks under real bash, zsh

@@ -18,6 +18,12 @@
 #   Use the /gu-update Claude Code skill to walk through those one by one.
 #   Never forces, resets, discards real local edits, stashes or pushes.
 #
+#   With --to BRANCH it switches each repo to that branch and fast-forwards it
+#   instead (clean submodules follow). Uncommitted changes come along; a repo
+#   where git cannot carry them stays where it is. Where BRANCH does not exist, the repo's default branch
+#   is offered: you are asked first (use it, skip those repos, or cancel), so a
+#   mistyped name moves nothing. -f or --force takes the default without asking.
+#
 #   The work is done by `gu ws --plan` and `gu update` (the same
 #   code the /gu-update skill uses).
 #
@@ -29,18 +35,23 @@
 #   -a, --all     Every git repo directly under $WORK (what gu-update-all does).
 #                 --all-repos is the same flag, spelled as `gu` spells it.
 #   -n, --dry-run Fetch and show the plan; change nothing
-#   -y, --yes     Don't ask before updating
-#   -f, --force-defaults
-#                 The same as -y, spelled the way every gu command spells it. `gu update`
-#                 refuses rather than asks, so there is nothing else for -f to force here.
+#   -y, --yes     Don't ask before updating. With --to, a missing branch is
+#                 still asked about: -y approves the update, not the fallback.
+#   -f, --force-defaults, --force
+#                 "Don't ask me": -y, and with --to also use the default branch
+#                 where BRANCH does not exist. It never passes a lock, a rebase
+#                 or merge in progress, or a branch held by a worktree.
+#   --to BRANCH   Switch to BRANCH, then fast-forward it
 #   -h, --help    Show this help
 #
 # ENVIRONMENT VARIABLES:
 #   WORK          Folder holding the repos (default: ~/work)
+#   GU_INTERACTIVE=1  Ask even when stdin is not a terminal (tests feed answers)
 #
 # EXIT CODES:
-#   0 - Every repo is current or was updated
-#   1 - Bad arguments, no repo here, or no repos found
+#   0 - Every repo is current or was updated, or you answered no
+#   1 - Bad arguments, no repo here, no repos found, or a question that could
+#       not be asked because stdin is not a terminal (nothing changed)
 #   2 - Some repos need attention (left alone, refused or conflicted)
 #
 #   GU_STATUS=1 also prints git status for each repo before it exits.
@@ -51,6 +62,9 @@
 #   gu-update-all                 # every repo under $WORK (= gu-update --all)
 #   gu-update-all -n              # plan only
 #   gu-update -y --all            # every repo, without asking
+#   gu-update --to release-2.1    # switch this repo to release-2.1 and update it
+#   gu-update-all --to main       # every repo onto main, updated
+#   gu-update-all --to main -f    # the same; repos without main use their default
 #
 # =============================================================================
 set -uo pipefail
@@ -60,7 +74,7 @@ source "$BU/lib/common.bash"
 handle_help "$@"
 
 GU="$BU/bin/gu"
-all=0 dry_run=0 yes=0 repos=() status_repos=() plan=""
+all=0 dry_run=0 yes=0 force=0 to="" repos=() status_repos=() attention=() plan=""
 
 add_status_repo() {
     local top="$1" have
@@ -98,7 +112,10 @@ while [[ $# -gt 0 ]]; do
         -a|--all|--all-repos) all=1 ;;
         -n|--dry-run) dry_run=1 ;;
         -y|--yes)     yes=1 ;;
-        -f|--force-defaults) yes=1 ;;   # the kit-wide "don't ask me" flag; update forces nothing
+        -f|--force-defaults|--force) yes=1; force=1 ;;   # the kit-wide "don't ask me" flag
+        --to)         [[ -n "${2:-}" && "${2:-}" != -* ]] || { err "--to needs a branch"; exit 1; }
+                      to="$2"; shift ;;
+        --to=*)       to="${1#*=}"; [[ -n "$to" ]] || { err "--to needs a branch"; exit 1; } ;;
         -*)           err "unknown option: $1 (see -h)"; exit 1 ;;
         *)            repos+=("$1") ;;
     esac
@@ -144,6 +161,135 @@ while IFS='|' read -r name _; do
     add_status_repo "$top"
 done <<< "$plan"
 
+report_attention() { # $1 heading. Exits: 2 when any repo needs attention, else 0.
+    [[ ${#attention[@]} -eq 0 ]] && exit 0
+    echo
+    info_bold "$1"
+    printf '  %s\n' "${attention[@]}"
+    exit 2
+}
+
+can_ask() { [[ -t 0 || "${GU_INTERACTIVE:-}" == 1 ]]; }
+
+# --to: switch every repo in scope to $to and fast-forward it. The plan is read only for
+# repo names and fetch failures; `gu update --to --dry-run` says what each repo would do.
+switch_to_branch() {
+    local name notes out row cur target match dirty note ans item rc names
+    local todo=() keep=() fallbacks=() flags=()
+
+    while IFS='|' read -r name _ _ _ _ _ _ _ _ _ _ notes _; do
+        case "$name" in repo|" "*|"") continue ;; esac
+        if [[ "$notes" == *FETCH_FAILED* ]]; then
+            attention+=("$name (fetch failed; not switched)")
+            continue
+        fi
+        out=$("$GU" update --to "$to" "$(target_for "$name")" --dry-run --no-fetch 2>&1 </dev/null)
+        row=$(grep '^plan|' <<< "$out")
+        if [[ -z "$row" ]]; then
+            attention+=("$name ($(head -1 <<< "$out"))")
+            continue
+        fi
+        IFS='|' read -r _ cur target match dirty <<< "$row"
+        todo+=("$name|$cur|$target|$match|$dirty")
+        [[ "$match" == fallback ]] && fallbacks+=("$name|$cur|$target")
+    done <<< "$plan"
+
+    if [[ ${#todo[@]} -eq 0 ]]; then
+        info "Nothing to switch."
+        return 0
+    fi
+
+    echo
+    {
+        echo "repo|from|to|note"
+        for item in "${todo[@]}"; do
+            IFS='|' read -r name cur target match dirty <<< "$item"
+            note=""
+            [[ "$match" == fallback ]] && note="no $to, default branch"
+            [[ "$dirty" != 0 ]] && note="${note:+$note; }$dirty uncommitted, carried over"
+            echo "$name|$cur|$target|${note:--}"
+        done
+    } | column -t -s'|'
+    echo
+
+    # A missing branch is its own question, so a typo never moves a repo by accident.
+    if [[ ${#fallbacks[@]} -gt 0 && $force -eq 0 && $dry_run -eq 0 ]]; then
+        if ! can_ask; then
+            names=$(printf '%s\n' "${fallbacks[@]}" | cut -d'|' -f1 | paste -sd' ' -)
+            err "branch '$to' was not found in: $names. Nothing changed. Check the spelling, or pass -f to use their default branch."
+            exit 1
+        fi
+        if [[ ${#fallbacks[@]} -eq ${#todo[@]} ]]; then
+            echo "Branch '$to' was not found in any of ${#todo[@]} repo(s). Check the spelling."
+        else
+            echo "Branch '$to' was not found in ${#fallbacks[@]} of ${#todo[@]} repos."
+        fi
+        echo "These would switch to their default branch instead:"
+        for item in "${fallbacks[@]}"; do
+            IFS='|' read -r name cur target <<< "$item"
+            if [[ "$cur" == "$target" ]]; then
+                echo "  $name   $target (stays)"
+            else
+                echo "  $name   $cur -> $target"
+            fi
+        done
+        printf '[d] use default branch   [s] skip these repos   [N] cancel: '
+        read -r ans || ans=""
+        echo
+        case "$ans" in
+            [dD]*) ;;
+            [sS]*)
+                for item in "${todo[@]}"; do
+                    IFS='|' read -r name _ _ match _ <<< "$item"
+                    if [[ "$match" == fallback ]]; then
+                        attention+=("$name (no branch $to; skipped)")
+                    else
+                        keep+=("$item")
+                    fi
+                done
+                todo=(${keep[@]+"${keep[@]}"}) ;;
+            *) info "Nothing changed."; exit 0 ;;
+        esac
+    fi
+
+    if [[ ${#todo[@]} -eq 0 ]]; then
+        info "Nothing to switch."
+        return 0
+    fi
+    if [[ $dry_run -eq 1 ]]; then
+        info "Dry run: nothing changed."
+        return 0
+    fi
+    if [[ $yes -eq 0 ]]; then
+        if ! can_ask; then err "not a terminal; pass -y to switch without asking"; exit 1; fi
+        printf 'Switch and update %s repo(s)? [y/N] ' "${#todo[@]}"
+        read -r ans || ans=""
+        echo
+        [[ "$ans" == [yY]* ]] || { info "Nothing changed."; exit 0; }
+    fi
+
+    for item in "${todo[@]}"; do
+        IFS='|' read -r name _ _ match _ <<< "$item"
+        # Reaching here with a fallback means the user chose it, or passed -f.
+        flags=()
+        [[ "$match" == fallback ]] && flags=(-f)
+        out=$("$GU" update --to "$to" "$(target_for "$name")" --recursive -1 --no-fetch \
+              ${flags[@]+"${flags[@]}"} 2>&1 </dev/null); rc=$?
+        info "$name"
+        sed 's/^/  /' <<< "$out"
+        if [[ $rc -ne 0 ]]; then
+            attention+=("$name ($(grep -E '^(REFUSED|NEEDS_USER|not updated)' <<< "$out" | head -1))")
+        elif grep -q '^SUBMODULE_NEEDS_DECISION' <<< "$out"; then
+            attention+=("$name (submodule left as is)")
+        fi
+    done
+}
+
+if [[ -n "$to" ]]; then
+    switch_to_branch
+    report_attention "Needs attention:"
+fi
+
 echo
 # "-" for empty cells: BSD column merges empty fields and shifts the row
 printf '%s\n' "$plan" | cut -d'|' -f1-4,7,12-14 \
@@ -152,7 +298,7 @@ printf '%s\n' "$plan" | cut -d'|' -f1-4,7,12-14 \
 echo
 
 # Top-level rows only (submodule rows are indented)
-todo=() attention=()
+todo=()
 while IFS='|' read -r name branch _ ba _ _ dirty _ _ op _ notes bucket depth; do
     case "$name" in repo|" "*|"") continue ;; esac
     why="$branch, behind/ahead $ba"
@@ -194,10 +340,4 @@ else
     fi
 fi
 
-if [[ ${#attention[@]} -gt 0 ]]; then
-    echo
-    info_bold "Left alone - handle by hand or with /gu-update in Claude Code:"
-    printf '  %s\n' "${attention[@]}"
-    exit 2
-fi
-exit 0
+report_attention "Left alone - handle by hand or with /gu-update in Claude Code:"
