@@ -160,6 +160,83 @@ nobody watching has to say so explicitly:
 
 ---
 
+## The release tarball
+
+After the tag is pushed, and before the GitHub release, the script builds a
+tarball of the tag into `dist/` in the repo root:
+
+| File | What it is |
+|---|---|
+| `dist/<repo>-<version>.tar.gz` | every file of the tag, under the top folder `<repo>-<version>/` (for v0.3.0 of this repo: `env-0.3.0/`) |
+| `dist/<repo>-<version>.tar.gz.sha256` | `<hash>  <file name>`; verify with `cd dist && shasum -a 256 -c env-0.3.0.tar.gz.sha256` (or `sha256sum -c`) |
+
+- **Built from the tag, not the working tree**: `git archive <tag> | gzip -n`.
+  `gzip -n` leaves the file name and the clock out of the gzip header, and
+  `git archive` stamps each entry with the tag's commit time, so the same tag
+  always gives the same bytes. Rebuilding is safe and changes nothing.
+- **Local only.** It is not attached to the GitHub release; GitHub's own source
+  archives remain the download there. Attaching it would be one more
+  `gh release upload` line.
+- **Requires `shasum -a 256` or `sha256sum`**, whichever exists (macOS ships
+  the first, GNU coreutils the second). Preflight refuses to start without one:
+  the build runs after the tag is public, which is too late to find out.
+- **`--tag-only` still builds it.** That flag skips only the GitHub release.
+- **`dist/` is derived data.** It is in `.gitignore`, so building into it does
+  not dirty the tree that the next release's worktree gate inspects
+  (`tests/test-create-release.sh` checks the ignore rule). Delete it any time.
+  The rule is `dist/`, which matches a directory only: a plain file named `dist`
+  shows up as untracked, and the worktree gate refuses it.
+- **`--dry-run`** prints the `git archive` and checksum commands and writes
+  nothing.
+- **No partial files.** Each file is written under a hidden temporary name and
+  moved into place, the tarball before its checksum, so a checksum file always
+  has its tarball. A run killed mid-build leaves hidden `.tmp` files in `dist/`;
+  the next build of the same name removes them.
+- **If it fails** (disk full, `dist` is a file, no checksum tool) the tag is
+  already pushed and nothing is lost. Re-run `./create_release.sh --version
+  <tag>`: it builds the tarball and then creates the GitHub release. A release
+  that is already finished is not rebuilt; make the pair by hand from the repo
+  root:
+
+```bash
+git archive --format=tar --prefix=env-0.3.0/ v0.3.0 | gzip -n > dist/env-0.3.0.tar.gz
+cd dist && shasum -a 256 env-0.3.0.tar.gz > env-0.3.0.tar.gz.sha256
+```
+
+The build is `lib/release-tarball.bash`. The archive command is one function
+there (`release_tarball_archive`), so a backend that has no local git can
+replace it - for `gh`, `gh api repos/<slug>/tarball/<tag>`, whole repo only -
+and keep the temporary names, checksum and moves. The function also takes a path
+list (today the whole tree, `.`), which is how a manifest can drive it.
+
+### The release package manifest
+
+[`release_utility_create_release.yaml`](../release_utility_create_release.yaml)
+lists the files that would form `create_release.sh` as a package of its own: the
+script, the libraries it sources, `release.yaml`, the gates it runs, its docs,
+tests and licence. It has its own `release_schema` (`tag_prefix:
+create-release-v`, X 0, Y and Z auto) so its tags would not collide with this
+repo's `v0.x.y`.
+
+**`create_release.sh` does not read it yet.** Today's tarball is the whole tag.
+`tests/test-release-manifest.sh` reads it, and fails when:
+
+- a listed file is missing or not tracked by git;
+- a listed script or test `source`s, or reaches through `$_REL_DIR/`, `$REPO/`
+  or `$BU/`, a file that is neither listed nor on the test's short exception
+  list. This is what makes a new library, such as a later
+  `lib/release-git.bash`, fail the test until it is listed;
+- the tarball built from the list holds anything but the listed files.
+
+The exception list names what is deliberately outside (`env.conf`, `bin/gu`,
+two guards for this repo only) and **the recorded gap**: the listed tests still
+reach `.github/workflows/ci.yml`, `claude/skills/gu-common/cmd/release.sh`,
+`bin/pin-env-repo.sh`, `lib/gh-conf.bash` and `gh/*.yaml`, so the package is
+not yet self-contained. Splitting those checks out is packaging work still to
+do.
+
+---
+
 ## Where the state lives
 
 Everything is in git and on GitHub. There is no state file to corrupt, and
@@ -208,8 +285,9 @@ finish only the rest.
 | Merge | `gh pr merge` failed, or you declined | the pull request stays open | run again and it merges, then tags |
 | Tag | `git tag` failed, or you declined | the pull request is already merged; a local tag if `git tag` succeeded | `git tag -d <tag>` drops a local tag. The changelog on the default branch stays; the next step is still the tag |
 | **Push** | You declined, or `-y` without `--allow-push` | the local tag. The release pull request is already merged, so the default branch moved | run again and it resumes **at the tag push**. To abandon the tag: `git tag -d <tag>` |
+| Tarball | `dist/` cannot be written, the archive failed, or no `shasum`/`sha256sum` (checked in preflight, so before anything is created) | the tag is on origin; no partial file under the final name in `dist/` (hidden `.tmp` files only after a kill) | run again and it builds the tarball, then creates the release. Or by hand, the two commands in [The release tarball](#the-release-tarball) |
 | Release | `gh release create` failed | the tag is on origin, no release | run again and it creates **only the release**. The exact `gh` command is in the message. If the notes file is gone, say `--version <tag>` |
-| Done | – | tag and release published, one line in `~/.setup-env.log` | a mistake after this point is fixed with the **next patch release** |
+| Done | – | tag and release published, `dist/` holds the tarball and checksum, one line in `~/.setup-env.log` | a mistake after this point is fixed with the **next patch release** |
 
 Two things the script will never do, whatever you pass it:
 

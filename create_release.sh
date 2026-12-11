@@ -25,6 +25,10 @@
 #   and also if the run stops earlier. Every other change still has to be
 #   committed or set aside by you. The script does not stash.
 #
+#   After the push it builds dist/<repo>-<version>.tar.gz and its .sha256 from
+#   the tag (lib/release-tarball.bash). They are local only: the GitHub release
+#   does not carry them. Needs shasum or sha256sum.
+#
 #   Pushing a tag is hard to undo, so the push is the point of no return and
 #   the one step -y cannot answer: an unattended run has to say --allow-push.
 #   Everything before it is reversible, and a re-run is idempotent - it works
@@ -62,7 +66,8 @@
 #       --skip-lint     Do not run bash -n and shellcheck. Honest only on a
 #                       machine without it (env-install shellcheck)
 #       --skip-readme   Do not run `gu readme` over the release range
-#       --tag-only      Create and push the tag; no GitHub release
+#       --tag-only      Create and push the tag; no GitHub release. The
+#                       tarball is still built
 #       --list-gates    Print the gate names and whether each will run
 #       --list-config   Print release.yaml as it was parsed, and exit
 #   -h, --help          Show this help
@@ -101,6 +106,11 @@
 #   notes-<tag>.md is also how a re-run knows THIS machine left a release
 #   unfinished.
 #
+#   dist/ holds the release tarball and its checksum. It is derived data, git-
+#   ignored, and safe to delete: a re-run of an unfinished release rebuilds it
+#   from the tag. A finished release is not rebuilt; docs/release.md has the
+#   by-hand command.
+#
 #   Never uses --force, --admin, --no-verify or reset --hard, never deletes a
 #   tag, and never moves a tag that is already on origin: per the release
 #   skill, "deleting or moving a published tag breaks anyone who has pulled
@@ -131,6 +141,8 @@ source "$_REL_DIR/claude/skills/gu-common/release-notes.bash"
 source "$_REL_DIR/lib/release-tag.bash"
 # shellcheck source=lib/release-pr.bash
 source "$_REL_DIR/lib/release-pr.bash"
+# shellcheck source=lib/release-tarball.bash
+source "$_REL_DIR/lib/release-tarball.bash"
 handle_help "$@"
 
 # confirm(), ask() and step() read these with no default, and setup_env_main -
@@ -306,6 +318,11 @@ run() {
 # ---- step 1: preflight ------------------------------------------------------
 step "Preflight"
 have git || die "git is required."
+# The tarball step runs after the tag is pushed, which is too late to learn
+# that nothing can checksum it.
+release_tarball_sha_cmd >/dev/null \
+    || die "neither shasum nor sha256sum is installed; the release tarball needs one.
+       Both ship with macOS and with the Linux coreutils and perl packages."
 GH_NEEDED=1
 [ "$TAG_ONLY" -eq 1 ] && [ "$SKIP_CI" -eq 1 ] && GH_NEEDED=0
 if [ "$GH_NEEDED" -eq 1 ]; then
@@ -1002,6 +1019,22 @@ else
     step "Push the tag"
     ok "$TAG is already on origin"
 fi
+
+# ---- step 12b: the tarball --------------------------------------------------
+# dist/<repo>-<version>.tar.gz and its .sha256, built from the tag so it is
+# exactly what was pushed. Local only: it is not attached to the GitHub
+# release. It runs after the push, so the tag is already public if it fails,
+# and it also runs under --tag-only, which only skips the GitHub release.
+# The paths are the whole tree today (release_dirs is "."); a manifest can
+# hand this a file list later. See lib/release-tarball.bash.
+step "Tarball"
+TARBALL_NAME="${SLUG##*/}-$VERSION"
+release_tarball_build "$TAG" "$TARBALL_NAME" "$_REL_DIR/dist" . \
+    || die "the tag $TAG is pushed, but the tarball was not built.
+       Nothing is lost: re-run ./create_release.sh --version $TAG and it will
+       build only what is left (this tarball, then the GitHub release), or
+       do it by hand from the repo root:
+         git archive --format=tar --prefix=$TARBALL_NAME/ $TAG | gzip -n > dist/$TARBALL_NAME.tar.gz"
 
 # ---- step 13: the GitHub release -------------------------------------------
 if [ "$TAG_ONLY" -eq 1 ]; then

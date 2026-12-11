@@ -1,0 +1,68 @@
+# -----------------------------------------------------------------------------
+# File:        release_utility_create_release.yaml
+# Description: The files of create_release.sh as a stand-alone package.
+# -----------------------------------------------------------------------------
+# NOT READ by create_release.sh yet. Today the release tarball holds the whole
+# tree (release_dirs: "."); this list is what a release of create_release.sh
+# alone would tag and ship, so the package boundary is written down and guarded
+# before anything depends on it. tests/test-release-manifest.sh reads it and
+# keeps the list tracked and complete. See "The release package manifest" in
+# docs/release.md.
+#
+#   release_schema  The version rule for this package, in the same form as
+#                   release.yaml: tag_prefix, then X (major, by hand), Y
+#                   (minor, auto) and Z (patch, auto). The prefix keeps this
+#                   package's tags apart from the repo's v0.x.y tags.
+#   release_files   Repo-relative paths, one per line, each tracked in git.
+#
+# Left out on purpose:
+#   env.conf        Env-wide settings. The script needs only ENV_REPO and
+#                   ENV_BRANCH, which can come from the environment.
+#   bin/gu and the gu kit
+#                   The README gate warns and skips when they are missing.
+#   tests/check-helper-drift.sh, tests/test-shell-files.sh
+#                   Guards for this repo only. A packaged run passes the tests
+#                   gate with nothing run, because the gate skips missing files.
+#
+# Not yet self-contained: the listed tests also reach .github/workflows/ci.yml,
+# claude/skills/gu-common/cmd/release.sh, bin/pin-env-repo.sh, lib/gh-conf.bash
+# and gh/*.yaml. Splitting those checks out is packaging work still to do; the
+# manifest test records them as its exception list.
+# -----------------------------------------------------------------------------
+
+release_schema:
+  tag_prefix: create-release-v
+  X: 0
+  Y: auto
+  Z: auto
+
+release_files:
+  # the script
+  - create_release.sh
+  # libraries it loads
+  - lib/common.bash
+  - lib/term-colors.bash
+  - lib/main-checkout.bash
+  - lib/scan-patterns.bash
+  - lib/yaml-subset.bash
+  - lib/release-conf.bash
+  - lib/release-tag.bash
+  - lib/release-pr.bash
+  - lib/release-tarball.bash
+  - claude/skills/gu-common/release-notes.bash
+  # the config it reads
+  - release.yaml
+  # the gates it runs
+  - bin/env-scan
+  - scripts/shell-files.sh
+  # docs, tests, licence
+  - docs/release.md
+  - tests/test-create-release.sh
+  - tests/test-release-conf.sh
+  - tests/test-release-notes.sh
+  - tests/test-release-tag.sh
+  - tests/test-yaml-subset.sh
+  - tests/test-release-manifest.sh
+  - LICENSE
+  # this list
+  - release_utility_create_release.yaml
