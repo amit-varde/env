@@ -51,6 +51,8 @@ conf() {
   printf '%s' "$f"
 }
 
+contains_text() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
+
 # refused FILE: true when the reader rejected the file rather than reading it.
 # The subshell is what makes this a refusal test: die exits, so a reader that
 # merely returned empty would leave status 0 here and fail the check.
@@ -59,8 +61,14 @@ refused() { ( release_conf_flat "$1" ) >/dev/null 2>&1; [ $? -ne 0 ]; }
 echo "the repo's own release.yaml"
 f="$REPO/release.yaml"
 check "parses"                         'release_conf_flat "$f" >/dev/null 2>&1'
-check "tag_prefix is set"              '[ -n "$(release_conf_get tag_prefix "$f")" ]'
-check "first_version is a version"     '[[ "$(release_conf_get first_version "$f")" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+check "the layout is current"          'release_conf_validate "$f" >/dev/null 2>&1'
+check "release_dirs is ."              '[ "$(release_conf_dirs "$f")" = "." ]'
+check "release_schema.tag_prefix is set" '[ -n "$(release_conf_tag_prefix "$f")" ]'
+check "no top-level tag_prefix remains" '[ -z "$(release_conf_get tag_prefix "$f")" ]'
+check "first_version is gone"          '[ -z "$(release_conf_get first_version "$f")" ]'
+check "release_schema has X, Y and Z"  '[ "$(release_conf_schema_x "$f")" = 0 ]'
+check "release_schema.Y and Z are auto" \
+      '[ "$(release_conf_get release_schema.Y "$f")" = auto ] && [ "$(release_conf_get release_schema.Z "$f")" = auto ]'
 check "release.workflow names a workflow file" \
       'grep -qx "name: $(release_conf_get release.workflow "$f")" "$REPO/.github/workflows/ci.yml"'
 check "release.notes_from is pr or commits" \
@@ -110,6 +118,123 @@ check "a non-boolean is refused, not read as off" \
 check "require returns the value"      '[ "$(release_conf_require yes_key "$f")" = true ]'
 check "require dies on a missing key"  '( release_conf_require gone "$f" ) >/dev/null 2>&1; [ $? -ne 0 ]'
 check "a missing file is refused"      'refused "$T/no-such-file.yaml"'
+
+# A complete release.yaml head, so each check below changes ONE thing in it.
+DIRS='release_dirs: "."'
+SCHEMA_OK='release_schema:
+  tag_prefix: v
+  X: 0
+  Y: auto
+  Z: auto'
+validate_refused() { ( release_conf_validate "$1" ) >/dev/null 2>&1; [ $? -ne 0 ]; }
+validate_out()     { ( release_conf_validate "$1" ) 2>&1; }
+
+echo "release_dirs"
+check "a complete layout validates"    'release_conf_validate "$(conf "$DIRS
+$SCHEMA_OK")" >/dev/null 2>&1'
+f="$(conf "$SCHEMA_OK")"
+check "a missing release_dirs is refused" 'validate_refused "$f"'
+check "  and the message shows the line to add" 'contains_text "$(validate_out "$f")" "release_dirs: \".\""'
+f="$(conf "release_dirs: ./scripts
+$SCHEMA_OK")"
+check "release_dirs other than . is refused" 'validate_refused "$f"'
+check "  as not implemented yet"       'contains_text "$(validate_out "$f")" "sub-directory releases are not implemented yet"'
+f="$(conf "release_dirs: ./
+$SCHEMA_OK")"
+check "./ is not . (no second spelling)" 'validate_refused "$f"'
+
+echo "release_schema.tag_prefix"
+f="$(conf "$DIRS
+tag_prefix: v
+$SCHEMA_OK")"
+check "a top-level tag_prefix is refused, not ignored" 'validate_refused "$f"'
+check "  as moved to release_schema.tag_prefix" 'contains_text "$(validate_out "$f")" "moved to release_schema.tag_prefix"'
+check "  and release_conf_tag_prefix refuses it too" '( release_conf_tag_prefix "$f" ) >/dev/null 2>&1; [ $? -ne 0 ]'
+f="$(conf "$DIRS
+release_schema:
+  X: 0
+  Y: auto
+  Z: auto")"
+check "release_schema without tag_prefix is refused" 'validate_refused "$f"'
+f="$(conf "$DIRS
+release_schema:
+  tag_prefix: release-
+  X: 0
+  Y: auto
+  Z: auto")"
+check "a different prefix is read"     '[ "$(release_conf_tag_prefix "$f")" = "release-" ]'
+f="$(conf "$DIRS
+release_schema:
+  tag_prefix: v
+  x: 0")"
+check "a lower-case x is an unknown key" 'validate_refused "$f"'
+check "  and the message says X is uppercase" 'contains_text "$(validate_out "$f")" "uppercase"'
+
+echo "first_version"
+f="$(conf "$DIRS
+first_version: 0.1.0
+$SCHEMA_OK")"
+check "a leftover first_version still validates" '! validate_refused "$f"'
+check "  but warns that it is ignored"  'contains_text "$(validate_out "$f")" "first_version is ignored"'
+check "  the complete layout does not warn" '! contains_text "$(validate_out "$(conf "$DIRS
+$SCHEMA_OK")")" "ignored"'
+
+echo "release_schema X, Y and Z"
+check "X, Y, Z all set gives X"        '[ "$(release_conf_schema_x "$(conf "$DIRS
+$SCHEMA_OK")")" = 0 ]'
+f="$(conf "$DIRS
+release_schema:
+  tag_prefix: v
+  X: 12
+  Y: auto
+  Z: auto")"
+check "a two-digit X is read"          '[ "$(release_conf_schema_x "$f")" = 12 ]'
+f="$(conf "$DIRS
+release_schema:
+  tag_prefix: v")"
+release_conf_schema_x "$f" >/dev/null; rc=$?
+check "X, Y and Z missing returns 3 and prints nothing" '[ "$rc" -eq 3 ] && [ -z "$(release_conf_schema_x "$f")" ]'
+f="$(conf "$DIRS
+release_schema:
+  tag_prefix: v
+  X: 0
+  Y: auto")"
+release_conf_schema_x "$f" >/dev/null; rc=$?
+check "Z missing is also 3"            '[ "$rc" -eq 3 ]'
+f="$(conf "$DIRS
+release_schema:
+  tag_prefix: v
+  Y: auto
+  Z: auto")"
+release_conf_schema_x "$f" >/dev/null; rc=$?
+check "X missing is also 3"            '[ "$rc" -eq 3 ]'
+for bad in "X: one" "X: 01" "X: -1" "X: 1.5" "Y: manual" "Z: 3" "Y: minor"; do
+  # one line replaced, never added: the parser refuses a duplicate key
+  f="$(conf "$DIRS
+release_schema:
+  tag_prefix: v
+  $(case "$bad" in X:*) echo "$bad";; *) echo "X: 0";; esac)
+  $(case "$bad" in Y:*) echo "$bad";; *) echo "Y: auto";; esac)
+  $(case "$bad" in Z:*) echo "$bad";; *) echo "Z: auto";; esac)")"
+  check "\"$bad\" is refused"          '( release_conf_schema_x "$f" ) >/dev/null 2>&1; [ $? -eq 1 ]'
+done
+
+echo "the hint"
+hint="$(release_conf_schema_hint "$T/none.yaml" 4)"
+check "no file: the whole block, X suggested" \
+      'contains_text "$hint" "release_dirs: \".\"" && contains_text "$hint" "tag_prefix: v" && contains_text "$hint" "X: 4" && contains_text "$hint" "Y: auto" && contains_text "$hint" "Z: auto"'
+f="$(conf "$DIRS
+release_schema:
+  tag_prefix: v")"
+hint="$(release_conf_schema_hint "$f" 0)"
+check "a file with the section: only X, Y, Z, not repeating the rest" \
+      'contains_text "$hint" "X: 0" && contains_text "$hint" "Y: auto" && ! contains_text "$hint" "release_dirs" && ! contains_text "$hint" "tag_prefix" && contains_text "$hint" "existing release_schema"'
+f="$(conf "$DIRS
+release_schema:
+  tag_prefix: v
+  X: 0")"
+hint="$(release_conf_schema_hint "$f" 0)"
+check "only the missing keys are listed" '! contains_text "$hint" "X: 0" && contains_text "$hint" "Y: auto" && contains_text "$hint" "Z: auto"'
 
 echo "everything outside the subset is refused"
 check "a tab indent"                   'refused "$(conf "s:

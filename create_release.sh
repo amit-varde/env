@@ -20,6 +20,15 @@
 #   pull request, before the merge, before the tag, before the tag push, and
 #   before the GitHub release.
 #
+#   VERSION RULE. The major comes only from release_schema.X in release.yaml
+#   (or --major=N --minor=auto --patch=auto for one run): X must equal the
+#   last tag's major or be one higher. Pull requests choose the rest: any
+#   feature (feat, add, new, introduce, or a feature/enhancement label) is a
+#   minor, everything else is a patch. A breaking change that is not a feature
+#   is a patch, listed under "Breaking", with a warning. With X, Y and Z
+#   missing from release.yaml and no flags, the run stops before any gate and
+#   prints the lines to add; nothing is edited.
+#
 #   Untracked .agents/ and skills-lock.json (a local AI Hero install) are set
 #   aside for the worktree gate and put back before the release pull request,
 #   and also if the run stops earlier. Every other change still has to be
@@ -32,9 +41,16 @@
 #   recovery table is in docs/release.md.
 #
 # OPTIONS:
-#   -v, --version TAG   Release this version (1.2.0 or v1.2.0). Default:
-#                       worked out from the pull requests in this release, or
-#                       first_version when there is no previous release
+#   -v, --version TAG   Release this version (1.2.0 or v1.2.0). Its major
+#                       must be release_schema.X (or --major). Default: worked
+#                       out from the last tag and the pull requests in this
+#                       release (see VERSION RULE), or 0.1.0 (X.0.0 when X is
+#                       1 or more) when there is no previous release
+#       --major=N --minor=auto --patch=auto
+#                       State the version schema for this run, instead of
+#                       release_schema in release.yaml, which they win over.
+#                       All three together, or none. N follows the rule for
+#                       X: the last tag's major, or one higher
 #       --pr N...       Include these pull requests (1, 2, 3 or 1 2 3).
 #                       Default: every pull request merged after the last
 #                       merged pull request titled "Release vX.Y.Z". With no
@@ -70,9 +86,13 @@
 #   There is no flag that skips the secret scan. This repo is public.
 #
 # CONFIG:
-#   release.yaml beside this script: tag_prefix, first_version,
-#   release.workflow, release.ci_wait_seconds, release.ci_poll_seconds,
-#   release.draft, release.prerelease, release.notes_from.
+#   release.yaml beside this script: release_dirs, release_schema.tag_prefix,
+#   release_schema.X, .Y and .Z, release.workflow, release.ci_wait_seconds,
+#   release.ci_poll_seconds, release.draft, release.prerelease,
+#   release.notes_from. Key names are lower_snake_case, except the uppercase
+#   X, Y and Z. A release.yaml in the old layout (a top-level tag_prefix, no
+#   release_dirs) is refused; a leftover first_version is ignored, with a
+#   warning.
 #   The repo slug and the release branch come from ENV_REPO and ENV_BRANCH in
 #   env.conf, which is this repo's one source of truth for both.
 #
@@ -168,10 +188,26 @@ SKIP_LINT=0
 SKIP_README=0
 WANT_PRS=""
 PR_NUM=""
+# --major/--minor/--patch: "" until a flag says. All three or none, checked
+# once the arguments are read.
+FLAG_MAJOR=""
+FLAG_MINOR=""
+FLAG_PATCH=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         -v|--version)  [ $# -ge 2 ] || usage_err "--version needs a version (1.2.0 or v1.2.0)"; WANT_VERSION="$2"; shift ;;
+        --major|--minor|--patch)
+                       [ $# -ge 2 ] || usage_err "$1 needs a value ($1=VALUE)"
+                       case "$1" in
+                           --major) FLAG_MAJOR="$2" ;;
+                           --minor) FLAG_MINOR="$2" ;;
+                           --patch) FLAG_PATCH="$2" ;;
+                       esac
+                       shift ;;
+        --major=*)     FLAG_MAJOR="${1#--major=}" ;;
+        --minor=*)     FLAG_MINOR="${1#--minor=}" ;;
+        --patch=*)     FLAG_PATCH="${1#--patch=}" ;;
         --notes-file)  [ $# -ge 2 ] || usage_err "--notes-file needs a path"; NOTES_IN="$2"; shift ;;
         -y|--yes)      ASSUME_YES=1 ;;
         --allow-push)  ALLOW_PUSH=1 ;;
@@ -217,8 +253,39 @@ if [ "$LIST_CONFIG" -eq 1 ]; then
     exit 0
 fi
 
-TAG_PREFIX="$(release_conf_require tag_prefix)" || exit 1
-FIRST_VERSION="$(release_conf_require first_version)" || exit 1
+release_conf_validate || exit 1
+TAG_PREFIX="$(release_conf_tag_prefix)" || exit 1
+
+# The version schema. --major, --minor and --patch state it for one run and win
+# over release_schema in the file; with none of them, the file has to hold X, Y
+# and Z. Nothing has been created yet when this stops the run.
+if [ -n "$FLAG_MAJOR$FLAG_MINOR$FLAG_PATCH" ]; then
+    [ -n "$FLAG_MAJOR" ] && [ -n "$FLAG_MINOR" ] && [ -n "$FLAG_PATCH" ] \
+        || usage_err "--major, --minor and --patch go together: --major=N --minor=auto --patch=auto"
+    case "$FLAG_MAJOR" in
+        0|[1-9]*) case "$FLAG_MAJOR" in *[!0-9]*) usage_err "--major needs a whole number, not \"$FLAG_MAJOR\"" ;; esac ;;
+        *) usage_err "--major needs a whole number with no leading zero, not \"$FLAG_MAJOR\"" ;;
+    esac
+    [ "$FLAG_MINOR" = auto ] || usage_err "--minor takes only auto, not \"$FLAG_MINOR\": the pull requests choose the minor"
+    [ "$FLAG_PATCH" = auto ] || usage_err "--patch takes only auto, not \"$FLAG_PATCH\": the pull requests choose the patch"
+    # Validates what the file does say, but a missing schema is what the flags are for.
+    release_conf_schema_x >/dev/null; rc=$?
+    case "$rc" in 0|3) ;; *) exit 1 ;; esac
+    SCHEMA_X="$FLAG_MAJOR"
+    SCHEMA_SRC="--major=$FLAG_MAJOR"
+else
+    SCHEMA_X="$(release_conf_schema_x)"; rc=$?
+    case "$rc" in
+        0) ;;
+        3) err "$(release_conf_file) has no complete release_schema (X, Y and Z), so no version can be chosen."
+           release_conf_schema_hint "$(release_conf_file)" 0 >&2
+           printf 'Or release once without editing it: --major=N --minor=auto --patch=auto\n' >&2
+           printf 'Nothing was changed.\n' >&2
+           exit 1 ;;
+        *) exit 1 ;;
+    esac
+    SCHEMA_SRC="release_schema.X in release.yaml"
+fi
 WORKFLOW="$(release_conf_require release.workflow)" || exit 1
 NOTES_FROM="$(release_conf_require release.notes_from)" || exit 1
 case "$NOTES_FROM" in pr|commits) ;; *) die "release.notes_from must be pr or commits, not \"$NOTES_FROM\"" ;; esac
@@ -243,10 +310,6 @@ esac
 [ "$SKIP_CI" -eq 0 ] || CI_WAIT=0
 RELEASE_DRAFT=0;      release_conf_bool release.draft      && RELEASE_DRAFT=1
 RELEASE_PRERELEASE=0; release_conf_bool release.prerelease && RELEASE_PRERELEASE=1
-case "$FIRST_VERSION" in
-    [0-9]*.[0-9]*.[0-9]*) ;;
-    *) die "release.yaml first_version must be X.Y.Z, not \"$FIRST_VERSION\"" ;;
-esac
 
 SLUG="${ENV_REPO:-$(env_conf_get ENV_REPO "$_REL_DIR/env.conf")}"
 [ -n "$SLUG" ] || die "ENV_REPO is not set in $_REL_DIR/env.conf"
@@ -856,12 +919,30 @@ merged_rows() {
 
 # next_version ROWS -> the version the rows imply, from the last tag.
 # The bump, the first release, and the prefix all live in release-notes.bash,
-# which `gu release` sources too.
+# which `gu release` sources too. The major is SCHEMA_X, never the rows.
 next_version() {
-    local prs="$1" out
-    out="$(release_notes_next "$LAST_TAG" "$TAG_PREFIX" "$FIRST_VERSION" "$prs")" \
-        || die "the last tag $LAST_TAG is not ${TAG_PREFIX}X.Y.Z, so the next version cannot be worked out. Pass --version."
+    local prs="$1" out rc
+    out="$(release_notes_next "$LAST_TAG" "$TAG_PREFIX" "$SCHEMA_X" "$prs")"; rc=$?
+    [ "$rc" -eq 0 ] || die "$(release_notes_next_error "$rc" "$LAST_TAG" "$TAG_PREFIX" "$SCHEMA_X" "$SCHEMA_SRC")"
     printf '%s' "$out"
+}
+
+# check_requested_version -> die unless --version agrees with the schema: X must
+# be the last tag's major or one higher (when the last tag is X.Y.Z), and the
+# version's major must be X. Only a NEW release goes through this; resuming a
+# tag that already exists does not, because that tag is what it is.
+check_requested_version() {
+    local rc=0
+    if [ -n "$LAST_TAG" ]; then
+        # The rows are irrelevant here; only X against the last tag is asked.
+        release_notes_next "$LAST_TAG" "$TAG_PREFIX" "$SCHEMA_X" "" >/dev/null; rc=$?
+        case "$rc" in
+            0|1) ;;      # 1: the last tag is not PREFIX X.Y.Z; --version is how to get past that
+            *) die "$(release_notes_next_error "$rc" "$LAST_TAG" "$TAG_PREFIX" "$SCHEMA_X" "$SCHEMA_SRC")" ;;
+        esac
+    fi
+    release_notes_version_major_ok "$SCHEMA_X" "$VERSION" \
+        || die "--version $WANT_VERSION has major ${VERSION%%.*}, but the major is $SCHEMA_X ($SCHEMA_SRC). The major comes only from release_schema.X: raise it in release.yaml, or pass --major=${VERSION%%.*} --minor=auto --patch=auto for this run."
 }
 
 ROWS=""
@@ -875,12 +956,19 @@ if [ -z "$RESUME" ]; then
         ok "nothing has merged since ${LAST_TAG:-the start}; there is nothing to release"
         exit 0
     fi
+    info "schema: X=$SCHEMA_X, Y=auto, Z=auto ($SCHEMA_SRC)"
     if [ -n "$WANT_VERSION" ]; then
+        check_requested_version
         info "version $VERSION (you asked for it)"
     else
         set -- $(next_version "$ROWS")
         VERSION="$1"; shift
         info "version $VERSION ($*), from ${LAST_TAG:-no previous tag}"
+        BREAKING_ROWS="$(release_notes_breaking "$ROWS")"
+        if [ -n "$BREAKING_ROWS" ]; then
+            warn "breaking changes that are not features carry no major bump: only release_schema.X changes the major. They are listed under Breaking in the notes:"
+            printf '%s\n' "$BREAKING_ROWS" | sed 's/^/         /' >&2
+        fi
     fi
     TAG="$TAG_PREFIX$VERSION"
 

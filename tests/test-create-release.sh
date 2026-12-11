@@ -297,6 +297,21 @@ rel_wait() {
       "$WORK/release.yaml" > "$T/wait.yaml" || return 1
   ( cd "$WORK" && RELEASE_CONF="$T/wait.yaml" ./create_release.sh "$@" ) 2>&1
 }
+# relc FILE ARGS...: the same run, reading the release.yaml at FILE instead of
+# the committed one. How the schema checks below change ONE thing in the real
+# file without a commit, which the worktree gate would refuse.
+relc() {
+  local c="$1"; shift
+  ( cd "$WORK" && RELEASE_CONF="$c" ./create_release.sh "$@" ) 2>&1
+}
+# conf_edit NAME AWK_PROGRAM: write $T/NAME.yaml, the committed release.yaml
+# passed through AWK_PROGRAM; echo the path.
+conf_edit() {
+  awk "$2" "$WORK/release.yaml" > "$T/$1.yaml" && printf '%s' "$T/$1.yaml"
+}
+# Whole-schema flags for a repo whose last tag is v1.x: X is the major of the
+# last tag, and release.yaml says 0.
+MAJOR1="--major=1 --minor=auto --patch=auto"
 # The two gates this test is not about: shellcheck over ~180 files is slow and
 # the lint job already runs it, and `gu readme` is a docs heuristic. --no-wait-ci
 # keeps every check that hands the gate an unfinished run honest about what it
@@ -563,28 +578,165 @@ fresh || exit 1; green
 : > "$T/gh/prs"
 printf '7|Add a thing|\n' > "$T/gh/prs"
 out="$(rel $FAST -n)"
-check "no tags yet: first_version from release.yaml" 'contains "$out" "version 0.1.0 (first release)"'
+check "no tags yet, X 0: 0.1.0 (first release)" 'contains "$out" "version 0.1.0 (first release)"'
+out="$(rel $FAST -n $MAJOR1)"
+check "no tags yet, --major=1: 1.0.0 (first release)" 'contains "$out" "version 1.0.0 (first release)"'
 git -C "$WORK" tag -a v1.2.3 -m v1.2.3 && git -C "$WORK" push -q origin v1.2.3
 printf '8|fix: a bug|\n' > "$T/gh/prs"
-out="$(rel $FAST -n)"
+out="$(rel $FAST -n $MAJOR1)"
 check "a fix is a patch"                'contains "$out" "version 1.2.4 (patch)"'
 printf '9|feat: a feature|\n' > "$T/gh/prs"
-out="$(rel $FAST -n)"
+out="$(rel $FAST -n $MAJOR1)"
 check "a feature is a minor"            'contains "$out" "version 1.3.0 (minor)"'
+printf '12|introduce a thing|\n' > "$T/gh/prs"
+out="$(rel $FAST -n $MAJOR1)"
+check "introduce is a feature, so a minor" 'contains "$out" "version 1.3.0 (minor)"'
 printf '10|feat!: a break|\n' > "$T/gh/prs"
-out="$(rel $FAST -n)"
-check "a breaking change is a major"    'contains "$out" "version 2.0.0 (major)"'
+out="$(rel $FAST -n $MAJOR1)"
+check "a breaking feature is still only a minor" 'contains "$out" "version 1.3.0 (minor)" && ! contains "$out" "version 2.0.0"'
 printf '11|anything|breaking\n' > "$T/gh/prs"
-out="$(rel $FAST -n)"
-check "a breaking label is a major too" 'contains "$out" "version 2.0.0 (major)"'
-out="$(rel $FAST -n --version 1.2.0)"; rc=$?
+out="$(rel $FAST -n $MAJOR1)"
+check "a breaking label is only a patch" 'contains "$out" "version 1.2.4 (patch)" && ! contains "$out" "version 2.0.0"'
+out="$(rel $FAST -n --version 1.2.0 $MAJOR1)"; rc=$?
 check "a version that goes backwards is refused" '[ "$rc" -ne 0 ] && contains "$out" "not newer than"'
 printf 'v1.2.3\n' > "$T/gh/releases"
-out="$(rel $FAST --version v1.2.3)"; rc=$?
+out="$(rel $FAST --version v1.2.3 $MAJOR1)"; rc=$?
 check "a version already released is a no-op"    '[ "$rc" -eq 0 ] && contains "$out" "already released"'
+out="$(rel $FAST --version v1.2.3)"; rc=$?
+check "and resuming does not re-check the major against release.yaml" '[ "$rc" -eq 0 ] && contains "$out" "already released"'
 : > "$T/gh/releases"
 out="$(rel $FAST -n --version nonsense)"; rc=$?
 check "a malformed version is bad usage (exit 2)" '[ "$rc" -eq 2 ]'
+
+echo "the version schema: the examples in release.yaml"
+# From v0.2.0, with release.yaml's own X: 0, Y: auto, Z: auto.
+fresh || exit 1; green
+git -C "$WORK" tag -a v0.2.0 -m v0.2.0 && git -C "$WORK" push -q origin v0.2.0
+printf '%s\n' '1|fix: one|bug' '2|fix: two|' '3|docs: three|' > "$T/gh/prs"
+out="$(rel $FAST -n)"; rc=$?
+check "only fixes -> 0.2.1"             '[ "$rc" -eq 0 ] && contains "$out" "version 0.2.1 (patch)" && contains "$out" "schema: X=0"'
+check "  with no breaking warning"      '! contains "$out" "carry no major bump"'
+printf '%s\n' '1|fix: one|bug' '2|feat: a feature|' > "$T/gh/prs"
+out="$(rel $FAST -n)"
+check "fixes plus a feat -> 0.3.0"      'contains "$out" "version 0.3.0 (minor)"'
+printf '%s\n' '43|fix(gu br)!: refuse more|' > "$T/gh/prs"
+out="$(rel $FAST -n)"; rc=$?
+check "a lone breaking fix! -> 0.2.1"   '[ "$rc" -eq 0 ] && contains "$out" "version 0.2.1 (patch)" && ! contains "$out" "version 1.0.0"'
+check "  with a warning that names it"  'contains "$out" "carry no major bump" && contains "$out" "fix(gu br)!: refuse more (#43)"'
+check "  and it is listed under Breaking" 'contains "$out" "## Breaking"'
+x1="$(conf_edit x1 '{ sub(/^  X: 0/, "  X: 1"); print }')"
+printf '%s\n' '1|fix: one|bug' > "$T/gh/prs"
+out="$(relc "$x1" $FAST -n)"; rc=$?
+check "X changed to 1 -> 1.0.0"         '[ "$rc" -eq 0 ] && contains "$out" "version 1.0.0 (major)" && contains "$out" "schema: X=1"'
+x2="$(conf_edit x2 '{ sub(/^  X: 0/, "  X: 2"); print }')"
+out="$(relc "$x2" $FAST -n)"; rc=$?
+check "X two above the last tag is refused" '[ "$rc" -ne 0 ] && contains "$out" "rises one at a time"'
+check "  and nothing was tagged"        '[ "$(local_tags)" = "v0.2.0 " ]'
+# The dry runs above left notes for v1.0.0 in .git; with them, a v1.0.0 tag on
+# origin reads as an unfinished release and is resumed instead of compared.
+rm -f "$WORK"/.git/env-release/notes-*.md
+git -C "$WORK" tag -d v0.2.0 >/dev/null; git -C "$WORK" tag -a v1.0.0 -m v1.0.0 && git -C "$WORK" push -q origin v1.0.0
+out="$(rel $FAST -n)"; rc=$?
+check "X below the last tag's major is refused" '[ "$rc" -ne 0 ] && contains "$out" "cannot go down"'
+
+echo "the version schema: missing X, Y and Z"
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+noxyz="$(conf_edit noxyz '!/^  [XYZ]:/ { print }')"
+cp "$noxyz" "$T/noxyz.before"
+out="$(relc "$noxyz" $FAST -n)"; rc=$?
+check "no X, Y, Z and no flags: stops"  '[ "$rc" -ne 0 ] && contains "$out" "no complete release_schema"'
+check "  prints the lines to add"       'contains "$out" "X: 0" && contains "$out" "Y: auto" && contains "$out" "Z: auto"'
+check "  names the flags"               'contains "$out" "--major=N --minor=auto --patch=auto"'
+check "  edits nothing"                 'cmp -s "$noxyz" "$T/noxyz.before" && contains "$out" "Nothing was changed"'
+check "  before any gate or gh call"    '! contains "$out" "Worktree" && [ ! -s "$T/gh.calls" ]'
+check "  and nothing was tagged"        '[ -z "$(local_tags)" ] && [ -z "$(remote_tags)" ]'
+partial="$(conf_edit partial '!/^  Z:/ { print }')"
+out="$(relc "$partial" $FAST -n)"; rc=$?
+check "X and Y without Z is also incomplete" '[ "$rc" -ne 0 ] && contains "$out" "no complete release_schema" && contains "$out" "Z: auto"'
+check "  and does not repeat X"         '! contains "$out" "    X: 0       # Major"'
+
+echo "the version schema: --major, --minor, --patch"
+out="$(relc "$noxyz" $FAST -n --major=0 --minor=auto --patch=auto)"; rc=$?
+check "the three flags stand in for a missing schema" '[ "$rc" -eq 0 ] && contains "$out" "version 0.1.0 (first release)" && contains "$out" "schema: X=0"'
+check "  and say they came from the flags" 'contains "$out" "--major=0"'
+out="$(relc "$noxyz" $FAST -n --major 0 --minor auto --patch auto)"; rc=$?
+check "the space-separated form works too" '[ "$rc" -eq 0 ] && contains "$out" "version 0.1.0 (first release)"'
+out="$(rel $FAST -n --major=0 --minor=auto)"; rc=$?
+check "--major and --minor without --patch: bad usage (exit 2)" '[ "$rc" -eq 2 ] && contains "$out" "go together"'
+out="$(rel $FAST -n --major=0)"; rc=$?
+check "--major alone: bad usage (exit 2)" '[ "$rc" -eq 2 ] && contains "$out" "go together"'
+out="$(rel $FAST -n --patch=auto)"; rc=$?
+check "--patch alone: bad usage (exit 2)" '[ "$rc" -eq 2 ]'
+out="$(rel $FAST -n --major=x --minor=auto --patch=auto)"; rc=$?
+check "--major=x: bad usage (exit 2)"   '[ "$rc" -eq 2 ] && contains "$out" "whole number"'
+out="$(rel $FAST -n --major=01 --minor=auto --patch=auto)"; rc=$?
+check "--major=01: bad usage (exit 2)"  '[ "$rc" -eq 2 ]'
+out="$(rel $FAST -n --major=0 --minor=3 --patch=auto)"; rc=$?
+check "--minor=3: bad usage, only auto (exit 2)" '[ "$rc" -eq 2 ] && contains "$out" "only auto"'
+out="$(rel $FAST -n --major=0 --minor=auto --patch=manual)"; rc=$?
+check "--patch=manual: bad usage (exit 2)" '[ "$rc" -eq 2 ]'
+out="$(rel $FAST -n --major)"; rc=$?
+check "--major with no value: bad usage (exit 2)" '[ "$rc" -eq 2 ]'
+git -C "$WORK" tag -a v0.2.0 -m v0.2.0 && git -C "$WORK" push -q origin v0.2.0
+out="$(rel $FAST -n --major=1 --minor=auto --patch=auto)"; rc=$?
+check "the flags win over the file: --major=1 on v0.2.0 -> 1.0.0" \
+      '[ "$rc" -eq 0 ] && contains "$out" "version 1.0.0 (major)" && contains "$out" "schema: X=1"'
+out="$(rel $FAST -n --major=2 --minor=auto --patch=auto)"; rc=$?
+check "a wrong X in the flags is refused (two above the last tag)" \
+      '[ "$rc" -ne 0 ] && contains "$out" "--major=2" && contains "$out" "rises one at a time"'
+check "  and nothing was tagged"        '[ "$(local_tags)" = "v0.2.0 " ] && [ "$(remote_tags)" = "v0.2.0 " ]'
+rm -f "$WORK"/.git/env-release/notes-*.md
+git -C "$WORK" tag -d v0.2.0 >/dev/null; git -C "$WORK" push -q origin :refs/tags/v0.2.0
+git -C "$WORK" tag -a v1.0.0 -m v1.0.0 && git -C "$WORK" push -q origin v1.0.0
+out="$(rel $FAST -n --major=0 --minor=auto --patch=auto)"; rc=$?
+check "a wrong X in the flags is refused (below the last tag)" \
+      '[ "$rc" -ne 0 ] && contains "$out" "cannot go down"'
+
+echo "--version and the major"
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+out="$(rel $FAST -n --version 1.0.0)"; rc=$?
+check "--version with another major than X: refused (first release)" \
+      '[ "$rc" -ne 0 ] && contains "$out" "has major 1, but the major is 0" && contains "$out" "release_schema.X"'
+check "  and it names the way through"  'contains "$out" "--major=1 --minor=auto --patch=auto"'
+out="$(rel $FAST -n --version 0.4.0)"; rc=$?
+check "--version with the right major is accepted" '[ "$rc" -eq 0 ] && contains "$out" "version 0.4.0 (you asked for it)"'
+out="$(rel $FAST -n --version 1.0.0 $MAJOR1)"; rc=$?
+check "--version 1.0.0 with --major=1 is accepted" '[ "$rc" -eq 0 ] && contains "$out" "version 1.0.0 (you asked for it)"'
+git -C "$WORK" tag -a v0.2.0 -m v0.2.0 && git -C "$WORK" push -q origin v0.2.0
+out="$(rel $FAST -n --version 1.0.0)"; rc=$?
+check "--version 1.0.0 on v0.2.0 with X 0: refused" '[ "$rc" -ne 0 ] && contains "$out" "has major 1, but the major is 0"'
+out="$(relc "$x1" $FAST -n --version 0.2.5)"; rc=$?
+check "--version 0.2.5 with X 1: refused" '[ "$rc" -ne 0 ] && contains "$out" "has major 0, but the major is 1"'
+out="$(relc "$x1" $FAST -n --version 1.0.0)"; rc=$?
+check "--version 1.0.0 with X 1 on v0.2.0 is accepted" '[ "$rc" -eq 0 ] && contains "$out" "version 1.0.0 (you asked for it)"'
+
+echo "release.yaml layout"
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+nodirs="$(conf_edit nodirs '!/^release_dirs:/ { print }')"
+out="$(relc "$nodirs" $FAST -n)"; rc=$?
+check "a missing release_dirs is refused" '[ "$rc" -ne 0 ] && contains "$out" "has no release_dirs" && contains "$out" "release_dirs: \".\""'
+subdirs="$(conf_edit subdirs '/^release_dirs:/ { print "release_dirs: \"./scripts\""; next } { print }')"
+out="$(relc "$subdirs" $FAST -n)"; rc=$?
+check "release_dirs other than . is refused" '[ "$rc" -ne 0 ] && contains "$out" "sub-directory releases are not implemented yet"'
+oldprefix="$(conf_edit oldprefix '/^release_schema:/ { print "tag_prefix: v" } { print }')"
+out="$(relc "$oldprefix" $FAST -n)"; rc=$?
+check "a top-level tag_prefix is refused" '[ "$rc" -ne 0 ] && contains "$out" "moved to release_schema.tag_prefix"'
+check "  before any gate"               '[ ! -s "$T/gh.calls" ]'
+oldfirst="$(conf_edit oldfirst '/^release_schema:/ { print "first_version: 0.1.0" } { print }')"
+out="$(relc "$oldfirst" $FAST -n)"; rc=$?
+check "a leftover first_version only warns" '[ "$rc" -eq 0 ] && contains "$out" "first_version is ignored"'
+check "  and the release goes on, at 0.1.0 (X is 0)" 'contains "$out" "version 0.1.0 (first release)"'
+notag="$(conf_edit notag '!/^  tag_prefix:/ { print }')"
+out="$(relc "$notag" $FAST -n)"; rc=$?
+check "release_schema without tag_prefix is refused" '[ "$rc" -ne 0 ] && contains "$out" "release_schema.tag_prefix"'
+relprefix="$(conf_edit relprefix '/^  tag_prefix:/ { print "  tag_prefix: release-"; next } { print }')"
+out="$(relc "$relprefix" $FAST -n)"; rc=$?
+check "the prefix comes from release_schema.tag_prefix" '[ "$rc" -eq 0 ] && contains "$out" "release-0.1.0"'
+out="$(rel --list-config)"
+check "--list-config shows the schema"  'contains "$out" "release_schema.X" && contains "$out" "release_dirs"'
 
 echo "the notes are grouped"
 printf '%s\n' '1|feat!: break it|' '2|feat: add it|' '3|fix: mend it|' '4|chore: tidy|' > "$T/gh/prs"
@@ -800,20 +952,20 @@ check "and does not push a release branch" \
 fresh || exit 1; green
 git -C "$WORK" tag -a v1.2.3 -m v1.2.3 && git -C "$WORK" push -q origin v1.2.3
 printf '%s\n' '31|feat: later|' '8|fix: chosen|' > "$T/gh/prs"
-out="$(rel $FAST -n --pr 8)"
+out="$(rel $FAST -n --pr 8 $MAJOR1)"
 check "--pr uses only the named pull request" 'contains "$out" "version 1.2.4 (patch)"'
-out="$(rel $FAST -n --pr 99)"; rc=$?
+out="$(rel $FAST -n --pr 99 $MAJOR1)"; rc=$?
 check "an unknown pull request is refused" '[ "$rc" -ne 0 ] && contains "$out" "cannot read pull request #99"'
 check "and nothing was tagged for it"    '[ "$(local_tags)" = "v1.2.3 " ]'
 
 fresh || exit 1; green
 git -C "$WORK" tag -a v1.2.3 -m v1.2.3 && git -C "$WORK" push -q origin v1.2.3
 printf '%s\n' '31|fix: later|' '30|Release v1.2.3|' '9|feat: earlier|' > "$T/gh/prs"
-out="$(rel $FAST -n)"
+out="$(rel $FAST -n $MAJOR1)"
 check "pull requests before the last release pull request are not in this one" \
       'contains "$out" "version 1.2.4 (patch)"'
 printf '%s\n' '31|fix: later|' '30|Release v9.9.9|' > "$T/gh/prs"
-out="$(rel $FAST -n)"; rc=$?
+out="$(rel $FAST -n $MAJOR1)"; rc=$?
 check "a release pull request that disagrees with the tag is refused" \
       '[ "$rc" -ne 0 ] && contains "$out" "name different versions"'
 

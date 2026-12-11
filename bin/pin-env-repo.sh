@@ -255,7 +255,7 @@ $(sed 's/^/       /' "$WORK_TMP/ls-remote.err")"
 # An annotated tag shows up twice in ls-remote (refs/tags/X and refs/tags/X^{});
 # the plain line is the tag, the ^{} line is the commit it points at.
 release_tags() {
-    local prefix; prefix="$(release_conf_require tag_prefix)" || exit 1
+    local prefix; prefix="$(release_conf_tag_prefix)" || exit 1
     remote_tags | awk -v p="refs/tags/$prefix" '
         $2 ~ /\^\{\}$/ { next }
         index($2, p) == 1 { print substr($2, length("refs/tags/") + 1) }' \

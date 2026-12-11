@@ -28,13 +28,52 @@
 # submodule pin that bin/pin-env-repo.sh exists to audit.
 # -----------------------------------------------------------------------------
 
-# Tag written for a release, as <tag_prefix><version>. A fork tagging
-# "release-1.2.0" sets tag_prefix to "release-".
-tag_prefix: v
+# -----------------------------------------------------------------------------
+# release_dirs: the directories this release covers.
+#   Only "." (the whole repo) is supported today. Anything else is refused:
+#   sub-directory releases are not implemented yet. The key is required, so
+#   its name is fixed and this file is ready for them. See "Future" in
+#   docs/release.md for the planned sub-directory form.
+# -----------------------------------------------------------------------------
+release_dirs: "."
 
-# Version used when the repo has no tags yet, so the first release is a
-# deliberate choice rather than whatever the bump rules happen to produce.
-first_version: 0.1.0
+# -----------------------------------------------------------------------------
+# release_schema: how the next version vX.Y.Z is chosen.
+#
+#   tag_prefix  Written before the version in the tag: v + 0.3.0 = v0.3.0.
+#               Required. A fork tagging "release-1.2.0" sets it to "release-".
+#   X  Major. Set by hand, here. No pull request can change it.
+#             Raise it by 1 and the next release is X.0.0.
+#   Y  Minor. Automatic: +1 and Z resets to 0 when any pull request in the
+#             release is a feature (feat, add, new, introduce, or a
+#             feature/enhancement label).
+#   Z  Patch. Automatic: +1 for anything else: fixes, docs, chores, and
+#             breaking changes that are not features.
+#
+# From v0.2.0:
+#   only fix pull requests              -> v0.2.1
+#   fixes plus one feat                 -> v0.3.0
+#   a breaking "fix!:" and nothing else -> v0.2.1, listed under "Breaking",
+#                                          with a warning
+#   X changed to 1                      -> v1.0.0
+#
+# X must equal the major of the last tag or be one higher; anything else stops
+# the release. Y and Z only document the rule: "auto" is the only value.
+# With no tag yet, the first release is 0.1.0 when X is 0 and X.0.0 when X is
+# 1 or more.
+#
+# If X, Y and Z are missing here, the release stops and prints them. To
+# release anyway, pass all three for one run (they win over this file):
+#   --major=0 --minor=auto --patch=auto
+#
+# Key names are lower_snake_case everywhere in this file except these three:
+# X, Y and Z are uppercase on purpose.
+# -----------------------------------------------------------------------------
+release_schema:
+  tag_prefix: v
+  X: 0       # Major: manual
+  Y: auto    # Minor: new features
+  Z: auto    # Patch: fixes and everything else
 
 release:
   # The GitHub Actions workflow whose conclusion gates the tag, as its `name:`

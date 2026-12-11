@@ -47,16 +47,72 @@ It asks before the pull request, before the merge, before the tag, before the
 tag push, and before the GitHub release. Each answer defaults to carrying on
 except the tag push.
 
-The version comes from the pull requests in this release. Pass them with
-`--pr 12, 34` (spaces and `#` are fine). With no `--pr`, the set is every
-pull request merged after the newest merged pull request titled
-`Release vX.Y.Z`. That pull request is not included. When the repo has never
-had one, the set is what it used to be: pull requests merged since the last
-tag, or all of them when there is no tag. A title or label saying `BREAKING`
-or `feat!:` is a major, `feat`/`add`/`new` or a `feature`/`enhancement` label
-is a minor, anything else is a patch. With no previous release it uses
-`first_version` from `release.yaml`. Override the version with
-`--version v1.4.0`.
+The pull requests in this release are the ones named with `--pr 12, 34`
+(spaces and `#` are fine). With no `--pr`, the set is every pull request merged
+after the newest merged pull request titled `Release vX.Y.Z`. That pull request
+is not included. When the repo has never had one, the set is what it used to
+be: pull requests merged since the last tag, or all of them when there is no
+tag. The version they imply follows [the version rule](#the-version-rule).
+Override the version with `--version v0.4.0`, whose major must still be
+`release_schema.X`.
+
+### The version rule
+
+The major version is set by hand, in [`release.yaml`](../release.yaml). No pull
+request can change it, whatever its title says. Pull requests choose only the
+other two numbers.
+
+```yaml
+release_dirs: "."
+release_schema:
+  tag_prefix: v
+  X: 0       # Major: manual
+  Y: auto    # Minor: new features
+  Z: auto    # Patch: fixes and everything else
+```
+
+| Part | Chosen by | Rule |
+|---|---|---|
+| `X`, the major | You, in `release.yaml` or with `--major=N` | Must equal the last tag's major, or be one higher. Raise it and the next release is `X.0.0` |
+| `Y`, the minor | The pull requests | +1, and Z resets to 0, when any pull request in the release is a feature: a title starting `feat`, `add`, `new` or `introduce`, or a `feature` or `enhancement` label |
+| `Z`, the patch | The pull requests | +1 for anything else: fixes, docs, chores, and a breaking change that is not a feature |
+
+From `v0.2.0`:
+
+| The release holds | Next version |
+|---|---|
+| only fix pull requests | `v0.2.1` |
+| fixes plus one `feat` | `v0.3.0` |
+| a lone breaking `fix!:` | `v0.2.1`, listed under **Breaking**, with a warning |
+| `X` changed to 1 | `v1.0.0` |
+
+- **A breaking title or label** (`type!:`, `BREAKING`, a `breaking` label) still
+  lists the pull request under **Breaking** in the notes and the changelog. It
+  does not bump the major. If the breaking change is not also a feature, it
+  releases as a patch and the script **warns**, because the version then gives
+  consumers no signal for it.
+- **`Y` and `Z`** document the rule. `auto` is the only value; anything else is
+  refused.
+- **No tag yet:** the first release is `0.1.0` when `X` is 0, and `X.0.0` when
+  `X` is 1 or more. There is no `first_version`.
+- **`--version`** is checked against `X`: a version with another major is
+  refused. Raise `X`, or pass the three flags below.
+- **Flags.** `--major=N --minor=auto --patch=auto` state the schema for one
+  run and win over the file. All three are required together; `N` follows the
+  rule for `X`. Without a schema in the file this is how to release once.
+- **Missing schema.** With `X`, `Y` and `Z` missing from `release.yaml` and no
+  flags, the release stops before any gate, prints the lines to add, and edits
+  nothing. `gu release` does the same in any repo: it prints that no version can
+  be suggested, and shows the block.
+- **`release_dirs`** is required and is `"."`, the whole repo. Anything else is
+  refused with "sub-directory releases are not implemented yet". See
+  [Future](#future-releases-of-part-of-a-repo-not-built).
+- **`tag_prefix`** lives in `release_schema`. A top-level `tag_prefix` (the old
+  layout) is refused with "moved to `release_schema.tag_prefix`", never
+  ignored: a prefix read from nowhere would tag under the wrong name. A
+  leftover `first_version` is ignored, with a warning.
+- **Naming.** Keys in `release.yaml` are `lower_snake_case`, except `X`, `Y` and
+  `Z`, which are uppercase on purpose.
 
 `CHANGELOG.md` gets one section per release. Under Features (and under
 Breaking, Fixes and Other) each pull request is one line — title, `#number`,
@@ -201,7 +257,8 @@ finish only the rest.
 | CI | You pressed Ctrl-C during the wait | nothing | run it again. The wait happens before anything is created, so an interrupted wait leaves no tag, no notes and nothing on GitHub |
 | CI | A run exists but the list has not caught up | nothing | nothing: it is waited out like any unfinished run. `gh run list` is served from an index that lags a just-finished run by a minute or two, so the gate asks the commit's check suites, and an unfinished suite means CI is under way. With `--no-wait-ci` it refuses instead — and `--skip-ci` is the wrong answer here either way: the tests did run |
 | README | Never fails | nothing | answer `n` and fix the docs, or `y` to carry on |
-| Version | A malformed `--version`, or one that is not newer than the last release | nothing | pass a different `--version` |
+| Config | `release.yaml` in the old layout (a top-level `tag_prefix`, no `release_dirs`), `release_dirs` other than `"."`, or no `release_schema` `X`, `Y`, `Z` and no `--major --minor --patch` | nothing, and `release.yaml` is not edited | add the lines it prints, or pass the three flags for one run |
+| Version | A malformed `--version`, one with a major other than `release_schema.X`, one that is not newer than the last release, or an `X` that is not the last tag's major or one higher | nothing | pass a different `--version`, or fix `X` in `release.yaml` |
 | Notes | Empty notes, or you declined them | the notes file | edit it, re-run with `--notes-file <path>` |
 | Pull request | You declined, or `gh pr create` failed | a local `release/vX.Y.Z` branch, maybe pushed | run again. If the branch is already pushed it opens the pull request and does not commit a second changelog |
 | Checks | A required check failed, or you stopped the wait | the pull request stays open | fix the check, or just run again. It waits on that same pull request. The wait has no timeout while a check is still running |
@@ -295,6 +352,35 @@ your repo is in:
 ```bash
 bash env/bin/pin-env-repo.sh verify
 ```
+
+---
+
+## Future: releases of part of a repo (not built)
+
+None of this exists. It is recorded so the names in `release.yaml` are chosen
+with it in mind: that is why `release_dirs` is required today even though `"."`
+is its only value.
+
+Extra release files, run as `./create_release.sh release_2.yaml`, each
+releasing its own directories:
+
+- File names are `release.yaml` (the default) or `release_<name>.yaml`, in the
+  repo root.
+- Other files hold only `release_dirs` (or `release_files`) and
+  `release_schema`; everything else comes from `release.yaml`.
+- `release_dirs` becomes a list (`./scripts`, `./bin`), never combined with
+  `.`, with no entry inside another. Every other file must hold either
+  `release_dirs` or `release_files` (an explicit file list, such as the files
+  of `create_release.sh` taken as a stand-alone package), so a forgotten key
+  cannot release the whole repo.
+- Every file needs its own `tag_prefix`, and no other file may reuse a prefix;
+  the default file keeps `v`. A fork is still free to use `release-`.
+- A pull request counts only if it changed a file under that release's
+  directories.
+- **Hazard.** Today's last-tag lookup (`git describe`, in `create_release.sh`)
+  returns the newest tag of any prefix. It must become per-prefix first.
+- Suggested outputs: `CHANGELOG_<name>.md`, and `.git/env-release/<name>/` for
+  state.
 
 ---
 
