@@ -18,9 +18,11 @@
 #   clock out of the gzip header. A re-run therefore overwrites the pair with
 #   identical files, which is what makes the step idempotent.
 #
-#   The build command is one function, release_tarball_archive, so a later
-#   backend (gh api repos/<slug>/tarball/<tag>, whole repo only) swaps that
-#   one function and keeps the temporary-name, checksum and move logic below.
+#   The build command is one function, release_tarball_archive, which asks the
+#   chosen backend (backend_op tarball_archive): the git backends run
+#   `git archive`; the gh backend downloads gh api repos/<slug>/tarball/<tag>
+#   (whole repo only) and repacks it under the same top folder. The
+#   temporary-name, checksum and move logic below is shared.
 #
 #   Sourced after lib/common.bash (info, ok, die) by create_release.sh. It
 #   reads DRY (1 = print the commands, run nothing; unset counts as 0).
@@ -73,7 +75,14 @@ release_tarball_archive() {
     local tag="$1" prefix="$2"
     shift 2
     [ $# -gt 0 ] || set -- .
-    git archive --format=tar --prefix="$prefix/" "$tag" -- "$@"
+    # create_release.sh has chosen a backend (lib/release-backend.bash): the
+    # backend writes the tar stream, because the gh backend has no git to ask.
+    # Used on its own, as the tests of this module do, it is git archive.
+    if declare -F backend_op >/dev/null 2>&1 && [ -n "${BACKEND_KIND:-}" ]; then
+        backend_op tarball_archive "$tag" "$prefix" "$@"
+    else
+        git archive --format=tar --prefix="$prefix/" "$tag" -- "$@"
+    fi
 }
 
 # release_tarball_build TAG NAME OUT_DIR [PATH...]

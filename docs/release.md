@@ -35,7 +35,7 @@ you which of these is missing. Each is needed on the machine that runs it:
 
 | Requirement | Needed for | How it is checked |
 |---|---|---|
-| `git` that actually runs | every step | Preflight runs `git --version`, and runs it again just before the merge. `have git` is not enough: see below |
+| `git` that actually runs, or the [gh backend](#backends-which-tool-does-the-release) | every step | Preflight runs `git --version` on each path in `release_backend`, and again just before the merge and before the tag. `have git` is not enough: see below. With none running the release stops, unless you choose `--backend gh` |
 | `gh`, logged in | CI status, the pull request, the merge, the GitHub release | Preflight: `gh auth status`. Only `--tag-only --skip-ci` runs without it. Log in with `gh auth login` ([`/gu-auth`](../claude/skills/gu-auth/SKILL.md)) |
 | `shellcheck` | the lint gate | The gate refuses when it is missing. `env-install shellcheck`, or `--skip-lint` on a machine that cannot have it |
 | bash 3.2 or newer | the script and `lib/*.bash` | They avoid bash 4 features because `/bin/bash` on macOS is 3.2 ([Setup](setup.md#supported-platforms)), so no newer bash is needed on a Mac |
@@ -296,9 +296,10 @@ cd dist && shasum -a 256 env-0.3.0.tar.gz > env-0.3.0.tar.gz.sha256
 ```
 
 The build is `lib/release-tarball.bash`. The archive command is one function
-there (`release_tarball_archive`), so a backend that has no local git can
-replace it - for `gh`, `gh api repos/<slug>/tarball/<tag>`, whole repo only -
-and keep the temporary names, checksum and moves. The function also takes a path
+there (`release_tarball_archive`), which asks the chosen backend: the git
+backends run `git archive`; the `gh` backend, which has no git, downloads
+`gh api repos/<slug>/tarball/<tag>` (whole repo only) and repacks it under the
+same top folder. Both keep the temporary names, checksum and moves. The function also takes a path
 list (today the whole tree, `.`), which is how a manifest can drive it.
 
 ### The release package manifest
@@ -329,6 +330,75 @@ do.
 
 ---
 
+## Backends: which tool does the release
+
+A release is done by one of three **backends**, chosen from `release_backend`
+in [`release.yaml`](../release.yaml):
+
+| Backend | What it uses | Checks it runs | When it is used |
+|---|---|---|---|
+| `git_homebrew` | Homebrew's `git`, which Xcode does not own | all of them | first choice |
+| `git_local` | the `git` that came with the system | all of them | when the one above cannot run |
+| `gh` | GitHub's API through `gh`; no `git` at all | fewer: see below | only when you say yes, and only when no git runs |
+
+`release_backend.order` lists them in the order they are tried, and one list of
+absolute paths per backend says where to look for its program; the first path
+whose program exits 0 for `--version` is the one used. Nothing is searched for
+on `PATH`, so the program that ran is the program that was named.
+`./create_release.sh --list-backends` prints the order and what each path
+answered (`runs`, `not found`, or `exit 69: Agreeing to the Xcode license...`)
+without starting anything. A `release.yaml` with no `release_backend` block
+behaves as it did before backends existed: the `git` and `gh` on `PATH`.
+
+`--backend NAME` uses that backend and no other, whatever the order says. If it
+cannot run, the release stops.
+
+### When it falls back, and when it does not
+
+A backend **cannot run** when its program is missing or will not start. A
+backend that **runs and refuses** is a different thing, and never falls back.
+
+| What happened | What the release does |
+|---|---|
+| The first backend's git runs | uses it |
+| It cannot run (exit 69, not found) | tries the next git backend; `gh` is not tried silently, see the next rows |
+| No git runs, gh is next | prints what gh skips and asks `Release with the gh backend and skip those checks?`. The default is **No** |
+| The same, with `-y` | `-y` does not accept skipped checks: it answers No and says so. No git runs, so the release stops |
+| `--backend gh` | the explicit yes. It prints what is skipped and carries on |
+| git stops running mid-release | the program is run again **before the merge and before the tag**. If it stopped, the next backend that can run takes over from the state on GitHub and origin, and the message names both |
+| A tool runs but refuses (a rejected push, a failed hook, a 422 from the API) | stops. No other backend is tried to get round a refusal: the cause is in the message, and a different tool would hide it |
+| `--backend NAME` and that one cannot run | stops, naming the paths it tried |
+| Nothing can run, or no `gh` program is found | stops and lists **every path tried** with its error, then the two ways out (`tools/install_git.sh`, `--backend gh`) |
+
+All backends keep their state in the same place, `<git-common-dir>/env-release/`
+(see below), so one backend can finish a release another one started. The
+recovery table applies to all of them.
+
+### What the gh backend gives up
+
+It makes the release branch, the changelog commit, the annotated tag and its
+ref with `gh api`, and merges with `gh pr merge`; it never touches your
+checkout, and its `git` refuses to run (exit 97), so a path that still calls
+git fails loudly instead of using Xcode's. It is the way to finish a release
+when no git can run. It costs these checks, and **each one is printed** when
+the backend is offered and again when it runs:
+
+| Check | git backends | gh backend |
+|---|---|---|
+| Worktree gate (clean, on the default branch, in sync) | runs on your checkout | **skipped**: the release is cut from origin's default branch as GitHub reports it, not from a clean local tree |
+| Secret scan (`bin/env-scan`) | on the checkout | on a **downloaded copy** of the commit, and on the new `CHANGELOG.md` **before it is uploaded**, so a refused scan leaves nothing on GitHub |
+| Lint (`bash -n`, `shellcheck`) | on the checkout | on the downloaded copy |
+| Gate guards (`tests/check-helper-drift.sh`, `tests/test-shell-files.sh`) | run | **skipped**: they need a checkout. CI ran the suite on this commit and the `ci` gate still requires it |
+| README check (`gu readme`) | runs | **skipped** |
+| Commit identity | the local pre-commit scan | the changelog commit is made by GitHub, so it is read back and checked against `identities.yaml` with `bin/env-scan-commits`. A wrong identity stops the release before the pull request. If it **cannot be read back, the release goes on and says `commit identity NOT verified`**: CI's identity check still runs at the merge, and nothing here can prove what identity GitHub assigns to a commit made through the API |
+| Tarball (`dist/`) | `git archive` of the tag: same bytes on every machine | GitHub's tarball of the tag, repacked under the same top folder: **the same files, not the same bytes** as the git build (no directory entries, this machine's owner ids), and whole repo only. The checksum file describes the file that was built |
+| Typed `yes` before the tag goes public | yes | yes, unchanged: the tag object is made first and the ref that publishes it only after the answer |
+
+The offer cannot be answered by a script: with no terminal it takes its
+default, No.
+
+---
+
 ## Where the state lives
 
 Everything is in git and on GitHub. There is no state file to corrupt, and
@@ -338,7 +408,7 @@ The generated notes, at `<git-common-dir>/env-release/notes-<tag>.md`, are
 inside `.git` on purpose. They cannot be committed by accident, the scan can
 never see them, and a re-run after a half-finished release finds the same notes
 instead of asking GitHub again. `pr-num-<tag>` in that same directory is the
-number of the release pull request this machine opened. An open pull request,
+number of the release pull request this machine opened. The gh backend adds `tag-obj-<tag>`, the annotated tag object it made and has not yet published; every backend reads and writes the same files, which is how one finishes another's release. An open pull request,
 or a merged one that was never tagged, is resumed from that file: a re-run
 does not open a second pull request.
 
@@ -359,7 +429,9 @@ finish only the rest.
 
 | Phase | How it fails | What it leaves behind | How to recover |
 |---|---|---|---|
-| Preflight | Missing `git`/`gh`, a `git` that will not run (the Xcode stub), unreadable config; a bad flag exits 2 | nothing | fix it, run again. For the stub: `sudo xcodebuild -license accept` or `tools/install_git.sh` |
+| Preflight | Missing `git`/`gh`, no backend that can run (the Xcode stub exits 69; every path tried is listed), unreadable config; a bad flag exits 2 | nothing | fix it, run again. For the stub: `sudo xcodebuild -license accept` or `tools/install_git.sh` |
+| Backend | git stops running between steps | the pull request open (before the merge) or merged and untagged (after) | automatic: the next backend that can run takes over, and the message names both. If none can: fix git, or `--backend gh`, and run again |
+| Backend | The gh backend is refused a call by GitHub (HTTP 422) | what was made so far: at worst the release branch, never a tag ref | fix the cause named in the message and run again; the branch is reused |
 | Resume check | Refuses an inconsistent tag/release state | nothing | follow the one-line fix it prints |
 | Worktree | Wrong branch, dirty, untracked files, operation in progress, out of sync | a `git fetch` ran; nothing else | commit or set aside your changes, `gu update`, run again |
 | Scan | Any finding | nothing | remove it, or mark a false positive with an `env-scan:ignore` comment, commit, let CI run |

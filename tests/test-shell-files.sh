@@ -225,6 +225,27 @@ check "a record splits into dialect and path on the first space only" \
 check "a bad argument is refused with exit 2" \
     "$("$SCRIPT" --no-such-flag >/dev/null 2>&1; [ "$?" -eq 2 ] && echo 0 || echo 1)"
 
+# --- a tree with no .git: SHELL_FILES_NO_GIT=1 -------------------------------
+# create_release.sh's gh backend lints a downloaded copy of a commit, which has
+# no .git. Without the variable the script reads git, as it always did.
+NG="$T/nogit"
+mkdir -p "$NG/scripts" "$NG/lib"
+cp "$SCRIPT" "$NG/scripts/shell-files.sh"
+printf '#!/usr/bin/env bash\necho hi\n' > "$NG/lib/a.bash"
+printf '#!/usr/bin/env bash\nif [ -z "$x" ]; then :\n' > "$NG/lib/broken.sh"
+printf 'not a shell file\n' > "$NG/README.md"
+SHELL_FILES_NO_GIT=1 "$NG/scripts/shell-files.sh" > "$T/ng.out" 2> "$T/ng.err"
+check "no-git mode lists the shell files of a plain directory" \
+    "$(grep -q ' lib/a.bash$' "$T/ng.out" && grep -q ' lib/broken.sh$' "$T/ng.out" && echo 0 || echo 1)"
+check "and does not list what is not a shell file" \
+    "$(grep -q 'README.md' "$T/ng.out" && echo 1 || echo 0)"
+SHELL_FILES_NO_GIT=1 "$NG/scripts/shell-files.sh" --lint > "$T/ng.lint" 2>&1; ng_rc=$?
+check "no-git --lint fails on the file that does not parse, naming it" \
+    "$([ "$ng_rc" -ne 0 ] && grep -q 'broken.sh' "$T/ng.lint" && echo 0 || echo 1)"
+"$NG/scripts/shell-files.sh" > "$T/ng2.out" 2>&1
+check "without the variable a tree with no .git lists nothing (git is the source)" \
+    "$([ ! -s "$T/ng2.out" ] || ! grep -q ' lib/a.bash$' "$T/ng2.out" && echo 0 || echo 1)"
+
 # The lint invocation lives in this script. CI and the release gate call
 # --lint, so neither of them still carries the shellcheck flags.
 check "CI calls --lint" \

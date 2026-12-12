@@ -26,6 +26,8 @@
 #   release_pr_record_jq     the gh --jq program that builds one pull request record
 #   release_pr_restore_aside put .agents and skills-lock.json back in the worktree
 #   release_pr_flow          open or resume the pull request, wait, merge
+#   release_pr_install_changelog [SRC [DEST]]
+#                            put this release's section on top of the changelog
 #   release_pr_resume_branch go back to the default branch and fast-forward it,
 #                            for a resumed run that was left on the release branch
 #
@@ -261,14 +263,19 @@ release_pr_write_section() {
     } > "$NOTES_DIR/changelog-section.md"
 }
 
+# release_pr_install_changelog [SRC [DEST]]: put this release's section on top of
+# SRC (default CHANGELOG.md) and write the result to DEST (default SRC). The gh
+# backend passes a downloaded copy and a scratch file, because it has no
+# worktree to edit.
 release_pr_install_changelog() {
-    local tmp dest="CHANGELOG.md"
-    if [ -f "$dest" ] && grep -qx "## $TAG" "$dest"; then
+    local tmp src="${1:-CHANGELOG.md}" dest="${2:-${1:-CHANGELOG.md}}"
+    if [ -f "$src" ] && grep -qx "## $TAG" "$src"; then
         info "CHANGELOG.md already has $TAG"
+        [ "$src" = "$dest" ] || cp "$src" "$dest" || die "cannot write $dest"
         return 0
     fi
     tmp="$(mktemp)"
-    if [ -f "$dest" ]; then
+    if [ -f "$src" ]; then
         awk -v sec="$NOTES_DIR/changelog-section.md" '
           NR == 1 && /^# Changelog[[:space:]]*$/ {
             print; print ""
@@ -281,11 +288,11 @@ release_pr_install_changelog() {
             print ""
           }
           { print }
-        ' "$dest" > "$tmp"
+        ' "$src" > "$tmp"
     else
         { printf '# Changelog\n\n'; cat "$NOTES_DIR/changelog-section.md"; } > "$tmp"
     fi
-    mv "$tmp" "$dest" || die "cannot write CHANGELOG.md"
+    mv "$tmp" "$dest" || die "cannot write $dest"
 }
 
 # Explicit --pr numbers, in the order given. Each must be merged into the
@@ -443,7 +450,7 @@ release_pr_wait() {
                 return 0
                 ;;
             fail)
-                git checkout "$DEF" 2>/dev/null || true
+                [ "$BACKEND_KIND" = gh ] || git checkout "$DEF" 2>/dev/null || true
                 die "a required check on PR #$num failed: $detail
        The pull request stays open: ${url:-PR #$num}
        Re-run ./create_release.sh and it will wait on this pull request again."
@@ -468,36 +475,28 @@ release_pr_merged_die() {
        PR #$num IS MERGED on GitHub. Nothing is tagged, and no release exists.
        Fix the cause above, then resume with:
          ./create_release.sh --version $TAG
-       The re-run switches to $DEF, fast-forwards it to origin, runs the gates
-       again and tags the merge commit. It does not open another pull request."
+       The re-run runs the gates again and tags the merge commit. A git backend
+       first switches to $DEF and fast-forwards it to origin. It does not open
+       another pull request."
 }
 
 release_pr_merge() {
-    local num="$1" old new
+    local num="$1" old
     if ! confirm "Merge PR #$num (Release $TAG)?" Y; then
         warn "not merged. PR #$num stays open."
         info "Finish it later with: ./create_release.sh --version $TAG"
         exit 0
     fi
-    # Asked again here, not only in the preflight: git can break while the
+    # Asked again here, not only in the preflight: the tool can break while the
     # script waits for CI, and everything after the merge needs it. Merging
     # first and finding out afterwards is the one order that strands a release.
-    release_git_require "PR #$num is open and was NOT merged. Nothing was tagged."
+    # When it did break, the next backend in the order is selected here.
+    release_backend_recheck "PR #$num is open and was NOT merged. Nothing was tagged."
     gh pr merge "$num" --repo "$SLUG" --merge \
         || die "could not merge PR #$num. It stays open; re-run ./create_release.sh."
     ok "merged PR #$num"
     old="$SHA"
-    git checkout "$DEF" \
-        || release_pr_merged_die "$num" "cannot switch back to $DEF."
-    git fetch --quiet --tags --prune origin \
-        || release_pr_merged_die "$num" "cannot fetch origin after the merge."
-    new="$(git rev-parse "refs/remotes/origin/$DEF")"
-    [ -n "$new" ] || release_pr_merged_die "$num" "origin/$DEF disappeared after the merge."
-    [ "$new" != "$old" ] \
-        || release_pr_merged_die "$num" "PR #$num merged, but origin/$DEF is still $(printf '%.7s' "$old")."
-    git merge --ff-only "$new" \
-        || release_pr_merged_die "$num" "cannot fast-forward $DEF to origin/$DEF ($(printf '%.7s' "$new"))."
-    SHA="$new"
+    backend_op after_merge "$num" "$old"
     if gate_on ci; then
         step "CI on the merge commit"
         GATE_FAILS=""
@@ -515,9 +514,14 @@ release_pr_open() {
         printf '\n%s\n' "-------- changelog $TAG --------"
         cat "$NOTES_DIR/changelog-section.md"
         printf '%s\n' "----------------------"
-        printf '  [dry-run] git checkout -b %s\n' "$branch"
-        printf '  [dry-run] git add CHANGELOG.md && git commit -m %s\n' "Release $TAG"
-        printf '  [dry-run] git push origin refs/heads/%s\n' "$branch"
+        if [ "$BACKEND_KIND" = gh ]; then
+            printf '  [dry-run] gh api -X POST repos/%s/git/refs -f ref=refs/heads/%s -f sha=%s\n' "$SLUG" "$branch" "$SHA"
+            printf '  [dry-run] gh api -X PUT repos/%s/contents/CHANGELOG.md -f message=%s -f branch=%s ...\n' "$SLUG" "Release $TAG" "$branch"
+        else
+            printf '  [dry-run] git checkout -b %s\n' "$branch"
+            printf '  [dry-run] git add CHANGELOG.md && git commit -m %s\n' "Release $TAG"
+            printf '  [dry-run] git push origin refs/heads/%s\n' "$branch"
+        fi
         printf '  [dry-run] gh pr create --repo %s --base %s --head %s --title %s\n' \
             "$SLUG" "$DEF" "$branch" "Release $TAG"
         printf '  [dry-run] gh pr merge <N> --repo %s --merge\n' "$SLUG"
@@ -527,23 +531,7 @@ release_pr_open() {
         ok "stopped. Nothing was created."
         exit 0
     fi
-    if git show-ref --verify --quiet "refs/heads/$branch"; then
-        git checkout "$branch" || die "cannot switch to $branch"
-    else
-        git checkout -b "$branch" || die "cannot create $branch"
-    fi
-    release_pr_install_changelog
-    git add -- CHANGELOG.md || die "cannot stage CHANGELOG.md"
-    if ! git diff --cached --quiet -- CHANGELOG.md; then
-        git commit -m "Release $TAG" || die "cannot commit CHANGELOG.md"
-        ok "committed CHANGELOG.md on $branch"
-    elif ! git log -1 --format=%s | grep -qx "Release $TAG"; then
-        die "CHANGELOG.md has no new $TAG section to commit, and HEAD is not Release $TAG."
-    else
-        info "changelog commit already exists on $branch"
-    fi
-    git push origin "refs/heads/$branch" \
-        || die "could not push $branch. Nothing was tagged. Re-run to try again."
+    backend_op publish_branch "$branch"
     existing="$(release_pr_open_number "$branch")"
     if [ -n "$existing" ]; then
         num="$existing"

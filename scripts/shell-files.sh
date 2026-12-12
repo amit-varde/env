@@ -39,6 +39,10 @@
 #
 #   dialect="${rec%% *}"; path="${rec#* }"
 #
+# Environment:
+#   SHELL_FILES_NO_GIT=1   list the files of the directory with find instead of
+#                          git ls-files, for a tree with no .git (see list_files)
+#
 # Failure modes:
 #   - git not a repo / git fails  -> non-zero exit from git, no output
 #   - a file listed but deleted   -> skipped silently (git ls-files can name a
@@ -136,6 +140,18 @@ dialect_of() { # path -> prints bash|sh|<directive dialect>
 
 cd "$ROOT" || exit 1
 
+# list_files -> every file of the repo, NUL-separated. The tracked files, from
+# git. SHELL_FILES_NO_GIT=1 lists the whole directory instead, for a tree that
+# has no .git: the downloaded copy of a commit that create_release.sh's gh
+# backend lints. Nothing else sets it, so a repo is still read from git.
+list_files() {
+    if [ "${SHELL_FILES_NO_GIT:-0}" = 1 ]; then
+        find . -type f -not -path './.git/*' -print0 | while IFS= read -r -d '' f; do printf '%s\0' "${f#./}"; done
+    else
+        git ls-files -z
+    fi
+}
+
 if [ "$LINT" -eq 1 ] && ! command -v shellcheck >/dev/null 2>&1; then
     echo "shellcheck is not installed, so the lint gate cannot run." >&2
     exit 1
@@ -159,7 +175,7 @@ while IFS= read -r -d '' f; do
     else
         printf '%s %s\n' "$dialect" "$f"
     fi
-done < <(git ls-files -z)
+done < <(list_files)
 
 if [ "$LINT" -eq 1 ]; then
     if [ "$n" -lt 50 ]; then

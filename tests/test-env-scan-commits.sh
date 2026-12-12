@@ -151,6 +151,43 @@ out="$(scan --conf "$T/none.yaml" --range "HEAD~1..HEAD")"; rc=$?
 check "no allow list is exit 2"     '[ "$rc" -eq 2 ]'
 check "and says so"                 'contains "$out" "lists no identities"'
 
+echo "--records: commits that exist only on GitHub, with the same rules"
+# A record is sha, author, committer, message, each ended by 0x1f, and the
+# record by 0x1e: the form create_release.sh's gh backend reads back from the API.
+rec() { printf '%s\037%s\037%s\037%s\037\036' "$1" "$2" "$3" "$4"; }
+ALLOWED_ID="$ALLOWED_NAME <$ALLOWED_MAIL>"
+rec 1111111 "$ALLOWED_ID" "$ALLOWED_ID" "Release v1.0.0" > "$T/rec-good"
+# GitHub itself is an allowed committer (merge commits made in the web UI, and
+# a commit made through the API), so a record of one passes too.
+rec 4444444 "$ALLOWED_ID" "GitHub <noreply@github.com>" "Release v1.0.0" > "$T/rec-github"
+out="$(scan --records "$T/rec-good")"; rc=$?
+check "an allowed identity passes"           '[ "$rc" -eq 0 ] && contains "$out" "clean"'
+out="$(scan --records "$T/rec-github")"; rc=$?
+check "GitHub as the committer passes"       '[ "$rc" -eq 0 ]'
+rec 2222222 "Someone Else <$BAD_MAIL>" "$ALLOWED_ID" "Release v1.0.0" > "$T/rec-bad"
+out="$(scan --records "$T/rec-bad")"; rc=$?
+check "an unlisted author fails"             '[ "$rc" -eq 1 ] && contains "$out" "author is not in"'
+check "and the committer, who is listed, is not blamed" '! contains "$out" "committer is not in"'
+check "NEVER prints the address (records too)" '! contains "$out" "$BAD_MAIL"'
+rec 3333333 "$ALLOWED_ID" "Build Bot <$BAD_MAIL>" "Release v1.0.0" > "$T/rec-committer"
+out="$(scan --records "$T/rec-committer")"; rc=$?
+check "an unlisted committer fails"          '[ "$rc" -eq 1 ] && contains "$out" "committer is not in"'
+{ rec 1111111 "$ALLOWED_ID" "$ALLOWED_ID" "one"; rec 2222222 "Someone Else <$BAD_MAIL>" "$ALLOWED_ID" "two"; } > "$T/rec-two"
+out="$(scan --records "$T/rec-two")"; rc=$?
+check "one bad record among two fails, and names its sha" '[ "$rc" -eq 1 ] && contains "$out" "2222222" && ! contains "$out" "1111111"'
+out="$(cat "$T/rec-good" | env BU="$SRC" bash "$SRC/bin/env-scan-commits" --records - 2>&1)"; rc=$?
+check "- reads the records from stdin"       '[ "$rc" -eq 0 ]'
+: > "$T/rec-empty"
+out="$(scan --records "$T/rec-empty")"; rc=$?
+check "an empty file is exit 2, not clean"   '[ "$rc" -eq 2 ] && contains "$out" "no commit records"'
+out="$(scan --records "$T/rec-absent")"; rc=$?
+check "a missing file is exit 2"             '[ "$rc" -eq 2 ] && contains "$out" "not found"'
+out="$(scan --records)"; rc=$?
+check "--records with no value is exit 2"    '[ "$rc" -eq 2 ]'
+printf 'Name <e@x>\037\n' > "$T/rec-junk"
+out="$(scan --records "$T/rec-junk")"; rc=$?
+check "text that is not a record is exit 2"  '[ "$rc" -eq 2 ]'
+
 echo "usage"
 out="$(scan --range "HEAD..HEAD")"; rc=$?
 check "an empty range is clean"     '[ "$rc" -eq 0 ]'

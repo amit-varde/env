@@ -107,6 +107,25 @@ check "release_conf_keys lists the section, in file order" \
 check "a left-margin key is not a child of a section" \
       '[ -z "$(release_conf_keys top "$f")" ]'
 
+echo "lists, for release_backend"
+f="$(conf 'section:
+  order:
+    - first
+    - "second one"
+    - third   # a comment
+  plain: v
+other:
+  empty_below:
+after: x')"
+check "a list reads in file order"     '[ "$(release_conf_list section.order "$f" | tr "\n" "|")" = "first|second one|third|" ]'
+check "a key with no list gives nothing" '[ -z "$(release_conf_list section.plain "$f")" ]'
+check "release_conf_keys names a list without its brackets" \
+      '[ "$(release_conf_keys section "$f" | tr "\n" " ")" = "order plain " ]'
+check "a scalar next to a list still reads" '[ "$(release_conf_get section.plain "$f")" = v ]'
+check "a list is not a scalar"         '[ -z "$(release_conf_get section.order "$f")" ]'
+check "the shipped release.yaml has the backend order" \
+      '[ "$(release_conf_list release_backend.order "$REPO/release.yaml" | tr "\n" " ")" = "git_homebrew gh git_local " ]'
+
 echo "required keys and booleans"
 f="$(conf 'yes_key: true
 no_key: false
@@ -241,7 +260,9 @@ check "a tab indent"                   'refused "$(conf "s:
 '"$(printf '\t')"'x: 1")"'
 check "a three-space indent"           'refused "$(conf "s:
    x: 1")"'
-check "a list item"                    'refused "$(conf "s:
+check "a list item with no key above it" 'refused "$(conf "- one")"'
+check "a list item with the wrong indent" 'refused "$(conf "s:
+  k:
   - one")"'
 check "a key with no colon"            'refused "$(conf "just-a-word")"'
 check "an indented key with no section above it" \

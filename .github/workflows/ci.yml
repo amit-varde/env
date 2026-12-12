@@ -246,6 +246,14 @@ jobs:
       - name: create_release.sh gates, refusals and resume
         run: ./tests/test-create-release.sh
 
+      # The same release under each backend (Homebrew git, the system git, and
+      # gh with no git at all), one check per row of the fallback table in
+      # docs/release.md, and one backend finishing another's release. Stub
+      # programs stand in for the git of each backend; a fake gh stands in for
+      # GitHub.
+      - name: create_release.sh backends and fallback
+        run: ./tests/test-release-backends.sh
+
       # gu release and create_release.sh both source release-notes.bash, so a
       # suggestion and the notes on the tag are one answer: the bump, the
       # grouping, the first version and the tag prefix. This runs that module

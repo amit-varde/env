@@ -93,18 +93,26 @@
 #                       tarball is still built
 #       --list-gates    Print the gate names and whether each will run
 #       --list-config   Print release.yaml as it was parsed, and exit
+#       --backend NAME  Use only this backend: git_homebrew, gh or git_local.
+#                       Without it, release.yaml's release_backend.order is
+#                       tried in order and a backend that cannot run is passed
+#                       over. --backend gh is the explicit yes to the gh
+#                       backend, which skips checks (see docs/release.md)
+#       --list-backends Print the backend order and what each program path says
+#                       (runs, not found, exit 69 ...), and exit
 #   -h, --help          Show this help
 #
 #   There is no flag that skips the secret scan. This repo is public.
 #
 # CONFIG:
 #   release.yaml beside this script: release_dirs, release_schema.tag_prefix,
-#   release_schema.X, .Y and .Z, release.workflow, release.ci_wait_seconds,
-#   release.ci_poll_seconds, release.draft, release.prerelease,
-#   release.notes_from. Key names are lower_snake_case, except the uppercase
-#   X, Y and Z. A release.yaml in the old layout (a top-level tag_prefix, no
-#   release_dirs) is refused; a leftover first_version is ignored, with a
-#   warning.
+#   release_schema.X, .Y and .Z, release_backend (order and the paths of
+#   git_homebrew, gh and git_local), release.workflow,
+#   release.ci_wait_seconds, release.ci_poll_seconds, release.draft,
+#   release.prerelease, release.notes_from. Key names are lower_snake_case,
+#   except the uppercase X, Y and Z. A release.yaml in the old layout (a
+#   top-level tag_prefix, no release_dirs) is refused; a leftover first_version
+#   is ignored, with a warning.
 #   The repo slug and the release branch come from ENV_REPO and ENV_BRANCH in
 #   env.conf, which is this repo's one source of truth for both.
 #
@@ -166,8 +174,12 @@ source "$_REL_DIR/lib/release-conf.bash"
 source "$_REL_DIR/claude/skills/gu-common/release-notes.bash"
 # shellcheck source=lib/release-tag.bash
 source "$_REL_DIR/lib/release-tag.bash"
+# shellcheck source=lib/release-backend.bash
+source "$_REL_DIR/lib/release-backend.bash"
 # shellcheck source=lib/release-git.bash
 source "$_REL_DIR/lib/release-git.bash"
+# shellcheck source=lib/release-gh.bash
+source "$_REL_DIR/lib/release-gh.bash"
 # shellcheck source=lib/release-pr.bash
 source "$_REL_DIR/lib/release-pr.bash"
 # shellcheck source=lib/release-tarball.bash
@@ -201,6 +213,7 @@ LOCAL_TESTS=0
 TAG_ONLY=0
 LIST_GATES=0
 LIST_CONFIG=0
+LIST_BACKENDS=0
 SKIP_CI=0
 # "" means no flag said: release.ci_wait_seconds decides. The flags resolve to
 # a number of seconds once the config is read, so the two cannot disagree.
@@ -261,6 +274,8 @@ while [ $# -gt 0 ]; do
         --tag-only)    TAG_ONLY=1 ;;
         --list-gates)  LIST_GATES=1 ;;
         --list-config) LIST_CONFIG=1 ;;
+        --list-backends) LIST_BACKENDS=1 ;;
+        --backend)     [ $# -ge 2 ] || usage_err "--backend needs a name (git_homebrew, gh or git_local)"; RELEASE_BACKEND_FLAG="$2"; shift ;;
         -h|--help)     show_help "$_REL_SELF"; exit 0 ;;
         *) usage_err "Unknown option: $1" ;;
     esac
@@ -362,6 +377,12 @@ gate_on() {
 }
 GATES="scan lint tests ci readme"
 
+release_backend_load
+if [ "$LIST_BACKENDS" -eq 1 ]; then
+    release_backend_list
+    exit 0
+fi
+
 if [ "$LIST_GATES" -eq 1 ]; then
     for g in $GATES; do
         if ! gate_on "$g"; then printf '%-8s skipped\n' "$g"; continue; fi
@@ -389,33 +410,32 @@ run() {
 
 # ---- step 1: preflight ------------------------------------------------------
 step "Preflight"
-have git || die "git is required."
+# Restores a skill install set aside for the worktree gate, including when a
+# gate refuses or the run is interrupted (release_pr_flow restores earlier too),
+# and removes the backend's scratch directories.
+trap 'release_pr_restore_aside; release_gh_cleanup; release_backend_cleanup' EXIT
 # The tarball step runs after the tag is pushed, which is too late to learn
 # that nothing can checksum it.
 release_tarball_sha_cmd >/dev/null \
     || die "neither shasum nor sha256sum is installed; the release tarball needs one.
        Both ship with macOS and with the Linux coreutils and perl packages."
-# `have` only finds a program on PATH. On macOS, /usr/bin/git is a stub that can
-# refuse to run (an Xcode update whose license was not accepted), and the first
-# thing it would break is a step that cannot be undone. Ask git now.
-release_git_require "Nothing was created, changed or merged."
 GH_NEEDED=1
-[ "$TAG_ONLY" -eq 1 ] && [ "$SKIP_CI" -eq 1 ] && GH_NEEDED=0
+[ "$TAG_ONLY" -eq 1 ] && [ "$SKIP_CI" -eq 1 ] && [ "$RELEASE_BACKEND_FLAG" != gh ] && GH_NEEDED=0
+# Which programs run, decided by running them: `have git` only finds a program
+# on PATH, and on macOS /usr/bin/git is a stub that can refuse to run (an Xcode
+# update whose license was not accepted). That would otherwise be found at the
+# first git call after the merge. release_backend_select also offers the gh
+# backend when no git runs, and says so when nothing does.
+if [ "$GH_NEEDED" -eq 1 ]; then release_backend_resolve_gh; fi
+release_backend_select "Nothing was created, changed or merged."
 if [ "$GH_NEEDED" -eq 1 ]; then
-    have gh || die "the GitHub CLI (gh) is required to read CI and create the release.
-       Install it with: env-install gh    (or use --tag-only --skip-ci)"
     gh auth status >/dev/null 2>&1 || die "gh is not logged in. Run: gh auth login   (see /gu-auth)"
 fi
-git rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository: $_REL_DIR"
-GIT_DIR_SELF="$(cd "$(git rev-parse --git-dir)" && pwd)" || die "cannot resolve the git dir"
-GIT_DIR_COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd)" || die "cannot resolve the common git dir"
+backend_op open
 
 # The default branch, from origin. ENV_BRANCH must agree: a fork whose default
 # branch moved would otherwise release from a branch nobody clones.
-DEF="$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^origin/||')"
-if [ -z "$DEF" ]; then
-    DEF="$(git ls-remote --symref origin HEAD 2>/dev/null | awk '/^ref:/ { sub("refs/heads/", "", $2); print $2; exit }')"
-fi
+DEF="$(backend_op default_branch)"
 [ -n "$DEF" ] || DEF="$CONF_BRANCH"
 [ -n "$DEF" ] || die "cannot work out the default branch of origin; set ENV_BRANCH in env.conf"
 if [ -n "$CONF_BRANCH" ] && [ "$CONF_BRANCH" != "$DEF" ]; then
@@ -428,9 +448,6 @@ info "$SLUG, releasing from $DEF"
 
 NOTES_DIR="$GIT_DIR_COMMON/env-release"
 mkdir -p "$NOTES_DIR" || die "cannot create $NOTES_DIR"
-# Restores a skill install set aside for the worktree gate, including when a
-# gate refuses or the run is interrupted. release_pr_flow restores earlier too.
-trap 'release_pr_restore_aside' EXIT
 
 # ---- tag facts --------------------------------------------------------------
 # normalize_version X -> X.Y.Z with no prefix, or empty when it is not a version
@@ -438,13 +455,13 @@ normalize_version() {
     release_tag_strip "$TAG_PREFIX" "$1"
 }
 
-local_tag_sha()  { git rev-parse -q --verify "refs/tags/$1^{commit}" 2>/dev/null || true; }
-local_tag_type() { git cat-file -t "refs/tags/$1" 2>/dev/null || true; }
+# The three tag questions are answered by the chosen backend: a git backend asks
+# git; the gh backend asks the API, and treats a tag object it made and has not
+# published as the local tag.
+local_tag_sha()  { backend_op local_tag_sha "$1"; }
+local_tag_type() { backend_op local_tag_type "$1"; }
 # remote_tag_sha TAG -> the commit that tag points at on origin, or empty.
-# An annotated tag also shows a peeled "^{}" line, which is the commit.
-remote_tag_sha() {
-    git ls-remote --tags origin "refs/tags/$1" "refs/tags/$1^{}" 2>/dev/null | release_tag_peel "$1"
-}
+remote_tag_sha() { backend_op remote_tag_sha "$1"; }
 release_exists() {
     [ "$GH_NEEDED" -eq 1 ] || return 1
     gh release view "$1" --repo "$SLUG" >/dev/null 2>&1
@@ -555,58 +572,8 @@ esac
 GATE_FAILS=""
 gate_fail() { err "$2"; GATE_FAILS="$GATE_FAILS $1"; }
 
-# Untracked .agents/ and skills-lock.json are the local AI Hero install, not
-# part of the commit being tagged. Move them under $NOTES_DIR (inside .git)
-# so the worktree gate does not see them. A tracked path is left where it is.
-# release_pr_restore_aside puts them back.
-aside_local_skills() {
-    local p dest dir
-    dir="$NOTES_DIR/aside"
-    mkdir -p "$dir" || die "cannot create $dir"
-    for p in .agents skills-lock.json; do
-        [ -e "$p" ] || continue
-        if git ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
-            continue
-        fi
-        dest="$dir/$p"
-        if [ -e "$dest" ]; then
-            die "cannot set $p aside: $dest already exists.
-       Nothing was tagged. Move it back yourself, or remove it, then re-run."
-        fi
-        mv -- "$p" "$dest" || die "cannot move $p aside to $dest"
-    done
-}
-
-gate_worktree() {
-    local cur sha_local sha_remote dirty op
-    cur="$(git rev-parse --abbrev-ref HEAD)"
-    [ "$cur" = "$DEF" ] || { gate_fail worktree "a release is cut from $DEF; you are on $cur. Switch with: gu br --switch $DEF"; return; }
-    dirty="$(git status --porcelain)"
-    if [ -n "$dirty" ]; then
-        gate_fail worktree "the working tree is not clean, so the tag would not describe what is on origin:
-$(printf '%s\n' "$dirty" | head -10 | sed 's/^/       /')
-       Commit or set aside your own changes first; this never stashes for you."
-        return
-    fi
-    for op in rebase-merge rebase-apply MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG; do
-        [ -e "$GIT_DIR_SELF/$op" ] && { gate_fail worktree "a $op is in progress; finish or abort it first"; return; }
-    done
-    git fetch --quiet --tags --prune origin \
-        || { gate_fail worktree "cannot fetch from origin (network, or a sandbox that blocks it?)"; return; }
-    sha_local="$(git rev-parse HEAD)"
-    sha_remote="$(git rev-parse "refs/remotes/origin/$DEF" 2>/dev/null)"
-    [ -n "$sha_remote" ] || { gate_fail worktree "origin/$DEF is unknown here; run: git fetch origin"; return; }
-    if [ "$sha_local" != "$sha_remote" ]; then
-        gate_fail worktree "$DEF here is not origin/$DEF ($(printf '%.7s' "$sha_local") vs $(printf '%.7s' "$sha_remote")).
-       behind $(git rev-list --count "HEAD..refs/remotes/origin/$DEF"), ahead $(git rev-list --count "refs/remotes/origin/$DEF..HEAD").
-       A tag must name a commit everyone else can fetch. Run: gu update"
-        return
-    fi
-    SHA="$sha_local"
-    ok "$DEF is clean and exactly origin/$DEF at $(printf '%.7s' "$SHA")"
-}
-
 gate_scan() {
+    if [ "$BACKEND_KIND" = gh ]; then release_gh_gate_scan; return; fi
     # No off switch: this repo is public, and the scan is what keeps it
     # publishable. CI runs the same scanner on the same commit.
     if bash "$_REL_DIR/bin/env-scan" >"$NOTES_DIR/scan.out" 2>&1; then
@@ -620,6 +587,7 @@ $(sed 's/^/       /' "$NOTES_DIR/scan.out")
 
 gate_lint() {
     local out
+    if [ "$BACKEND_KIND" = gh ]; then release_gh_gate_lint; return; fi
     if ! have shellcheck; then
         gate_fail lint "shellcheck is not installed, so the lint gate cannot run.
        Install it (env-install shellcheck), or pass --skip-lint and rely on CI."
@@ -638,6 +606,10 @@ gate_lint() {
 
 gate_tests() {
     local t rc=0 list
+    if [ "$BACKEND_KIND" = gh ]; then
+        warn "gate guards skipped (gh backend): tests/check-helper-drift.sh and tests/test-shell-files.sh need a checkout. CI ran the suite on this commit; the ci gate below still requires it."
+        return
+    fi
     # These two are fast, read-only and need no HOME, and they are the guards
     # on the gates above: without them a lint gate can go green while checking
     # nothing. The rest build throwaway HOMEs and are what CI is for.
@@ -858,6 +830,10 @@ EOF_PROBE
 # not be able to block a release.
 gate_readme() {
     local range out findings
+    if [ "$BACKEND_KIND" = gh ]; then
+        warn "README check skipped (gh backend): gu readme needs a checkout."
+        return
+    fi
     if [ ! -x "$_REL_DIR/bin/gu" ]; then
         warn "bin/gu is not executable here, so the README check was skipped"
         return
@@ -891,20 +867,15 @@ if [ "$RESUME" = release ]; then
     # Only needed if the notes have to be rebuilt (someone cleared .git, or the
     # tag was pushed from another machine): they must then cover what the tag
     # describes, not everything merged up to the current tip.
-    git fetch --quiet --tags origin 2>/dev/null || true
-    LAST_TAG="$(git describe --tags --abbrev=0 "refs/tags/$TAG^" 2>/dev/null || true)"
+    backend_op sync_tags
+    LAST_TAG="$(backend_op last_tag "refs/tags/$TAG" "$TAG")"
     RANGE_END="refs/tags/$TAG"
 else
-    aside_local_skills
-    # A resumed run is on the release branch. Both resumes that follow the pull
-    # request (open, or merged and not yet tagged) go back to $DEF themselves.
-    case "$RESUME" in
-        pr|merged) release_pr_resume_branch ;;
-    esac
+    backend_op prepare_resume
     step "Worktree"
-    gate_worktree
+    backend_op gate_worktree
     [ -n "$SHA" ] || die "the worktree gate refused; nothing was created.${GATE_FAILS:+ (failed:${GATE_FAILS})}"
-    LAST_TAG="$(git describe --tags --abbrev=0 "refs/remotes/origin/$DEF" 2>/dev/null || true)"
+    LAST_TAG="$(backend_op last_tag "refs/remotes/origin/$DEF")"
     info "last release: ${LAST_TAG:-none}"
 
     step "Secret and PII scan"
@@ -933,13 +904,11 @@ fi
 # last tag, falling back to commit subjects when gh cannot answer. Same shape
 # the bump and notes blocks below expect.
 merged_rows() {
-    local since rows subjects range
-    range="$RANGE_END"
-    [ -n "$LAST_TAG" ] && range="$LAST_TAG..$RANGE_END"
-    subjects="$(git log --format='%s' --no-merges "$range" 2>/dev/null)"
+    local since rows subjects
+    subjects="$(backend_op log_subjects "$LAST_TAG" "$RANGE_END")"
     if [ "$NOTES_FROM" = pr ] && [ "$GH_NEEDED" -eq 1 ]; then
         since=""
-        [ -n "$LAST_TAG" ] && since="merged:>=$(git log -1 --format=%cs "$LAST_TAG" 2>/dev/null)"
+        [ -n "$LAST_TAG" ] && since="merged:>=$(backend_op commit_date "$LAST_TAG")"
         rows="$(gh pr list --repo "$SLUG" --state merged --base "$DEF" --limit 200 \
                     ${since:+--search "$since"} --json number,title,labels,mergedAt \
                     --jq '.[] | "\(.number)|\(.title)|\([.labels[].name]|join(","))|\(.mergedAt // "")"' 2>/dev/null)"
@@ -1089,8 +1058,10 @@ if [ "$RESUME" != release ]; then
             fi
             exit 0
         fi
-        run git tag -a "$TAG" -F "$MSG" "$SHA" || die "could not create the tag $TAG"
-        [ "$DRY" -eq 1 ] || ok "created $TAG locally. The tag has not been pushed."
+        # The tag is the step after the merge, and git can have stopped working
+        # while CI was waited for. Ask again, and take the next backend if so.
+        release_backend_recheck "$( [ -n "$PR_NUM" ] && printf 'PR #%s is merged. ' "$PR_NUM")Nothing is tagged."
+        backend_op tag_create
     fi
 fi
 
@@ -1101,17 +1072,17 @@ if [ -z "$(remote_tag_sha "$TAG")" ]; then
     # no. That is the property this step wants, because a pushed tag cannot be
     # taken back - so an unattended run has to say --allow-push.
     if [ "$DRY" -eq 1 ]; then
-        printf '  [dry-run] git push origin refs/tags/%s\n' "$TAG"
+        printf '  [dry-run] %s\n' "$(backend_op tag_publish_text)"
     elif [ "$ALLOW_PUSH" -eq 1 ]; then
         info "pushing $TAG (--allow-push)"
-        git push origin "refs/tags/$TAG" || die "could not push $TAG. The local tag is still here; re-run to try again."
-        ok "pushed $TAG"
+        release_backend_recheck "The tag $TAG is made but not pushed."
+        backend_op tag_publish
     elif confirm_danger \
             "  About to push $TAG to $SLUG. This is the point of no return:" \
             "  a pushed tag is what other repos pin, so it is never moved or" \
             "  deleted afterwards - a mistake is fixed with the next release."; then
-        git push origin "refs/tags/$TAG" || die "could not push $TAG. The local tag is still here; re-run to try again."
-        ok "pushed $TAG"
+        release_backend_recheck "The tag $TAG is made but not pushed."
+        backend_op tag_publish
     else
         warn "not pushed. $TAG exists here only."
         info "Finish it later with:   ./create_release.sh --version $TAG"

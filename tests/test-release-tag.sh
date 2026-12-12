@@ -32,9 +32,11 @@ check "descending is newest first" \
 check "strip removes the prefix" '[ "$(release_tag_strip release- release-1.2.3)" = 1.2.3 ]'
 check "strip refuses a different prefix" '! release_tag_strip release- v1.2.3 >/dev/null'
 
-check "create_release peels through the module" "grep -q release_tag_peel '$REPO/create_release.sh'"
+# The git backend's remote_tag_sha is where create_release asks origin; the
+# script reaches it through backend_op.
+check "create_release peels through the module (in the git backend)" "grep -q release_tag_peel '$REPO/lib/release-git.bash'"
 check "pin peels through the module" "grep -q release_tag_peel '$REPO/bin/pin-env-repo.sh'"
-check "create_release does not keep a private peel" "! grep -q 'peeled =' '$REPO/create_release.sh'"
+check "create_release does not keep a private peel" "! grep -q 'peeled =' '$REPO/create_release.sh' '$REPO/lib/release-git.bash'"
 check "pin does not keep a private peel" "! grep -q 'peeled =' '$REPO/bin/pin-env-repo.sh'"
 
 if [ "$fail" -eq 0 ]; then echo "$pass checks passed"; exit 0; fi

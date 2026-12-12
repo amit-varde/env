@@ -17,9 +17,12 @@
 #   and the subset is enforced rather than assumed. See release.yaml for it.
 #
 #   The parser itself is lib/yaml-subset.bash, shared with the gh/ config
-#   reader. This file calls it with ALLOW_LISTS=0, which is the subset
-#   release.yaml has always had: a list is refused here, not read. Keeping the
-#   awk in one place is the same rule as keeping the parsing in one place - two
+#   reader. This file calls it with ALLOW_LISTS=1, as lib/gh-conf.bash does,
+#   because release_backend lists the backends to try and the paths to look
+#   for each program. Until release_backend existed release.yaml had no lists
+#   and this called it with ALLOW_LISTS=0, so a list was refused, not read; a
+#   list is still only read under a key, never as a bare line. Keeping the awk
+#   in one place is the same rule as keeping the parsing in one place - two
 #   programs for one subset is two answers to "is this file valid".
 #
 #   Strict on purpose, unlike env_conf_get in lib/common.bash. That one
@@ -40,6 +43,8 @@
 #   release_conf_require KEY [FILE]   The value, or die when absent or empty
 #   release_conf_bool KEY [FILE]      Exit 0 for true, 1 for false, die otherwise
 #   release_conf_keys PREFIX [FILE]   Child key names under PREFIX, one per line
+#                                     (a list's name is given without its "[]")
+#   release_conf_list KEY [FILE]      The items of the list under KEY, in order
 #
 #   KEY is the dotted path: "release_schema.tag_prefix", "release.draft",
 #   "pin.path". Key names are lower_snake_case, except the three version
@@ -101,11 +106,12 @@ release_conf_flat() {
     _release_conf_parse "$f" || die "$f is not readable as release config"
 }
 
-# release.yaml's subset is the one without lists. Passing that explicitly, at
-# the only place this file reads a config, is what keeps the subset a declared
-# property of release.yaml rather than a side effect of which parser was handy.
+# release.yaml's subset is the one WITH lists, for release_backend. Passing that
+# explicitly, at the only place this file reads a config, is what keeps the
+# subset a declared property of release.yaml rather than a side effect of
+# which parser was handy.
 _release_conf_parse() {
-    yaml_subset_parse "$1" 0
+    yaml_subset_parse "$1" 1
 }
 
 # release_conf_get KEY [FILE] -> the value, or nothing when the key is absent.
@@ -278,6 +284,16 @@ release_conf_keys() {
     printf '%s\n' "$flat" | awk -F'\t' -v p="$prefix." '
         index($1, p) == 1 {
             rest = substr($1, length(p) + 1)
-            if (index(rest, ".") == 0) print rest
+            if (index(rest, ".") == 0) { sub(/\[\]$/, "", rest); if (!(rest in seen)) { seen[rest] = 1; print rest } }
         }'
+}
+
+# release_conf_list KEY [FILE] -> the items of "KEY:" and "  - value" lines, one
+# per line, in file order. Nothing for a key with no list; a caller that needs
+# at least one item checks for itself.
+release_conf_list() {
+    local key="${1:-}" f="${2:-}" flat
+    [ -n "$key" ] || die "release_conf_list needs a key"
+    flat="$(release_conf_flat "$f")" || exit 1
+    printf '%s\n' "$flat" | awk -F'\t' -v k="${key}[]" '$1 == k { print $2 }'
 }
