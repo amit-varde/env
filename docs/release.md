@@ -188,7 +188,10 @@ be committed or set aside by you.
 
 `--local-tests` adds the whole of `tests/` on top. It is off by default because
 CI already ran it on both platforms for this commit, and running it here is
-slower and strictly weaker.
+slower and strictly weaker. One of those tests,
+`tests/check-common-drift.sh`, compares against good-utils and needs
+`GOOD_UTILS_DIR` set to a checkout of it (or `CI=1`, to clone it). Without
+either it fails the `tests` gate and says so.
 
 Each escape hatch names what it skips — `--skip-ci`, `--skip-lint`,
 `--skip-readme` — so there is no blanket `--force`. `--skip-ci` prints the SHA

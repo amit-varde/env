@@ -174,6 +174,12 @@ jobs:
       - name: bootstrap.sh is in step with the repo
         run: ./tests/check-helper-drift.sh
 
+      # good-utils ships a trimmed copy of lib/common.bash. This clones it
+      # (public, no token) and fails the build when a function that is in both
+      # files differs, unless tests/common-drift.yaml says it may.
+      - name: shared functions match the good-utils copy of lib/common.bash
+        run: ./tests/check-common-drift.sh
+
       # err and die print "[line:file]" so a failure can be traced. die calls
       # err, and the helper once named die's own line in common.bash instead of
       # the caller's. This plants both and checks the line, in bash and zsh.

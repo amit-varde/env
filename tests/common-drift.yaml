@@ -1,0 +1,21 @@
+# Settings for tests/check-common-drift.sh, read by lib/yaml-subset.bash.
+
+# Where the other copy of lib/common.bash lives.
+upstream:
+  repo_url: "https://github.com/amit-varde/good-utils.git"
+  # A branch or a tag (git clone --branch takes no commit id). Used when the
+  # test clones good-utils itself; GOOD_UTILS_DIR reads a checkout as it is.
+  ref: main
+  file: lib/common.bash
+
+# Functions in both files that differ on purpose. One per line, reason above it.
+# An entry that no longer differs, or is no longer in both files, fails the test.
+allow_differ:
+  # env opens files in Cursor by default, through cursor-ide. good-utils is
+  # generic: no default app, so EDITOR_APP unset means open or xdg-open.
+  - editor_open
+
+# The fewest functions that must be in both files. A rename or removal on either
+# side would otherwise drop a function from the comparison with nothing said.
+# Lower it only when a shared function is removed on purpose.
+min_shared: 25
