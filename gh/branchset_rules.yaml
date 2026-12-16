@@ -64,6 +64,14 @@
 #                                                    rule
 #                   status_checks_strict             boolean: branches must be
 #                                                    up to date before merging
+#                   status_checks_integration_id     numeric id of the one app
+#                                                    whose results satisfy
+#                                                    status_checks; 15368 is
+#                                                    GitHub Actions on
+#                                                    github.com. Left out, any
+#                                                    app or status of that name
+#                                                    does, and --enable removes
+#                                                    a pin the ruleset has
 #                   branch_name_pattern,
 #                   commit_message_pattern,
 #                   commit_author_email_pattern,
@@ -127,6 +135,10 @@ default_branch:
   # re-run cannot quietly put it back.
   pr_require_extra_approval_unattributed: false
   pr_require_last_push_approval: false
+  # The checks below count only when GitHub Actions reports them. Without this,
+  # any token that can write a commit status could report "tests (...)" as
+  # passed. GitHub Enterprise Server numbers its apps itself: change it there.
+  status_checks_integration_id: 15368
   # JOB names, not the workflow name. This was wrong on first write and PR #21
   # is how it was found: the value was "ci", which is the workflow's `name:` in
   # .github/workflows/ci.yml - but a required status check matches the name of

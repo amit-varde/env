@@ -406,6 +406,79 @@ check "and --enable-all does not delete it" '! logged DELETE "repos/owner/name/r
 echo "a broken gh login stops the run before anything is sent"
 check "gh auth failure is refused"     '( export GH_AUTH_RC=1; "$SH" --repo owner/name --enable default_branch ) >/dev/null 2>&1; [ $? -ne 0 ]'
 
+# A required check that names no app is satisfied by a status of that name from
+# anyone with write access. --enable on an existing ruleset REPLACES its check
+# list, so a payload without the app removes a pin the live ruleset had.
+echo "required status checks name the app they must come from"
+# required JSON -> one "context<TAB>integration_id" line per required check
+required() {
+  printf '%s' "$1" | python3 -c 'import json,sys
+for r in json.load(sys.stdin)["rules"]:
+    if r["type"] == "required_status_checks":
+        for c in r["parameters"]["required_status_checks"]:
+            print(c["context"] + "\t" + json.dumps(c.get("integration_id", "none")))'
+}
+# pinned ID JSON -> 0 when there is at least one required check and every one
+# carries integration_id ID, as a number
+pinned() {
+  required "$2" | awk -F'\t' -v id="$1" '$2 != id { bad = 1 } END { exit (bad || NR == 0) }'
+}
+GHA=15368   # the GitHub Actions app on github.com, which runs ci.yml
+
+unpinned=""
+for r in $(awk -F: '/^[a-z_]+:/ { print $1 }' "$REPO/gh/branchset_rules.yaml"); do
+  P="$("$SH" --show "$r")"
+  [ -n "$(required "$P")" ] || continue
+  pinned "$GHA" "$P" || unpinned="$unpinned $r"
+done
+check "default_branch takes its checks from GitHub Actions only" 'pinned "$GHA" "$SHOWN"'
+check "so does every other shipped ruleset that requires checks" '[ -z "$unpinned" ]'
+
+printf '%s\t%s\n' 909 default_branch > "$T/one.tsv"
+GH_RULESETS="$T/one.tsv" run --enable default_branch
+check "updating a ruleset sends the app with every check" 'pinned "$GHA" "$(body_of PUT)"'
+
+f="$(conf 'r:
+  target: branch
+  include:
+    - ~DEFAULT_BRANCH
+  status_checks:
+    - build
+    - unit tests
+  status_checks_integration_id: 42')"
+P="$("$SH" --conf "$f" --show r 2>/dev/null)"
+check "the configured app id is sent with each check" 'pinned 42 "$P"'
+
+f="$(conf 'r:
+  target: branch
+  include:
+    - ~DEFAULT_BRANCH
+  status_checks:
+    - build
+    - unit tests')"
+P="$("$SH" --conf "$f" --show r)"
+check "without the key only the names are sent" \
+      '[ "$(required "$P")" = "$(printf "build\t\"none\"\nunit tests\t\"none\"")" ]'
+
+for v in 0 -1 actions 1.5; do
+  check "an app id of $v is refused" 'bad_conf "$(conf "r:
+  target: branch
+  include:
+    - ~DEFAULT_BRANCH
+  status_checks:
+    - build
+  status_checks_integration_id: $v")"'
+done
+check "an app id with no checks to tie to it is refused" \
+      'bad_conf "$(conf "r:
+  target: branch
+  include:
+    - ~DEFAULT_BRANCH
+  deletion: true
+  status_checks_integration_id: 42")"'
+check "the help text explains the key" \
+      '[[ "$("$SH" --help)" == *status_checks_integration_id* ]]'
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
