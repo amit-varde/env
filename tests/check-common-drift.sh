@@ -15,12 +15,13 @@
 #
 # Where the good-utils copy comes from, first match wins:
 #   GOOD_UTILS_DIR=PATH  a local checkout, read as it is on disk (no fetch)
-#   CI set               a shallow clone of upstream.repo_url at upstream.ref,
+#   otherwise            a shallow clone of upstream.repo_url at upstream.ref,
 #                        into a temp directory. A public repo: no token.
-#   otherwise            exit 2, saying how to give one
+# A checkout beside this one is never picked up by itself: it may be behind, or
+# on another branch.
 #
-# Usage: GOOD_UTILS_DIR=../good-utils tests/check-common-drift.sh
-#        CI=1 tests/check-common-drift.sh          # clone, as CI does
+# Usage: tests/check-common-drift.sh                          # clone and compare
+#        GOOD_UTILS_DIR=../good-utils tests/check-common-drift.sh
 # Exit:  0 in step
 #        1 a shared function differs, an allow_differ entry is stale, or fewer
 #          than min_shared functions are in both files
@@ -33,7 +34,8 @@
 #                         allow_differ with its reason. CI compares with
 #                         good-utils at upstream.ref, so a change to a shared
 #                         function merges there first; then re-run env's job.
-#   - clone fails (2)  -> network or GitHub: re-run the job.
+#   - clone fails (2)  -> network or GitHub: re-run, or with no network set
+#                         GOOD_UTILS_DIR to a checkout.
 # It changes nothing outside its temp directory, which is removed on exit, so an
 # interrupted run leaves nothing to clean up and re-running is free.
 # -----------------------------------------------------------------------------
@@ -86,14 +88,12 @@ if [ -n "${GOOD_UTILS_DIR:-}" ]; then
     theirs="$GOOD_UTILS_DIR/$file"
     [ -f "$theirs" ] || cannot "no good-utils checkout at GOOD_UTILS_DIR=$GOOD_UTILS_DIR (no $file there)"
     echo "good-utils: the checkout at $GOOD_UTILS_DIR"
-elif [ -n "${CI:-}" ]; then
+else
     GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --branch "$ref" "$repo_url" "$T/good-utils" \
-        || cannot "could not clone $repo_url at $ref"
+        || cannot "could not clone $repo_url at $ref. Re-run with a network, or set GOOD_UTILS_DIR to a checkout of it."
     theirs="$T/good-utils/$file"
     [ -f "$theirs" ] || cannot "$repo_url at $ref has no $file"
     echo "good-utils: $repo_url at $ref, commit $(git -C "$T/good-utils" rev-parse --short HEAD)"
-else
-    cannot "cannot find good-utils. Set GOOD_UTILS_DIR to a checkout of $repo_url, or set CI=1 to clone it."
 fi
 
 # ---- Functions --------------------------------------------------------------

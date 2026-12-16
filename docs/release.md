@@ -189,9 +189,8 @@ be committed or set aside by you.
 `--local-tests` adds the whole of `tests/` on top. It is off by default because
 CI already ran it on both platforms for this commit, and running it here is
 slower and strictly weaker. One of those tests,
-`tests/check-common-drift.sh`, compares against good-utils and needs
-`GOOD_UTILS_DIR` set to a checkout of it (or `CI=1`, to clone it). Without
-either it fails the `tests` gate and says so.
+`tests/check-common-drift.sh`, compares against good-utils and clones it, so it
+needs the network. `GOOD_UTILS_DIR` makes it read a checkout instead.
 
 Every test the gate starts, guards included, runs without `RELEASE_CONF`: the
 release tests build their own config, and must not read the one being released.
