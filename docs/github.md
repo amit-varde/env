@@ -101,6 +101,22 @@ renaming a job breaks the rule until `status_checks` follows.
 `tests/test-yaml-subset.sh` expands `ci.yml`'s job names and compares, so the
 drift fails in CI instead of on an unmergeable pull request.
 
+### Which app a status check must come from
+
+A check named without an app is satisfied by a status of that name from any app
+or anyone with write access. `status_checks_integration_id` in a ruleset ties
+all of its checks to one GitHub App. `default_branch` sets it to `15368`, GitHub
+Actions on github.com, which runs `ci.yml`. To read the id behind each check:
+
+```bash
+gh api repos/OWNER/REPO/commits/BRANCH/check-runs --jq '.check_runs[] | "\(.app.id) \(.app.slug) \(.name)"'
+```
+
+A config without the key sends only the names, as before. `--enable` on an
+existing ruleset replaces its whole check list, so that also **removes** an app
+pin that the live ruleset has, including one set in the GitHub UI. A ruleset
+takes one app: put checks that two apps report in two rulesets.
+
 ### Why `default_branch` requires zero approvals
 
 The `pull_request` rule is on: every change to the trunk goes through a pull
