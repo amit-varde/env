@@ -30,6 +30,10 @@ TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
 T="$(mktemp -d "$TMP_BASE/pin-env-repo-test.XXXXXX")" || { echo "cannot create a temp dir" >&2; exit 1; }
 trap 'rm -rf "$T"' EXIT
 
+# A release run exports RELEASE_CONF, and --local-tests starts this from one.
+# The pins here are read from each checkout's own release.yaml.
+unset RELEASE_CONF
+
 export HOME="$T/home"
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_TERMINAL_PROMPT=0

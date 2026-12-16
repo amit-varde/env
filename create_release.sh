@@ -118,7 +118,8 @@
 #
 # ENVIRONMENT:
 #   ENV_REPO, ENV_BRANCH   Override the env.conf values for one run
-#   RELEASE_CONF           Path of release.yaml
+#   RELEASE_CONF           Path of release.yaml. The tests gate does not pass it
+#                          on to the tests it runs.
 #
 # EXIT CODES:
 #   0 - Released, or there was nothing left to do
@@ -619,7 +620,10 @@ gate_tests() {
     fi
     for t in $list; do
         [ -f "$t" ] || continue
-        if "$t" >"$NOTES_DIR/test.out" 2>&1; then
+        # Without RELEASE_CONF: this run exports it, and a release test that
+        # inherits it reads the config being released, not its own fixture's.
+        # BU stays: it pins the test to this checkout.
+        if env -u RELEASE_CONF "$t" >"$NOTES_DIR/test.out" 2>&1; then
             ok "$(basename "$t")"
         else
             err "$(basename "$t") failed:"
