@@ -15,7 +15,7 @@
 #              -> fast-forward the default branch without checking it out
 #   Everything else (real local edits and behind, diverged, detached, upstream
 #   gone, fetch failed, rebase in progress, locked) is listed and left alone.
-#   Use the /gu-update Claude Code skill to walk through those one by one.
+#   Use the /gu:update Claude Code skill to walk through those one by one.
 #   Never forces, resets, discards real local edits, stashes or pushes.
 #
 #   With --to BRANCH it switches each repo to that branch and fast-forwards it
@@ -25,7 +25,7 @@
 #   mistyped name moves nothing. -f or --force takes the default without asking.
 #
 #   The work is done by `gu ws --plan` and `gu update` (the same
-#   code the /gu-update skill uses).
+#   code the /gu:update skill uses).
 #
 # ARGUMENTS:
 #   repo...       Repos to update: folder names under $WORK, or paths.
@@ -73,7 +73,9 @@ set -uo pipefail
 source "$BU/lib/common.bash"
 handle_help "$@"
 
-GU="$BU/bin/gu"
+# shellcheck source=../lib/gu-pkg.bash
+source "$BU/lib/gu-pkg.bash"
+GU="$(gu_pkg_need gu)" || exit 1
 all=0 dry_run=0 yes=0 force=0 to="" repos=() status_repos=() attention=() plan=""
 
 add_status_repo() {
@@ -340,4 +342,4 @@ else
     fi
 fi
 
-report_attention "Left alone - handle by hand or with /gu-update in Claude Code:"
+report_attention "Left alone - handle by hand or with /gu:update in Claude Code:"

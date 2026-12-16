@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # Shared helpers for scripts/ (sourced). See lib/scan-patterns.bash for the
-# secret/PII patterns and the blocklist - they are defined there and only there,
-# so the export scrubbers and bin/env-scan can never drift apart.
+# secret/PII patterns and the blocklist the export scrubbers use. The scanner,
+# env-scan, is from the published gu package and carries its own copy of that
+# file (good-utils lib/scan-patterns.bash): change a pattern in both.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The repo these scripts act on. blocklist_file / blocklist_pattern default to

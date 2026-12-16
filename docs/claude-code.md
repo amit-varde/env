@@ -4,7 +4,7 @@
 
 This repo keeps **user** Claude Code settings in `claude/` and wires them to
 `~/.claude` during setup. Skills live in the same tree; see
-[Claude Code skills](claude-skills.md) for `/gu-*` and the rest.
+[Claude Code skills](claude-skills.md) for the skills here and the `gu` plugin.
 
 Anthropic's [Code Mode](https://code.claude.com/docs/en/code-mode) is an
 experimental way for the terminal CLI to run several tool calls from one piece of
@@ -40,7 +40,7 @@ front doors — see [Setup → Tools](setup.md#tools) and [Shell](shell.md).
 | `claude/settings.json` | Shared user settings: permissions, sandbox, **Code Mode on**, theme |
 | `claude/settings.local.json` | Per-machine overrides (git-ignored). Not committed; create from the example |
 | `claude/settings.local.json.example` | Shows how to turn Code Mode off locally |
-| `claude/skills/` | Skills exposed as `/commands` |
+| `claude/skills/` | Skills exposed as `/commands`. The `/gu:<name>` skills come from the `gu` plugin, enabled in `settings.json` ([gu](gu.md)) |
 | `claude/CLAUDE.md.example` | Optional starter for `~/.claude/CLAUDE.md` (your working preferences) |
 | `claude/rules-available/` | Optional rules, **off** until linked into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
@@ -56,7 +56,7 @@ inside a repo you are working in — only user-level config counts.
    skills, and a local `settings.local.json` all live in the repo working tree
    (local file stays untracked).
 2. **Alternative:** `~/.claude` is a normal directory; `settings.json`, each
-   skill folder and each helper kit the skills call (`gu-common`) are **links**
+   skill folder and each helper kit a skill calls are **links**
    into the repo.
 
 `env-doctor` reports which layout you have and whether settings match the repo.
@@ -188,8 +188,9 @@ In the **Claude Code settings and skills** section, `env-doctor` reports:
 
 - Whether `~/.claude` is the repo's `claude/` folder or linked files
 - Skill front matter and broken skill links
-- Whether the `gu-common` helper is linked (`FAIL` when missing: every `/gu-*`
-  skill runs `~/.claude/skills/gu-common/bin/gu`)
+- Whether each helper kit a skill calls is linked (`FAIL` when missing)
+- In its own **gu** section: whether `gu` and `env-scan` are installed, whether
+  the `gu@gu` plugin is, and whether the pre-commit hook is current ([gu](gu.md))
 - **Code Mode** on/off and which layer set it
 - The optional **model routing rule** and **subagent default model** — off reads as `info`, not a
   warning ([Model routing](claude-model-routing.md))
@@ -232,7 +233,7 @@ After doc or path changes, update [Customize](customize.md) and the index in
 
 ## Related
 
-- [Claude Code skills](claude-skills.md) — `/gu-*` and machine setup skills
+- [Claude Code skills](claude-skills.md) — `/gu:<name>` and machine setup skills
 - [Model routing](claude-model-routing.md) — the optional routing rule and subagent default model
 - [Customize](customize.md) — first files to edit in a fork
 - [Setup](setup.md) — `setup-env.sh` steps and `env-doctor`

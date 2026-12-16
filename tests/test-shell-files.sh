@@ -7,7 +7,7 @@
 # shell files". Both halves of CI's lint job -- `bash -n` and `shellcheck` --
 # iterate what it prints, so if it silently stops naming a file, that file stops
 # being linted and nothing goes red. That is exactly how `alias`,
-# `.ssh/perms.sh` and claude/skills/gu-common/hooks/guard-hook.sh went unlinted
+# `.ssh/perms.sh` and a hook under claude/skills went unlinted
 # for as long as they did: the shellcheck step walked a hand-maintained list of
 # directories while the `bash -n` step worked it out for itself.
 #
@@ -67,7 +67,6 @@ env.conf'
 # `# shellcheck shell=bash` directive.
 GAP='alias
 .ssh/perms.sh
-claude/skills/gu-common/hooks/guard-hook.sh
 dotfiles/bashrc'
 
 # --- 1. it runs, and names a plausible number of files -----------------------
@@ -198,17 +197,6 @@ while IFS= read -r rec; do
 done < "$T/plain"
 check "every dialect it reports is one shellcheck accepts" \
     "$([ -z "$bad_dialect" ] && echo 0 || echo 1)" "($bad_dialect)"
-
-# guard-hook.sh is the repo's only #!/bin/sh script. Reported as bash it would
-# be checked in the wrong dialect, which is the thing passing --shell is for.
-HOOK='claude/skills/gu-common/hooks/guard-hook.sh'
-if [ -f "$REPO/$HOOK" ]; then
-    check "$HOOK is reported as sh, not bash" \
-        "$(grep -qxF "sh $HOOK" "$T/plain" && echo 0 || echo 1)" \
-        "($(grep -F "$HOOK" "$T/plain"))"
-else
-    echo "  skip $HOOK is no longer in the repo"
-fi
 
 # --- 7. -z agrees with plain output, and survives a space in a path ----------
 "$SCRIPT" -z > "$T/zero"

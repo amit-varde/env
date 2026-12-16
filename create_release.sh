@@ -171,8 +171,6 @@ source "$_REL_DIR/lib/common.bash"
 source "$_REL_DIR/lib/scan-patterns.bash"
 # shellcheck source=lib/release-conf.bash
 source "$_REL_DIR/lib/release-conf.bash"
-# shellcheck source=claude/skills/gu-common/release-notes.bash
-source "$_REL_DIR/claude/skills/gu-common/release-notes.bash"
 # shellcheck source=lib/release-tag.bash
 source "$_REL_DIR/lib/release-tag.bash"
 # shellcheck source=lib/release-backend.bash
@@ -185,7 +183,19 @@ source "$_REL_DIR/lib/release-gh.bash"
 source "$_REL_DIR/lib/release-pr.bash"
 # shellcheck source=lib/release-tarball.bash
 source "$_REL_DIR/lib/release-tarball.bash"
+# shellcheck source=lib/gu-pkg.bash
+source "$_REL_DIR/lib/gu-pkg.bash"
 handle_help "$@"
+
+# gu, the two scanners and the release-notes module come from the published gu
+# package (gu.yaml). Resolved once, up front: a release without its secret scan
+# or identity check must not start.
+REL_GU="$(gu_pkg_need gu)" || exit 1
+REL_ENV_SCAN="$(gu_pkg_need env-scan)" || exit 1
+REL_ENV_SCAN_COMMITS="$(gu_pkg_need env-scan-commits)" || exit 1
+_REL_NOTES="$(gu_pkg_release_notes)" || exit 1
+# shellcheck source=/dev/null
+source "$_REL_NOTES"
 
 # confirm(), ask() and step() read these with no default, and setup_env_main -
 # which sets them - is never reached from here.
@@ -195,9 +205,9 @@ if [ -r /dev/tty ] && { : </dev/tty; } 2>/dev/null; then HAVE_TTY=1; fi
 STEP_N=0
 if [ -t 1 ]; then C_B=$'\033[1m'; C_0=$'\033[0m'; else C_B=""; C_0=""; fi
 
-# bin/env-scan and scripts/shell-files.sh locate the repo from $BU, and the
+# scripts/shell-files.sh and the release tests locate the repo from $BU, and the
 # user's login shell exports a $BU that may name a different checkout. Pin it
-# to this one, the same reason CI sets BU="$PWD".
+# to this one. The scanners are always told the repo with --repo.
 export BU="$_REL_DIR"
 export RELEASE_CONF="${RELEASE_CONF:-$_REL_DIR/release.yaml}"
 
@@ -430,7 +440,7 @@ GH_NEEDED=1
 if [ "$GH_NEEDED" -eq 1 ]; then release_backend_resolve_gh; fi
 release_backend_select "Nothing was created, changed or merged."
 if [ "$GH_NEEDED" -eq 1 ]; then
-    gh auth status >/dev/null 2>&1 || die "gh is not logged in. Run: gh auth login   (see /gu-auth)"
+    gh auth status >/dev/null 2>&1 || die "gh is not logged in. Run: gh auth login   (see /gu:auth)"
 fi
 backend_op open
 
@@ -577,7 +587,7 @@ gate_scan() {
     if [ "$BACKEND_KIND" = gh ]; then release_gh_gate_scan; return; fi
     # No off switch: this repo is public, and the scan is what keeps it
     # publishable. CI runs the same scanner on the same commit.
-    if bash "$_REL_DIR/bin/env-scan" >"$NOTES_DIR/scan.out" 2>&1; then
+    if "$REL_ENV_SCAN" --repo "$_REL_DIR" >"$NOTES_DIR/scan.out" 2>&1; then
         ok "env-scan is clean"
     else
         gate_fail scan "env-scan found something that must not be published:
@@ -828,7 +838,7 @@ EOF_PROBE
     done
 }
 
-# The README rule in claude/skills/gu-common/CONVENTIONS.md: any change landing
+# The README rule in gu's CONVENTIONS.md: any change landing
 # on the default branch runs `gu readme` first. Advisory here, never a refusal:
 # the range below is everything the notes describe, and a docs heuristic must
 # not be able to block a release.
@@ -838,16 +848,12 @@ gate_readme() {
         warn "README check skipped (gh backend): gu readme needs a checkout."
         return
     fi
-    if [ ! -x "$_REL_DIR/bin/gu" ]; then
-        warn "bin/gu is not executable here, so the README check was skipped"
-        return
-    fi
     if [ -z "$LAST_TAG" ]; then
         info "readme: first release, no previous tag to diff from (skipped)"
         return
     fi
     range="$LAST_TAG..refs/remotes/origin/$DEF"
-    out="$(bash "$_REL_DIR/bin/gu" readme "$range" 2>&1)"
+    out="$("$REL_GU" readme "$range" 2>&1)"
     findings="$(printf '%s\n' "$out" | grep -E '^(MISSING|STALE|BROKEN):' || true)"
     if [ -z "$findings" ]; then
         ok "gu readme is clean over $range"
@@ -1000,7 +1006,7 @@ write_notes() {
 }
 
 # The notes are public the moment the release is. Check them against the same
-# blocklist and email patterns bin/env-scan uses, rather than a second idea of
+# blocklist and email patterns env-scan uses, rather than a second idea of
 # what must not be published.
 notes_sanity() {
     local f="$1" hits pat

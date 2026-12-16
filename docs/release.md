@@ -36,12 +36,13 @@ you which of these is missing. Each is needed on the machine that runs it:
 | Requirement | Needed for | How it is checked |
 |---|---|---|
 | `git` that actually runs, or the [gh backend](#backends-which-tool-does-the-release) | every step | Preflight runs `git --version` on each path in `release_backend`, and again just before the merge and before the tag. `have git` is not enough: see below. With none running the release stops, unless you choose `--backend gh` |
-| `gh`, logged in | CI status, the pull request, the merge, the GitHub release | Preflight: `gh auth status`. Only `--tag-only --skip-ci` runs without it. Log in with `gh auth login` ([`/gu-auth`](../claude/skills/gu-auth/SKILL.md)) |
+| `gh`, logged in | CI status, the pull request, the merge, the GitHub release | Preflight: `gh auth status`. Only `--tag-only --skip-ci` runs without it. Log in with `gh auth login` (`/gu:auth`, or `gu auth`) |
 | `shellcheck` | the lint gate | The gate refuses when it is missing. `env-install shellcheck`, or `--skip-lint` on a machine that cannot have it |
 | bash 3.2 or newer | the script and `lib/*.bash` | They avoid bash 4 features because `/bin/bash` on macOS is 3.2 ([Setup](setup.md#supported-platforms)), so no newer bash is needed on a Mac |
 | `awk`, `sed`, `grep`, `sort`, `tr`, `cut`, `head`, `tail`, `find`, `date`, `mktemp`, `mv`, `cp`, `sleep` | the gates, the notes and the changelog | The POSIX tools of macOS and Linux, used with options both have. Nothing else is installed for them |
 | Network to GitHub | fetching, the push, `gh` | The worktree gate fails with "cannot fetch from origin" |
-| This repo's layout | the gates and the notes | `release.yaml`, `env.conf`, `bin/env-scan`, `scripts/shell-files.sh`, `lib/` and `claude/skills/gu-common/release-notes.bash`. `bin/gu` is optional: without it the README check is skipped with a warning |
+| This repo's layout | the gates and the notes | `release.yaml`, `env.conf`, `gu.yaml`, `scripts/shell-files.sh` and `lib/` |
+| The published `gu` package ([gu](gu.md)) | the scan, identity and README gates, and the notes | `gu`, `env-scan`, `env-scan-commits` and its `release-notes.bash` are looked up before anything runs. A missing one stops the release and names `./setup-env.sh --only gu` |
 
 **`git` is the only one of these that can be an Xcode stub.** On macOS
 `/usr/bin/git` is not git; it hands over to the git inside Xcode or the Command
@@ -174,7 +175,7 @@ everything else that is wrong.
 | Gate | What it requires | Why |
 |---|---|---|
 | worktree | On `main`, clean, no operation in progress, exactly `origin/main` | A tag must name a commit everyone else can fetch. The script never stashes your changes |
-| scan | `bin/env-scan` clean | This repo is public. **There is no flag that skips this one** ([Privacy](privacy.md)) |
+| scan | `env-scan` clean | This repo is public. **There is no flag that skips this one** ([Privacy](privacy.md)) |
 | lint | `bash -n` and `shellcheck --severity=error` over `scripts/shell-files.sh` | Cheap, and it catches a break in the working tree that a CI run from an hour ago never saw |
 | gate guards | `check-helper-drift.sh` and `test-shell-files.sh` | The guards on the two gates above: without them a lint gate can go green while checking nothing |
 | ci | A completed, successful run of `release.workflow` for **the exact commit being tagged** — any of its runs, where it has several. A run that is queued or still going is **waited out**, for up to `release.ci_wait_seconds` (30 minutes) | CI is the test gate. It runs the suite on Linux *and* macOS, and a CI verdict binds the commit; a local run only binds your working tree on one OS |
@@ -326,10 +327,9 @@ repo's `v0.x.y`.
   `lib/release-git.bash`, fail the test until it is listed;
 - the tarball built from the list holds anything but the listed files.
 
-The exception list names what is deliberately outside (`env.conf`, `bin/gu`,
+The exception list names what is deliberately outside (`env.conf`,
 two guards for this repo only) and **the recorded gap**: the listed tests still
-reach `.github/workflows/ci.yml`, `claude/skills/gu-common/cmd/release.sh`,
-`bin/pin-env-repo.sh`, `lib/gh-conf.bash` and `gh/*.yaml`, so the package is
+reach `.github/workflows/ci.yml`, `bin/pin-env-repo.sh`, `lib/gh-conf.bash` and `gh/*.yaml`, so the package is
 not yet self-contained. Splitting those checks out is packaging work still to
 do.
 
@@ -391,11 +391,11 @@ the backend is offered and again when it runs:
 | Check | git backends | gh backend |
 |---|---|---|
 | Worktree gate (clean, on the default branch, in sync) | runs on your checkout | **skipped**: the release is cut from origin's default branch as GitHub reports it, not from a clean local tree |
-| Secret scan (`bin/env-scan`) | on the checkout | on a **downloaded copy** of the commit, and on the new `CHANGELOG.md` **before it is uploaded**, so a refused scan leaves nothing on GitHub |
+| Secret scan (`env-scan`) | on the checkout | on a **downloaded copy** of the commit, and on the new `CHANGELOG.md` **before it is uploaded**, so a refused scan leaves nothing on GitHub |
 | Lint (`bash -n`, `shellcheck`) | on the checkout | on the downloaded copy |
 | Gate guards (`tests/check-helper-drift.sh`, `tests/test-shell-files.sh`) | run | **skipped**: they need a checkout. CI ran the suite on this commit and the `ci` gate still requires it |
 | README check (`gu readme`) | runs | **skipped** |
-| Commit identity | the local pre-commit scan | the changelog commit is made by GitHub, so it is read back and checked against `identities.yaml` with `bin/env-scan-commits`. A wrong identity stops the release before the pull request. If it **cannot be read back, the release goes on and says `commit identity NOT verified`**: CI's identity check still runs at the merge, and nothing here can prove what identity GitHub assigns to a commit made through the API |
+| Commit identity | the local pre-commit scan | the changelog commit is made by GitHub, so it is read back and checked against `identities.yaml` with `env-scan-commits`. A wrong identity stops the release before the pull request. If it **cannot be read back, the release goes on and says `commit identity NOT verified`**: CI's identity check still runs at the merge, and nothing here can prove what identity GitHub assigns to a commit made through the API |
 | Tarball (`dist/`) | `git archive` of the tag: same bytes on every machine | GitHub's tarball of the tag, repacked under the same top folder: **the same files, not the same bytes** as the git build (no directory entries, this machine's owner ids), and whole repo only. The checksum file describes the file that was built |
 | Typed `yes` before the tag goes public | yes | yes, unchanged: the tag object is made first and the ref that publishes it only after the answer |
 

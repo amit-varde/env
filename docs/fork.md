@@ -37,9 +37,9 @@ Already have a clone of a fork (made by hand, say)? Re-run `bootstrap.sh` or
 `setup-env.sh`: the repo step asks GitHub for the fork's parent and offers to add
 the `upstream` remote. `env-doctor` shows the fork and how far behind it is.
 
-## Keep it in step: `/gu-fork-sync`
+## Keep it in step: `/gu:fork-sync`
 
-In Claude Code, `/gu-fork-sync` (in any repo that is a GitHub fork, not only this one):
+In Claude Code, `/gu:fork-sync` (in any repo that is a GitHub fork, not only this one):
 
 | You want to | It does |
 |---|---|
@@ -53,7 +53,7 @@ For this repo it also runs the tests after a pull, offers to re-run
 SSH, Cursor, dotfiles, tools, shell), and runs `env-doctor`.
 
 Never squash-merge or rebase-merge a sync PR: that rewrites the original's
-commits, and every later sync conflicts with them. `/gu-fork-sync` lands it as a
+commits, and every later sync conflicts with them. `/gu:fork-sync` lands it as a
 fast-forward, or with a merge commit when the branch is protected.
 
 ## Keep merges easy

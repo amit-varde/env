@@ -6,8 +6,8 @@
 # The bump, the grouping, the first version and the tag prefix used to be two
 # copies. The drift test compared the copied text, so the version arithmetic
 # outside the copies could disagree and the test stayed green. Both callers
-# now source claude/skills/gu-common/release-notes.bash, and this test runs
-# that module.
+# now source release-notes.bash of the published gu package, and this test runs
+# that module: a new gu release that changes the rule fails here.
 #
 # It also pins the version rule: the major comes only from the schema's X, a
 # pull request chooses only minor or patch, and the notes and the bump share
@@ -20,8 +20,9 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MOD="$REPO/claude/skills/gu-common/release-notes.bash"
-REL="$REPO/claude/skills/gu-common/cmd/release.sh"
+MOD="$(bash -c 'source "$1/lib/common.bash"; source "$1/lib/gu-pkg.bash"; gu_pkg_release_notes' _ "$REPO")" \
+    || { echo "  FAIL the gu package is not installed (see gu.yaml)"; exit 1; }
+REL="$(dirname "$MOD")/cmd/release.sh"
 CR="$REPO/create_release.sh"
 
 pass=0
@@ -31,7 +32,7 @@ check() {
     else echo "  FAIL $1"; [ -n "${3:-}" ] && echo "       $3"; fail=$((fail + 1)); fi
 }
 
-# shellcheck source=../claude/skills/gu-common/release-notes.bash
+# shellcheck source=/dev/null
 source "$MOD"
 die() { printf 'die: %s\n' "$*" >&2; exit 1; }
 

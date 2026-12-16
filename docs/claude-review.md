@@ -64,7 +64,7 @@ every push affordable). A caller can pass a different `model` input, or `""`
 for the action's own default.
 
 The rubric is the one in
-[`claude/skills/gu-pr-review/SKILL.md`](../claude/skills/gu-pr-review/SKILL.md):
+[the `/gu:pr-review` skill](https://github.com/amit-varde/good-utils/blob/main/plugins/gu/skills/pr-review/SKILL.md):
 correctness, security, data loss and concurrency, missing tests, API breaks,
 clarity; no lint nits; every finding has a file and line, a failing scenario
 and a fix. Change one, change the other.

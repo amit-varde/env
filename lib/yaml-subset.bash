@@ -8,7 +8,7 @@
 #   on top of it and each declares the subset it accepts:
 #     lib/release-conf.bash    release.yaml, ALLOW_LISTS=0
 #     lib/gh-conf.bash         gh/*.yaml, ALLOW_LISTS=1
-#     bin/env-scan-commits     identities.yaml, ALLOW_LISTS=1
+#     env-scan-commits (gu package)     identities.yaml, ALLOW_LISTS=1
 #
 #   The second line read lib/branchset-conf.bash until 2026-12-08: no such file
 #   has ever existed, and the reader it meant is lib/gh-conf.bash.

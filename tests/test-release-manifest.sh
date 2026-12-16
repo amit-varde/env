@@ -56,24 +56,20 @@ check() {
 #
 # Left out on purpose (see the manifest header):
 #   env.conf                          ENV_REPO and ENV_BRANCH can come from the environment
-#   bin/gu                            the README gate warns and skips without it
 #   tests/check-helper-drift.sh       guards for this repo only
 #   tests/test-shell-files.sh         guards for this repo only
 #
 # The recorded gap: the listed tests reach these, so the package is not yet
 # self-contained. Splitting those checks out is packaging work still to do.
 #   .github/workflows/ci.yml          test-release-conf.sh reads the workflow
-#   claude/skills/gu-common/cmd/release.sh   test-release-notes.sh
 #   bin/pin-env-repo.sh               test-release-tag.sh
 #   lib/gh-conf.bash                  test-yaml-subset.sh
 #   gh/branchset_rules.yaml, gh/pr_templates.yaml   test-yaml-subset.sh (gh/*.yaml)
 EXCEPTIONS="
 env.conf
-bin/gu
 tests/check-helper-drift.sh
 tests/test-shell-files.sh
 .github/workflows/ci.yml
-claude/skills/gu-common/cmd/release.sh
 bin/pin-env-repo.sh
 lib/gh-conf.bash
 gh/branchset_rules.yaml
@@ -89,7 +85,7 @@ listed_files() {
 # and libraries. The yaml, markdown and LICENSE entries hold no code.
 is_code() {
   case "$1" in
-    *.sh|*.bash|bin/env-scan) return 0 ;;
+    *.sh|*.bash) return 0 ;;
   esac
   return 1
 }

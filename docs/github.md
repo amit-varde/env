@@ -145,7 +145,7 @@ blind is the one that stops a release at the worst moment.
 `branch_name_pattern` is `^[a-z][a-z0-9._-]*/.+` — *any* lower-case prefix,
 then something after the slash. Deliberately not a list of prefixes: branches
 here are named by whatever made them (`claude/*` from Claude Code, `send/*`
-from [`/gu-fork-sync`](claude-skills.md), `cursor/*` from Cursor), and an
+from [`/gu:fork-sync`](claude-skills.md), `cursor/*` from Cursor), and an
 enumerated list breaks the day a new tool appears. What the rule actually
 catches is the bare, prefixless branch name.
 
@@ -298,7 +298,7 @@ Exit codes: `0` done, nothing to change or declined; `1` a refusal or a failed
 step; `2` bad usage, or a template name that is not in the config.
 
 It writes the files, commits them on a branch and pushes that branch. Opening
-the pull request is left to [`/gu-pr-create`](claude-skills.md), which already
+the pull request is left to [`/gu:pr-create`](claude-skills.md), which already
 owns that step.
 
 The branch is the current one when that is not the repo's default branch;
@@ -401,7 +401,7 @@ gh auth refresh -s repo
 gh api repos/OWNER/NAME/rulesets --jq '.[].name'
 ```
 
-4. Install the templates, then open the pull request with `/gu-pr-create`:
+4. Install the templates, then open the pull request with `/gu:pr-create`:
 
 ```bash
 ./tools/gh_pr_template.sh --repo /path/to/that/repo

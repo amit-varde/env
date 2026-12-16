@@ -6,7 +6,7 @@
 # DESCRIPTION: Install pull request templates into a repo from gh/
 #   Reads gh/pr_templates.yaml for where each template goes, copies the files
 #   in, commits them on a branch and pushes that branch. Opening the pull
-#   request is left to `gu pr-create` (/gu-pr-create), which already owns that
+#   request is left to `gu pr-create` (/gu:pr-create), which already owns that
 #   step and the repo's template conventions.
 #
 #   GitHub has two template mechanisms and this uses both: the default template
@@ -268,7 +268,7 @@ done
 
 if [ "$DO_COMMIT" -eq 0 ]; then
     info "Wrote ${#WROTE[@]} file(s); not committing (--no-commit)."
-    info "Review them, then commit with /gu-push or open a PR with /gu-pr-create."
+    info "Review them, then commit with /gu:push or open a PR with /gu:pr-create."
     exit 0
 fi
 
@@ -308,5 +308,5 @@ run git -C "$REPO" push -u origin "$BRANCH" || die "push of $BRANCH failed in $R
 [ "$DRY" -eq 1 ] || ok "pushed $BRANCH to origin"
 
 printf '\n'
-info "Open the pull request with /gu-pr-create, or:"
+info "Open the pull request with /gu:pr-create, or:"
 printf '  gh pr create --repo <owner/name> --head %s --fill\n' "$BRANCH"

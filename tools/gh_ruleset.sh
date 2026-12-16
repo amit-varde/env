@@ -394,7 +394,7 @@ fi
 # ---- the target repo --------------------------------------------------------
 # A local path becomes a slug through its origin remote; a slug or a URL goes
 # through the same sed, which passes a bare owner/name unchanged. One
-# conversion, the same one claude/skills/gu-common/lib.sh uses.
+# conversion, the same one gu (libexec/lib.sh in good-utils) uses.
 to_slug() { printf '%s' "$1" | sed -E 's#^(https://[^/]+/|git@[^:]+:|ssh://git@[^/]+/)##; s#\.git$##'; }
 
 resolve_slug() {
@@ -419,7 +419,7 @@ case "$SLUG" in
 esac
 
 have gh || die "gh is not installed. Run: ./tools/install_gh.sh"
-gh auth status >/dev/null 2>&1 || die "gh is not logged in. Run: gh auth login   (see /gu-auth)"
+gh auth status >/dev/null 2>&1 || die "gh is not logged in. Run: gh auth login   (see /gu:auth)"
 
 # Rulesets on the repo, as "id<TAB>name". includes_parents=false keeps an
 # organization's own rulesets out: they are inherited, not ours to edit, and a

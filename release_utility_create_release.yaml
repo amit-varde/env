@@ -18,14 +18,14 @@
 # Left out on purpose:
 #   env.conf        Env-wide settings. The script needs only ENV_REPO and
 #                   ENV_BRANCH, which can come from the environment.
-#   bin/gu and the gu kit
-#                   The README gate warns and skips when they are missing.
+#   the gu package  gu, env-scan, env-scan-commits and release-notes.bash are
+#                   installed from good-utils (gu.yaml), not packaged here.
 #   tests/check-helper-drift.sh, tests/test-shell-files.sh
 #                   Guards for this repo only. A packaged run passes the tests
 #                   gate with nothing run, because the gate skips missing files.
 #
 # Not yet self-contained: the listed tests also reach .github/workflows/ci.yml,
-# claude/skills/gu-common/cmd/release.sh, bin/pin-env-repo.sh, lib/gh-conf.bash
+# bin/pin-env-repo.sh, lib/gh-conf.bash
 # and gh/*.yaml. Splitting those checks out is packaging work still to do; the
 # manifest test records them as its exception list.
 # -----------------------------------------------------------------------------
@@ -52,14 +52,13 @@ release_files:
   - lib/release-tag.bash
   - lib/release-pr.bash
   - lib/release-tarball.bash
-  - claude/skills/gu-common/release-notes.bash
+  - lib/gu-pkg.bash
+  - gu.yaml
   # the config it reads
   - release.yaml
   # the commit-identity allow list the gh backend checks against
   - identities.yaml
   # the gates it runs
-  - bin/env-scan
-  - bin/env-scan-commits
   - scripts/shell-files.sh
   # docs, tests, licence
   - docs/release.md

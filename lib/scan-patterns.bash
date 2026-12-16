@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # DESCRIPTION: The one home for the secret / PII patterns this repo scans for.
-#   Sourced by bin/env-scan (the scanner behind scripts/scan.sh and the
+#   Sourced by env-scan (the scanner behind scripts/scan.sh and the
 #   pre-commit hook) and by scripts/lib.sh (the export scrubbers). Keep the
 #   definitions here and nowhere else: a copy that drifts is a hole in the gate.
 #

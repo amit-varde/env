@@ -65,8 +65,7 @@ your rc file, and the git-ignored host files those links lead to
 (`ssh/config.d/local.conf`, the decrypted `*.conf`) -- names the repo's **main**
 worktree instead. A link into `<repo>/.claude/worktrees/<name>` would die with that
 worktree, and `gu worktree --cleanup` deletes those as soon as their PR merges
-([worktree flow](worktree-flow.md)); `gu-common` breaks first, since every `/gu-*`
-skill runs `~/.claude/skills/gu-common/bin/gu` by absolute path. A run from a
+([worktree flow](worktree-flow.md)). A run from a
 worktree says so, and `env-doctor` FAILs on a machine that already has such links.
 Only `~/.claude` as a symlink you made yourself is left for you to re-point: it
 holds everything else you keep there.
@@ -89,12 +88,13 @@ holds everything else you keep there.
 |---|---|
 | Prerequisites (`prereqs`) | Checks `git`, `curl`, `gh`, `sqlite3`; offers to install them (brew / apt / dnf / yum / pacman; `gh` from its release tarball on Linux) |
 | Repo (`repo`) | Clones via `gh` (logs in if needed), or pulls an existing clone. In a clone of a fork it adds the original as the `upstream` remote, with pushing disabled |
-| Pre-commit scan (`hooks`) | Installs a git pre-commit hook that runs `env-scan --staged`, so a commit carrying a secret, an absolute home path or a term from `.blocklist.local` is refused ([Privacy](privacy.md#the-two-gates)) |
+| Pre-commit scan (`hooks`) | Installs a git pre-commit hook that runs `env-scan --staged`, so a commit carrying a secret, an absolute home path or a term from `.blocklist.local` is refused, and so is every commit while `env-scan` is not installed. A hook written by this step before is replaced without asking ([Privacy](privacy.md#the-two-gates)) |
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
 | Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies, never links, since the next step appends to `~/.zshrc`. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): links `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
 | SSH (`ssh`) | Links `~/.ssh/config` to `ssh/config` and `~/.ssh/config.d` to `ssh/config.d`; writes your user/key to `ssh/config.d/local.conf` (git-ignored); links `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` to its git-ignored plaintext, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
-| Claude Code (`claude`) | Links `claude/settings.json`, every skill in `claude/skills/` and the `gu-common` helper they share into `~/.claude` (or uses a `~/.claude` → `claude/` symlink). Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
+| Claude Code (`claude`) | Links `claude/settings.json`, every skill in `claude/skills/` and any helper kit they call into `~/.claude` (or uses a `~/.claude` → `claude/` symlink), and deletes dead links to skills that left the repo. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
+| gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@gu`, from the names in `gu.yaml` ([gu](gu.md)) |
 | Cursor (`cursor`) | Runs `cursor-sync apply` (settings link, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
 | Tools (`tools`) | Pick from a numbered menu: `m` missing, `u` update installed, `a` reinstall all, `0` none, or tools by number or name. Or pass `--tools` with `--tools-mode`. Nothing changes unless you choose it ([details](#tools)) |
 | Desktop shortcuts (`shortcuts`) | Optional (default no): runs `create-work-shortcuts` ([details](#desktop-shortcuts)) |
@@ -187,8 +187,12 @@ prints just the problems).
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request,
 in three jobs.
 
-**scan** (Ubuntu) runs `bin/env-scan` over the whole tree, then
-`bin/env-scan-commits` over the commits the push or pull request adds. Because
+env holds no copy of `gu`, so the **scan** and **tests** jobs first run
+`scripts/fetch-gu.sh`, which clones the good-utils release named in `gu.yaml`
+(`ci.ref`) and puts its tools on `PATH`. Raise `ci.ref` to adopt a new release.
+
+**scan** (Ubuntu) runs `env-scan` over the whole tree, then
+`env-scan-commits` over the commits the push or pull request adds. Because
 this repo is public, this is the job that matters most: it is what still catches
 a secret or an internal name committed with `git commit --no-verify`. Your own
 blocklist terms are git-ignored and so invisible to CI unless you add them as a
@@ -274,9 +278,6 @@ shellcheck`, then:
   guards rather than printing them. It also checks that a bad colour name in
   `.env.host` leaves a usable prompt and prints nothing, and that
   `bin/env-prompt` validates before it writes
-- `tests/test-env-scan-commits.sh` — `bin/env-scan-commits`, the gate on
-  commit author and committer identities. Checks that it fails closed on an
-  unreadable allow list and never prints the address it is keeping out
 - `tests/test-yaml-subset.sh` — `lib/yaml-subset.bash`, the one yaml parser
   here, reads its two subsets exactly and refuses every line outside them. The
   lists-off half is a regression guard: extracting the parser out of
@@ -323,29 +324,13 @@ shellcheck`, then:
   all 64 function names it defines are already aliases. It also parses every
   file a login sources with *both* `bash -n` and `zsh -n`, since neither parser
   rejects everything the other does
-- `tests/test-gu-worktree.sh` — `gu worktree` add/list/remove/prune and the lock
-  hook in linked worktrees, against a throwaway repo
-- `tests/test-gu-fork.sh` — `gu fork` wire, status, pull, land, send and take
-  against a throwaway original and fork
-- `tests/test-gu-br.sh` — `gu br` list, switch, create and delete against a
-  throwaway repo and a local bare origin: that `gu branches` still prints exactly
-  what `gu br list` does, and that every refusal (locked, mid-rebase, a branch a
-  worktree holds, unmerged, protected, an open PR) changes nothing
-- `tests/test-gu-push.sh` — `gu push` and `bin/gu-push` against a throwaway repo,
-  a local bare origin and a second clone that stands in for someone else: a real
-  commit and first push, that an untracked file is never committed unless named,
-  the push-only path for a commit that is already made, a fast-forward when the
-  branch is behind, a rebase when it has diverged, and every refusal checked
-  twice (the default branch, no message, a locked repo, mid-cherry-pick, a secret
-  in the diff, a README gap, an unpushed submodule, `--all-repos`) — that it says
-  so, and that neither the repo nor the origin moved
-- `tests/test-gu-submodule-sync.sh` — submodule depth of `gu update --ff` against
-  three repos deep (top → sub → nested) with `file://` origins: depth `0` (the
-  default) touches none, `1` the repo's own, `-1` every level, each spelling of
-  the flag carries the number, a bad depth is refused, and a dirty submodule is
-  left untouched at any depth
+- `tests/test-gu-pkg.sh` — `lib/gu-pkg.bash` finds the published tools
+  (`GU_PKG_DIR`, then `PATH`, then `bin_dirs`), the pre-commit hook refuses a
+  commit when `env-scan` is missing, `gu-push` and `gu-update` stop with the fix,
+  and only dead skill links into this repo are deleted. Fake tools stand in, so
+  `gu` need not be installed
 - `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step links every
-  skill and the `gu-common` helper kit into `~/.claude/skills`, moves a replaced
+  skill and helper kit into `~/.claude/skills`, moves a replaced
   folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`
   flags an unlinked helper kit or a leftover `*.bak-*`. Its second half builds a
   repo from the working tree with a linked worktree of its own and runs the step
@@ -380,23 +365,12 @@ shellcheck`, then:
   stops before the push without `--allow-push`, and a re-run after a
   half-finished release creates only the missing piece
 - `tests/test-release-notes.sh` — `gu release` and `create_release.sh`
-  both source `release-notes.bash`, so the bump, the grouping, the first
+  both source the published `release-notes.bash`, so the bump, the grouping, the first
   version and the tag prefix are one answer, and neither caller still carries
   a private copy of the notes
-- `tests/test-gu-release.sh` — the advisory `WARN` lines of `gu release`
-  against throwaway repos and a local bare origin, each checked both firing
-  and silent: `default-branch` (a `feature/*` default, `--target main` with a
-  `feature/*` `origin/HEAD`, a `develop` target, `master` as good as `main`)
-  `no-ci` (a `.yml` or `.yaml` workflow on `origin/<target>`, not one only
-  in the working tree), and the version files: each kind read from its own
-  section (`[project]`, `[package]`, the first `"version"`, `__version__`),
-  `version-mismatch` when they disagree, and `version-not-bumped` until a
-  pushed bump says the suggested version
 - `tests/test-release-tag.sh` — `create_release.sh` and `pin-env-repo.sh`
   share the annotated-tag peel and the X.Y.Z filter
-- `tests/test-update-plan.sh` — the update plan decides the submodule depth
-  for an FF or DEFAULT row, and a submodule path may contain a space
-- `tests/test-main-checkout.sh` — setup, `gu` and `env-doctor` share one
+- `tests/test-main-checkout.sh` — setup and `env-doctor` share one
   answer for whether a path is the main checkout
 - `tests/test-pin-env-repo.sh` — `bin/pin-env-repo.sh` add/status/list/move and
   the `verify` audit, against a bare origin with two annotated releases and one

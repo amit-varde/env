@@ -24,7 +24,7 @@
 #   After GitHub login: "Fork it into your account?" [Y unless you own the repo],
 #   then the fork's owner [your login] and name [env]. A fork is your own copy
 #   on GitHub; the original becomes the `upstream` remote, with pushing to it
-#   disabled. /gu-fork-sync moves changes between the two through PRs.
+#   disabled. /gu:fork-sync moves changes between the two through PRs.
 #
 # Then it: checks git, curl, gh and sqlite3 (offers to install what is missing),
 # gets GitHub access (gh login, or a token you paste; the token is used for the
@@ -159,7 +159,7 @@ env_wire_upstream() {
         git -C "$dir" remote add upstream "$url" || { warn "Could not add the upstream remote."; return 0; }
     fi
     git -C "$dir" remote set-url --push upstream no_push--send-changes-with-a-PR || return 0
-    ok "upstream = $(git -C "$dir" remote get-url upstream); pushing to it is disabled (use /gu-fork-sync)"
+    ok "upstream = $(git -C "$dir" remote get-url upstream); pushing to it is disabled (use /gu:fork-sync)"
 }
 
 # ---- Arguments ---------------------------------------------------------------

@@ -4,8 +4,8 @@
 # =============================================================================
 #
 # DESCRIPTION: Whether a path is the main checkout of its repo. setup-env.sh
-#   (through main_checkout in lib/common.bash), `gu` (through wt_main) and
-#   env-doctor all ask this. A path fragment such as `.claude/worktrees` is
+#   (through main_checkout in lib/common.bash) and
+#   env-doctor both ask this. A path fragment such as `.claude/worktrees` is
 #   not the question: Cursor's worktrees, and any other linked worktree, are
 #   temporary too.
 #
