@@ -450,6 +450,9 @@ jobs:
       - name: commit identities are checked, and never echoed
         run: ./tests/test-env-scan-commits.sh
 
+      - name: the file scan reports what is on a very long line
+        run: ./tests/test-env-scan.sh
+
       # .blocklist.local is git-ignored, so it does not travel into a linked
       # worktree - and the working rules say to do all work in a worktree. The
       # blocklist category was therefore skipped in the normal case while the
