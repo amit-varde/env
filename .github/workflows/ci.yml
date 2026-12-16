@@ -180,6 +180,11 @@ jobs:
       - name: shared functions match the good-utils copy of lib/common.bash
         run: ./tests/check-common-drift.sh
 
+      # The check above also runs inside create_release.sh --local-tests,
+      # where neither CI nor GOOD_UTILS_DIR is set.
+      - name: the drift check finds good-utils on its own
+        run: ./tests/test-check-common-drift.sh
+
       # err and die print "[line:file]" so a failure can be traced. die calls
       # err, and the helper once named die's own line in common.bash instead of
       # the caller's. This plants both and checks the line, in bash and zsh.

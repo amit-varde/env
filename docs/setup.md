@@ -250,10 +250,12 @@ shellcheck`, then:
   `lib/common.bash` and in the trimmed copy that
   [good-utils](https://github.com/amit-varde/good-utils) ships must be
   identical. `tests/common-drift.yaml` holds where that copy is, which functions
-  may differ on purpose and how many must be shared. CI clones good-utils (public,
+  may differ on purpose and how many must be shared. It clones good-utils (public,
   no token), so this one test uses the network, and a change to good-utils `main`
-  can turn env's build red. Locally, point it at a checkout:
-  `GOOD_UTILS_DIR=<path> tests/check-common-drift.sh`
+  can turn env's build red. To compare with a checkout instead, or with no
+  network: `GOOD_UTILS_DIR=<path> tests/check-common-drift.sh`
+- `tests/test-check-common-drift.sh` — where the check above gets good-utils
+  from, against a local stand-in, with no network
 - `tests/test-shell-files.sh` — the guard on the lint gate. CI and
   `create_release.sh` both call `scripts/shell-files.sh --lint`, so a file it
   stops naming stops being linted and nothing goes red. This checks that the files that used to

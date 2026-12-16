@@ -4,7 +4,8 @@
 upstream:
   repo_url: "https://github.com/amit-varde/good-utils.git"
   # A branch or a tag (git clone --branch takes no commit id). Used when the
-  # test clones good-utils itself; GOOD_UTILS_DIR reads a checkout as it is.
+  # test clones good-utils, which it does unless GOOD_UTILS_DIR names a
+  # checkout to read as it is.
   ref: main
   file: lib/common.bash
 
