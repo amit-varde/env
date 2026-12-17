@@ -26,7 +26,7 @@ only expansion is paused, and only until the last line of `env.sh`.
 | `EDITOR`, `LANG` | `init-editor` | Editor and locale defaults |
 | — | `init-paths`, `init-pyenv`, `init-nvm`, `init-iterm2` | `PATH`/`MANPATH`, pyenv, nvm and iTerm2 integration if installed. The two that ship one file per shell are loaded per shell: iTerm2's `~/.iterm2_shell_integration.zsh` under zsh and `.bash` under bash, and nvm's `bash_completion` under bash only (`nvm.sh` itself loads in both). For nvm completion under zsh, run `autoload -U +X bashcompinit && bashcompinit` in `~/.zshrc.local` before `env.sh` and source the file yourself |
 
-## Install helpers (`tools/` + `lib/aliases.bash`)
+## Install helpers (`tools/` + `skel/dotfiles/alias`)
 
 Install entry points live in `tools/`, not `bin/`. Per-tool scripts are always
 `install_<name>.sh`; the orchestrator is `install.sh` (see [Tools](setup.md#tools)).
@@ -56,7 +56,12 @@ env-install --all --mode reinstall --dry-run
 In scripts, call `"$BU/tools/install.sh"` directly (functions are not available
 in non-interactive shells). Use `-y` when the caller already confirmed.
 
-## Aliases (`lib/aliases.bash`)
+## Aliases (`skel/dotfiles/alias`)
+
+`setup-env.sh --only dotfiles` copies `skel/dotfiles/alias` to
+`~/.config/env/aliases`, and `env.sh` loads that copy, so edits to it apply. After
+a pull, run the same step to update it; a copy you have edited is replaced only
+if you say so. Without a copy, `env.sh` loads the repo's file.
 
 Several of these call tools that come with the gu package ([Commands](commands.md#from-good-utils)).
 
@@ -75,6 +80,10 @@ Several of these call tools that come with the gu package ([Commands](commands.m
 | `check-path` / `check-env` | `env-check-path` / `env-check` |
 | `env-check-ld-library-path` | `env-check-path --var LD_LIBRARY_PATH` |
 | `fu-unix2dos` | `fu-dos2unix --to-dos` |
+| `gu-<command>` | `gu <command>` for `ws`, `ctx`, `prs`, `pr`, `ci`, `threads`, `branches`, `br`, `lock`, `unlock`, `readme`, `release`, `auth`, `worktree` and `fork`; `gu-locks` is `gu lock --status` |
+| `gu-<skill>` | What `/gu:<skill>` looks at first: `gu-status`, `gu-pr-status`, `gu-pr-review`, `gu-merge`, `gu-actions`, `gu-repo`, `gu-fork-sync` |
+| `gu-<skill>-all` | Over every repo under `$WORK`: `gu-status-all`, `gu-lock-all`, `gu-unlock-all`, `gu-locks-all`, `gu-worktree-all`, `gu-pr-status-all` |
+| `gu-update-all [-n] [-y]` | Fetch every repo under `$WORK`, then `gu update` the ones that only need a fast-forward, after asking. Lists the rest and leaves them alone (function) |
 | `wt` | `gu worktree` (any subcommand: `wt --list`, `wt add`, …). `wt --list` groups worktrees by repo with PR and status. See [Worktree flow](worktree-flow.md) |
 | `wt-list` | `gu worktree --list --fetch --gh`: this repo's worktrees, with `merged` / `merged(#n)` notes (add `--all-repos`, or `/gu:worktree-all`, for every repo) |
 | `wt-add` | `gu worktree --add`: `wt-add <repo> <branch> [--name <name>]`, or `wt-add <repo> --pr <n>` |

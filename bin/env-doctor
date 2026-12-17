@@ -125,6 +125,12 @@ done
 if [ -n "$found_rc" ]; then good "env.sh is sourced from $found_rc"
 else warn "No shell startup file sources env.sh (checked: $RC_LIST). Fix: ./setup-env.sh --only shell"; fi
 
+# env.sh loads this copy of the aliases, else the repo's file. A main checkout
+# from before skel/dotfiles/alias has nothing to compare with.
+if [ -f "$ENV_DIR/skel/dotfiles/alias" ]; then
+    check_copy "$ENV_DIR/skel/dotfiles/alias" "$HOME/.config/env/aliases" "~/.config/env/aliases" "./setup-env.sh --only dotfiles"
+fi
+
 case ":$PATH:" in
     *":$BU/bin:"*) good "$BU/bin is on PATH" ;;
     *) warn "$BU/bin is not on PATH in this shell. Open a new terminal, or: source $BU/env.sh" ;;
@@ -514,9 +520,11 @@ else
         agent)  warn "Cursor is set to Agents mode. Fix: quit Cursor, run cursor-ide (the alias 'cursor' does this)" ;;
         *)      warn "Cursor layout unknown ($mode)" ;;
     esac
-    # Aliases are invisible to a script, so check the repo's alias file instead.
-    if grep -qE "^alias cursor=.?cursor-ide" "$BU/lib/aliases.bash" 2>/dev/null; then good "alias 'cursor' goes through cursor-ide (IDE mode)"
-    else warn "alias 'cursor' does not point at cursor-ide in $BU/lib/aliases.bash"; fi
+    # Aliases are invisible to a script, so check the file env.sh loads instead.
+    alias_file="$HOME/.config/env/aliases"
+    [ -f "$alias_file" ] || alias_file="$BU/skel/dotfiles/alias"
+    if grep -qE "^alias cursor=.?cursor-ide" "$alias_file" 2>/dev/null; then good "alias 'cursor' goes through cursor-ide (IDE mode)"
+    else warn "alias 'cursor' does not point at cursor-ide in $alias_file"; fi
 fi
 
 # ---- Desktop shortcuts -----------------------------------------------------------

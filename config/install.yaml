@@ -24,6 +24,13 @@
 #   skel/ssh/config  ~/.ssh/config, or ~/.ssh/config.env beside your own (ssh_install)
 #   skel/cursor/     Cursor's User folder differs by OS (bin/cursor-sync)
 # -----------------------------------------------------------------------------
+shell-aliases:
+  source: skel/dotfiles/alias
+  dest: ~/.config/env/aliases
+  mode: "644"
+  step: dotfiles
+  policy: managed
+  note: "env.sh loads this copy of the aliases. After a pull, ./setup-env.sh --only dotfiles updates it."
 zshrc:
   source: skel/dotfiles/zshrc
   dest: ~/.zshrc

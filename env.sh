@@ -88,8 +88,13 @@ for _env_module in "$BU/lib"/init-*.bash; do
 done
 unset _env_module
 
-# Aliases last, so they can use everything above.
-[[ -f "$BU/lib/aliases.bash" ]] && source "$BU/lib/aliases.bash"
+# Aliases last, so they can use everything above. setup-env.sh copies
+# skel/dotfiles/alias to ~/.config/env/aliases; that copy is loaded, so your
+# edits to it apply. Without a readable copy of your own, the repo's file is.
+_env_module="$HOME/.config/env/aliases"
+[[ -f "$_env_module" && -r "$_env_module" && -O "$_env_module" ]] || _env_module="$BU/skel/dotfiles/alias"
+[[ -f "$_env_module" ]] && source "$_env_module"
+unset _env_module
 
 # ssh ignores a config it cannot read without saying why, so say it here. Setup
 # copies these now; a link left by an older setup dangles if the checkout moves.

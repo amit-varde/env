@@ -14,7 +14,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ALIASES="$REPO/lib/aliases.bash"
+ALIASES="$REPO/skel/dotfiles/alias"
 T="$(mktemp -d "${TMPDIR:-/tmp}/env-install.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 pass=0; fail=0

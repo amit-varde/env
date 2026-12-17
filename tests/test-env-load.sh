@@ -68,13 +68,13 @@ CHAIN="env.sh lib/common.bash lib/term-colors.bash"
 for m in "$REPO"/lib/init-*.bash; do
     [ -f "$m" ] && CHAIN="$CHAIN lib/$(basename "$m")"
 done
-CHAIN="$CHAIN lib/aliases.bash"
+CHAIN="$CHAIN skel/dotfiles/alias"
 
 # The last function in common.bash and the last alias in the alias file. If a
 # parse error aborts either file partway, these are what go missing, so they are
 # what proves the whole chain was read.
 LAST_COMMON_FN="$(grep -oE '^[A-Za-z_][A-Za-z0-9_-]*\(\)' "$REPO/lib/common.bash" | tail -1 | tr -d '()')"
-LAST_ALIAS="$(grep -oE '^alias [A-Za-z_][A-Za-z0-9_-]*=' "$REPO/lib/aliases.bash" | tail -1 | sed 's/alias //;s/=//')"
+LAST_ALIAS="$(grep -oE '^alias [A-Za-z_][A-Za-z0-9_-]*=' "$REPO/skel/dotfiles/alias" | tail -1 | sed 's/alias //;s/=//')"
 check "found the last function in lib/common.bash to probe for" \
     "$([ -n "$LAST_COMMON_FN" ] && echo 0 || echo 1)"
 check "found the last alias in the alias file to probe for" \
@@ -202,7 +202,7 @@ check "found the chain's function names to alias ($(printf '%s\n' "$CHAIN_FNS" |
     "$([ -n "$CHAIN_FNS" ] && echo 0 || echo 1)"
 
 # The alias file deliberately clears the names below, so they must end up functions.
-GUARDED="$(sed -n 's/^unalias \(.*\) 2>\/dev\/null.*$/\1/p' "$REPO/lib/aliases.bash" | tr ' ' '\n' | grep -v '^$')"
+GUARDED="$(sed -n 's/^unalias \(.*\) 2>\/dev\/null.*$/\1/p' "$REPO/skel/dotfiles/alias" | tr ' ' '\n' | grep -v '^$')"
 # A name the chain defines that the alias file does NOT clear. After loading,
 # this one must still be the user's own alias: env.sh protects the parse without
 # destroying aliases you chose to have.

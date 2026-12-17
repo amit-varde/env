@@ -1397,8 +1397,9 @@ do_dotfiles() {
     need_installer || return 0
 
     # Portable rc files (config/install.yaml). Each one sources its own
-    # ~/.<name>.local last, which is where employer/machine settings go.
-    install_step dotfiles offer
+    # ~/.<name>.local last, which is where employer/machine settings go. The
+    # "managed" entry is env's own copy of the aliases, so it is not asked about.
+    install_step dotfiles "managed offer"
 
     do_dotfile_include
 
