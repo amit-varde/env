@@ -17,7 +17,7 @@
 #                                  replaces an edited copy (backup kept).
 #                                  link-config is the old name for this
 #   install-conf-d                 Only the config.d part (old name: link-conf-d)
-#   export-keys [name.pub ...]     Copy public keys to $ENV_DIR/ssh/pubkeys/ by
+#   export-keys [name.pub ...]     Copy public keys to $ENV_DIR/skel/ssh/pubkeys/ by
 #                                  running scripts/export-ssh-pub.sh. Copies; it
 #                                  never moves a key and never links one
 #   release-keys [name.pub ...]    Undo the removed adopt-keys: turn a $SSH_HOME
@@ -36,16 +36,16 @@
 #             (if it has env.sh), else the repo setup copied this skill from,
 #             else ~/work/env
 #   SSH_HOME  $ENV_SSH_SSH_HOME, else ~/.ssh
-#   REPO_SSH  $ENV_DIR/ssh      (shared config is $REPO_SSH/config, one file per
+#   REPO_SSH  $ENV_DIR/skel/ssh      (shared config is $REPO_SSH/config, one file per
 #                                published host in $REPO_SSH/config.d/)
 #
 # Nothing in $SSH_HOME links into the repo: ~/.ssh keeps working when the
 # checkout moves. Every replaced file is first copied to <file>.bak-<timestamp>.
 # Private keys are never moved, copied or read.
 #
-# adopt-keys is gone. It moved ~/.ssh/*.pub into $REPO_SSH and linked them back,
+# adopt-keys is gone. It moved ~/.ssh/*.pub into $ADOPT_DIR and linked them back,
 # but $REPO_SSH/*.pub is git-ignored, so the keys never travelled with the repo,
-# and since ssh/pubkeys/ became the one export location nothing reads them. What
+# and since skel/ssh/pubkeys/ became the one export location nothing reads them. What
 # it left behind was a ~/.ssh that breaks when the checkout moves. Exported keys
 # now go through export-keys; release-keys undoes an old adopt-keys.
 # -----------------------------------------------------------------------------
@@ -61,18 +61,22 @@ set -- "${ARGS[@]+"${ARGS[@]}"}"
 
 # ---- Resolve paths -----------------------------------------------------------
 _script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-_guess="$(cd "$_script_dir/../../../.." 2>/dev/null && pwd -P)"   # <repo>/claude/skills/env-ssh/scripts
+_guess="$(cd "$_script_dir/../../../../.." 2>/dev/null && pwd -P)"   # <repo>/skel/claude/skills/env-ssh/scripts
 # The installed skill is a copy under ~/.claude, so the folders above it are not
 # the repo. setup recorded where the copy came from (lib/install-files.bash).
 _state="${ENV_STATE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/env/installed.tsv}"
-_recorded="$(awk -F'\t' 'sub(/\/claude\/skills\/env-ssh\/scripts\/env-ssh\.sh$/, "", $3) { print $3; exit }' "$_state" 2>/dev/null)"
+_recorded="$(awk -F'\t' 'sub(/(\/skel)?\/claude\/skills\/env-ssh\/scripts\/env-ssh\.sh$/, "", $3) { print $3; exit }' "$_state" 2>/dev/null)"
 if   [ -n "${ENV_SSH_ENV_DIR:-}" ]; then ENV_DIR="$ENV_SSH_ENV_DIR"
 elif [ -n "${BU:-}" ] && [ -f "$BU/env.sh" ]; then ENV_DIR="$BU"
 elif [ -n "$_guess" ] && [ -f "$_guess/env.sh" ]; then ENV_DIR="$_guess"
 elif [ -n "$_recorded" ] && [ -f "$_recorded/env.sh" ]; then ENV_DIR="$_recorded"
 else ENV_DIR="$HOME/work/env"; fi
 SSH_HOME="${ENV_SSH_SSH_HOME:-$HOME/.ssh}"
-REPO_SSH="$ENV_DIR/ssh"
+# skel/ssh, or ssh/ for a repo that layers its own config over env.
+REPO_SSH="$ENV_DIR/skel/ssh"
+if [ ! -f "$REPO_SSH/config" ] && [ -f "$ENV_DIR/ssh/config" ]; then REPO_SSH="$ENV_DIR/ssh"; fi
+# Where adopt-keys put the keys it moved: always the folder from before skel/.
+ADOPT_DIR="$ENV_DIR/ssh"
 REPO_CFG="$REPO_SSH/config"
 CONF_D="$SSH_HOME/config.d"          # the real folder ssh reads
 USER_CONF="$CONF_D/local.conf"       # personal User/IdentityFile
@@ -85,13 +89,13 @@ for _d in "$ENV_DIR" "${BU:-}" "$_guess" "$_recorded" "$HOME/work/env"; do
     [ -n "$_d" ] && [ -f "$_d/lib/install-files.bash" ] && { ENGINE="$_d"; break; }
 done
 if [ -n "$ENGINE" ]; then
-    # shellcheck source=../../../../lib/common.bash
+    # shellcheck source=../../../../../lib/common.bash
     source "$ENGINE/lib/common.bash"
     # A dry run answers every question with its default and changes nothing.
     DRY=$((1 - APPLY))
     [ "$APPLY" -eq 1 ] || ASSUME_YES=1
     ENV_LINK_DIR="$(main_checkout "$ENV_DIR")"
-    # shellcheck source=../../../../lib/install-files.bash
+    # shellcheck source=../../../../../lib/install-files.bash
     source "$ENGINE/lib/install-files.bash"
 fi
 
@@ -128,7 +132,7 @@ describe() {
     if [ -L "$p" ]; then
         t="$(readlink "$p")"
         if [ ! -e "$p" ]; then echo "BROKEN link -> $t"
-        else case "$t" in "$REPO_SSH"/*) echo "linked to repo ($t)";; *) echo "link elsewhere -> $t";; esac; fi
+        else case "$t" in "$REPO_SSH"/*|"$ADOPT_DIR"/*) echo "linked to repo ($t)";; *) echo "link elsewhere -> $t";; esac; fi
     elif [ -f "$p" ]; then echo "regular file"
     elif [ -d "$p" ]; then echo "a folder"
     elif [ -e "$p" ]; then echo "exists (not a file)"
@@ -202,17 +206,17 @@ cmd_status() {
     local k any=0
     for k in $(pub_keys); do any=1; say "  $k: $(describe "$SSH_HOME/$k")"; done
     [ "$any" -eq 1 ] || say "  (none)"
-    say "exported public keys in $ENV_DIR/ssh/pubkeys:"
+    say "exported public keys in $REPO_SSH/pubkeys:"
     any=0
-    for k in "$ENV_DIR"/ssh/pubkeys/*.pub; do [ -f "$k" ] || continue; any=1; say "  $(basename "$k")"; done
+    for k in "$REPO_SSH"/pubkeys/*.pub; do [ -f "$k" ] || continue; any=1; say "  $(basename "$k")"; done
     [ "$any" -eq 1 ] || say "  (none - see: export-keys)"
     say "leftovers from the removed adopt-keys:"
     any=0
     for k in $(pub_keys); do
         links_into_repo "$SSH_HOME/$k" || continue
         any=1
-        if [ -e "$SSH_HOME/$k" ]; then say "  $k: links into $REPO_SSH (undo with: release-keys)"
-        else say "  $k: BROKEN link into $REPO_SSH (see: release-keys)"; fi
+        if [ -e "$SSH_HOME/$k" ]; then say "  $k: links into $ADOPT_DIR (undo with: release-keys)"
+        else say "  $k: BROKEN link into $ADOPT_DIR (see: release-keys)"; fi
     done
     [ "$any" -eq 1 ] || say "  (none)"
     say "private keys (names only):"
@@ -223,15 +227,16 @@ cmd_status() {
     done
     say ""
     if [ -d "$ENV_DIR/.git" ]; then
+        local rel="${REPO_SSH#"$ENV_DIR"/}"
         if git -C "$ENV_DIR" check-ignore -q "ssh/x.pub"; then say "git: ssh/*.pub ignored"
         else say "git: ssh/*.pub NOT ignored (a key dropped there would be committable)"; fi
         # The export location is the opposite case: it has to be tracked, or a
         # key could be exported and never reach a pull request.
-        if git -C "$ENV_DIR" check-ignore -q "ssh/pubkeys/x.pub"
-        then say "git: ssh/pubkeys/*.pub IGNORED (exported keys could never be published)"
-        else say "git: ssh/pubkeys/*.pub tracked (exported keys publish by pull request)"; fi
-        if git -C "$ENV_DIR" check-ignore -q "ssh/config.d/local.conf"; then say "git: ssh/config.d/local.conf ignored"
-        else say "git: ssh/config.d/local.conf NOT ignored (a key or user dropped there would be committable)"; fi
+        if git -C "$ENV_DIR" check-ignore -q "$rel/pubkeys/x.pub"
+        then say "git: $rel/pubkeys/*.pub IGNORED (exported keys could never be published)"
+        else say "git: $rel/pubkeys/*.pub tracked (exported keys publish by pull request)"; fi
+        if git -C "$ENV_DIR" check-ignore -q "$rel/config.d/local.conf"; then say "git: $rel/config.d/local.conf ignored"
+        else say "git: $rel/config.d/local.conf NOT ignored (a key or user dropped there would be committable)"; fi
     fi
     local nclean; nclean="$(cleanup_candidates | grep -c .)"
     say "old backup / known_hosts.* files: $nclean (see: cleanup)"
@@ -267,7 +272,7 @@ cmd_install_conf_d() {
 }
 
 # export-keys: hand the work to scripts/export-ssh-pub.sh, the one thing in the
-# repo that writes into ssh/pubkeys/. Keeping the naming, the comment scrub and
+# repo that writes into skel/ssh/pubkeys/. Keeping the naming, the comment scrub and
 # the "never stage, never commit" rule in a single implementation is the whole
 # point; this command exists only so the skill has one entry point and one flag
 # convention. The exporter applies by default and takes --dry-run, which is the
@@ -294,7 +299,7 @@ cmd_export_keys() {
 # $REPO_SSH, whether or not that target still exists.
 links_into_repo() {
     [ -L "$1" ] || return 1
-    case "$(readlink "$1")" in "$REPO_SSH"/*) return 0 ;; *) return 1 ;; esac
+    case "$(readlink "$1")" in "$ADOPT_DIR"/*) return 0 ;; *) return 1 ;; esac
 }
 
 # release-keys: the undo for the removed adopt-keys, kept because anyone who ran
@@ -305,9 +310,9 @@ links_into_repo() {
 cmd_release_keys() {
     local names="$*" k src dst any=0
     if [ -z "$names" ]; then
-        for k in "$REPO_SSH"/*.pub; do [ -f "$k" ] && names="$names $(basename "$k")"; done
+        for k in "$ADOPT_DIR"/*.pub; do [ -f "$k" ] && names="$names $(basename "$k")"; done
         # Also every ~/.ssh link into the repo whose target is gone: those have
-        # no file in $REPO_SSH to list, and they are the ones that need saying.
+        # no file in $ADOPT_DIR to list, and they are the ones that need saying.
         for k in "$SSH_HOME"/*.pub; do
             links_into_repo "$k" && [ ! -e "$k" ] || continue
             k="$(basename "$k")"
@@ -317,7 +322,7 @@ cmd_release_keys() {
     for k in $names; do
         case "$k" in *.pub) ;; *) say "skip $k: not a .pub file"; continue;; esac
         any=1
-        src="$SSH_HOME/$k"; dst="$REPO_SSH/$k"
+        src="$SSH_HOME/$k"; dst="$ADOPT_DIR/$k"
         if [ ! -f "$dst" ]; then
             if links_into_repo "$src" && [ ! -e "$src" ]; then
                 say "CANNOT release $k: $src links to $(readlink "$src"), which is gone."
@@ -340,7 +345,7 @@ cmd_release_keys() {
         run mv "$dst" "$src"
         run chmod 644 "$src"
     done
-    [ "$any" -eq 1 ] || say "nothing to release: no *.pub in $REPO_SSH, and no link into it from $SSH_HOME"
+    [ "$any" -eq 1 ] || say "nothing to release: no *.pub in $ADOPT_DIR, and no link into it from $SSH_HOME"
     footer
 }
 
@@ -540,9 +545,9 @@ case "${1:-}" in
     export-keys)  shift; cmd_export_keys "$@" ;;
     release-keys) shift; cmd_release_keys "$@" ;;
     adopt-keys)   say "adopt-keys is gone."
-                  say "It moved ~/.ssh/*.pub into $REPO_SSH and linked them back, but that folder is"
+                  say "It moved ~/.ssh/*.pub into $ADOPT_DIR and linked them back, but that folder is"
                   say "git-ignored, so the keys never travelled with the repo and nothing read them."
-                  say "  export-keys   copy public keys to ssh/pubkeys/ (the one export location)"
+                  say "  export-keys   copy public keys to skel/ssh/pubkeys/ (the one export location)"
                   say "  release-keys  undo an adopt-keys you already ran"
                   exit 2 ;;
     user-conf)    shift; cmd_user_conf "$@" ;;

@@ -2,14 +2,14 @@
 # -----------------------------------------------------------------------------
 # File: env/tests/test-claude-rules-link.sh
 # Description: the optional model routing rule stays OFF unless asked for, the
-#              copy in ~/.claude/rules is the on/off switch, claude/rules/ is
+#              copy in ~/.claude/rules is the on/off switch, skel/claude/rules/ is
 #              never tracked, and env-doctor reports each state at the right
 #              level.
 # -----------------------------------------------------------------------------
 # Claude Code auto-loads every .md under ~/.claude/rules, always-on. In the normal
 # layout ~/.claude IS this repo's claude/ folder, so a rule committed under
-# claude/rules/ would be live for everyone who pulls - the opposite of optional.
-# Hence claude/rules-available/ (a name Claude Code knows nothing about) plus a
+# skel/claude/rules/ would be live for everyone who pulls - the opposite of optional.
+# Hence skel/claude/rules-available/ (a name Claude Code knows nothing about) plus a
 # copy made only on a yes. The checks that matter most are the negative ones:
 # a plain install, and any run that cannot ask, must leave the rule off.
 #
@@ -66,7 +66,7 @@ fi
 export BU="$REPO"
 export HOME="$T/home" SETUP_ENV_LOG="$T/setup-env.log" SETUP_ENV_MANIFEST="$T/setup-env.manifest"
 mkdir -p "$HOME/.claude"
-SRC="$REPO/claude/rules-available/$RULE"
+SRC="$REPO/skel/claude/rules-available/$RULE"
 LINK="$HOME/.claude/rules/$RULE"
 
 # The Claude section of an env-doctor run, so a warning elsewhere cannot pass or
@@ -84,13 +84,13 @@ say_yes() {
 }
 
 echo "the rule as shipped"
-check "claude/rules-available/$RULE exists" '[ -f "$SRC" ]'
-check "it is tracked" 'git -C "$REPO" ls-files --error-unmatch "claude/rules-available/$RULE" >/dev/null 2>&1'
+check "skel/claude/rules-available/$RULE exists" '[ -f "$SRC" ]'
+check "it is tracked" 'git -C "$REPO" ls-files --error-unmatch "skel/claude/rules-available/$RULE" >/dev/null 2>&1'
 # No paths: frontmatter, or Claude Code would load it only for matching files
 # instead of always-on, which is the whole point of a routing rule.
 check "no paths: frontmatter (so it is always-on once linked)" '! grep -q "^paths:" "$SRC"'
-check "nothing is tracked under claude/rules/" '[ -z "$(git -C "$REPO" ls-files claude/rules/)" ]'
-check "a link at claude/rules/$RULE would be git-ignored" 'git -C "$REPO" check-ignore -q "claude/rules/$RULE"'
+check "nothing is tracked under skel/claude/rules/" '[ -z "$(git -C "$REPO" ls-files skel/claude/rules/)" ]'
+check "a link at skel/claude/rules/$RULE would be git-ignored" 'git -C "$REPO" check-ignore -q "skel/claude/rules/$RULE"'
 
 echo "a plain install leaves it off"
 out="$(bash "$REPO/setup-env.sh" -y --only claude </dev/null 2>&1)"; rc=$?
@@ -161,7 +161,7 @@ echo "a link into a worktree"
 WT="$REPO/.claude/worktrees/wt-test"
 if git -C "$REPO" worktree add -q -b wt-test "$WT" HEAD >/dev/null 2>&1; then
   mkdir -p "$HOME/.claude/rules"
-  ln -sfn "$WT/claude/rules-available/$RULE" "$LINK"
+  ln -sfn "$WT/skel/claude/rules-available/$RULE" "$LINK"
   out="$(bash "$REPO/bin/env-doctor" 2>&1)"; rc=$?
   check "it is a FAIL with the fix" 'printf "%s\n" "$out" | grep -q "FAIL.*temporary git worktree.*setup-env.sh --only claude"'
   check "env-doctor exits 1 on it" '[ "$rc" -eq 1 ]'

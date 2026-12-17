@@ -6,7 +6,7 @@
 # -----------------------------------------------------------------------------
 # Your own ~/.alias, ~/.aliases, ~/.alias.local, ~/.company.alias, ~/.exports
 # and the rest are sourced by a block setup-env.sh writes into each installed rc
-# file, from the DOTFILE_* globs in env.conf. That block runs at EVERY login in
+# file, from the DOTFILE_* globs in config/env.conf. That block runs at EVERY login in
 # three dialects, so the ways it can go wrong are the expensive kind:
 #
 #   1. discovery: which files the globs match, in which order (.local last), and
@@ -14,7 +14,7 @@
 #   2. safety: a group- or world-writable file is never sourced -- it would
 #      otherwise run as you at every login -- and editor swap files, this repo's
 #      own .bak-<timestamp> copies and ~/.env.host are not sourced either. The
-#      same two env.conf lists feed the report AND the block, so they cannot
+#      same two config/env.conf lists feed the report AND the block, so they cannot
 #      disagree;
 #   3. the generated blocks parse and behave, under real bash, zsh and tcsh, in
 #      a $HOME whose path contains a space. tcsh's `foreach` splits on spaces
@@ -22,7 +22,7 @@
 #      source a wrong path;
 #   4. upsert_block is idempotent and keeps the rc file's own `.local` line last;
 #   5. a glob carrying a shell metacharacter is refused, not written into an rc
-#      file: env.conf is parsed and never sourced, and that has to stay true of
+#      file: config/env.conf is parsed and never sourced, and that has to stay true of
 #      the file it generates;
 #   6. setup-env.sh --only dotfiles end to end in a throwaway HOME.
 #
@@ -39,7 +39,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # every configured shell. Without this, running the tests from your own shell
 # would silently test a DIFFERENT checkout.
 export BU="$REPO"
-export ENV_CONF="$REPO/env.conf"
+export ENV_CONF="$REPO/config/env.conf"
 
 TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
 T="$(mktemp -d "$TMP_BASE/dotfile-test.XXXXXX")" || { echo "cannot create a temp dir" >&2; exit 1; }

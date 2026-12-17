@@ -7,8 +7,8 @@
 # copies of the small helpers in lib/common.bash. This keeps the copies identical.
 #
 # It also carries its own ENV_REPO default, for the same reason: it cannot read
-# env.conf before the clone exists. That value is checked against env.conf here,
-# so a fork only has to change env.conf and bootstrap.sh once and the build says
+# config/env.conf before the clone exists. That value is checked against config/env.conf here,
+# so a fork only has to change config/env.conf and bootstrap.sh once and the build says
 # so if it forgets one.
 #
 # Usage: tests/check-helper-drift.sh
@@ -47,16 +47,16 @@ for fn in $HELPERS; do
         echo "same     $fn"
     fi
 done
-# ENV_REPO: bootstrap.sh's built-in default must match env.conf.
-conf_repo="$(sed -n 's/^[[:space:]]*ENV_REPO[[:space:]]*=[[:space:]]*//p' "$REPO/env.conf" \
+# ENV_REPO: bootstrap.sh's built-in default must match config/env.conf.
+conf_repo="$(sed -n 's/^[[:space:]]*ENV_REPO[[:space:]]*=[[:space:]]*//p' "$REPO/config/env.conf" \
     | sed -e 's/[[:space:]]*#.*$//' -e 's/[[:space:]]*$//' | tail -1)"
 boot_repo="$(sed -n 's/^ENV_REPO="\${ENV_REPO:-\([^}]*\)}"[[:space:]]*$/\1/p' "$REPO/bootstrap.sh" | tail -1)"
 if [ -z "$conf_repo" ]; then
-    echo "MISSING  ENV_REPO: not found in env.conf"; rc=1
+    echo "MISSING  ENV_REPO: not found in config/env.conf"; rc=1
 elif [ -z "$boot_repo" ]; then
     echo "MISSING  ENV_REPO: no 'ENV_REPO=\"\${ENV_REPO:-...}\"' line in bootstrap.sh"; rc=1
 elif [ "$conf_repo" != "$boot_repo" ]; then
-    echo "DRIFT    ENV_REPO: env.conf says '$conf_repo', bootstrap.sh says '$boot_repo'"; rc=1
+    echo "DRIFT    ENV_REPO: config/env.conf says '$conf_repo', bootstrap.sh says '$boot_repo'"; rc=1
 else
     echo "same     ENV_REPO ($conf_repo)"
 fi

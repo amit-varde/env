@@ -50,7 +50,7 @@ package's own installer, under `~/.local`) and, when `claude` is present, the
 Claude Code plugin `gu@gu`. `env-install gu --mode update` moves both to the
 newest release. The pre-commit hook and the export scripts use the scanners in
 that package, so the hook **refuses every commit until it is installed**.
-Settings: [`gu.yaml`](gu.yaml).
+Settings: [`config/gu.yaml`](config/gu.yaml).
 
 ## The two halves
 
@@ -60,8 +60,7 @@ paths, dotfiles, SSH (including decrypting published host config and linking
 `~/.ssh/perms.sh`), Claude Code settings and skills, Cursor, dev tools and
 Desktop shortcuts. Every step asks first, backs up what it replaces, and is
 recorded in `~/.setup-env.log`. Re-running is safe and is how you add a tool
-later. `scripts/install.sh` and `tools/install_all.sh` are thin shims kept for
-older notes.
+later.
 
 **Publish a change safely** — export, review, scan, commit.
 
@@ -70,7 +69,7 @@ older notes.
 ./scripts/export-dotfiles.sh    # scrubbed copies of your rc files in _review/
 # read _review/, move keepers into claude/ and dotfiles/
 env-scan                        # must report clean
-env-scan-commits                # author/committer identities, must report clean
+env-scan-commits --conf config/identities.yaml   # author/committer identities, must report clean
 ```
 
 Nothing moves from `_review/` into the repo on its own: you read it and decide.
@@ -89,13 +88,13 @@ keeping this one as a git submodule, and audits that pin with `gu pins`.
 | [Privacy](docs/privacy.md) | What must never be committed and what enforces it: the scan, the pre-commit hook, CI, the export scrubbers, encrypted host config and SSH keys |
 | [Commands](docs/commands.md) | The tools in `bin/` |
 | [Shell functions and aliases](docs/shell.md) | `env-install`, `pydev-install`, `go_project`, logging helpers, init modules, every alias |
-| [SSH](docs/ssh.md) | Shared `ssh/config`, per-machine overrides, encrypted host files, keys, `/env-ssh` |
+| [SSH](docs/ssh.md) | Shared `skel/ssh/config`, per-machine overrides, encrypted host files, keys, `/env-ssh` |
 | [Cursor](docs/cursor.md) | `cursor-ide` (open in IDE mode) and `cursor-sync` (shared settings) |
-| [Claude Code](docs/claude-code.md) | Shared `claude/settings.json`, Code Mode default, local opt-out, permissions, sandbox, and `env-doctor` checks |
-| [Claude Code skills](docs/claude-skills.md) | The skills env ships in `claude/skills/`, and the `/gu:*` skills that come with the gu plugin |
-| [Claude model routing](docs/claude-model-routing.md) | The optional model routing rule in `claude/rules-available/`, the subagent default model, and what can and cannot actually pin a model choice — all off by default |
-| [Claude pull request review](docs/claude-review.md) | The reusable review workflow in `.github/workflows/claude-review.yml`, the caller each repo copies from `gh/workflows/claude.yml`, and how it gates a merge |
-| [GitHub repo settings](docs/github.md) | Branch protection as config: the rulesets in `gh/branchset_rules.yaml`, applied with good-utils' `gh_ruleset.sh` |
+| [Claude Code](docs/claude-code.md) | Shared `skel/claude/settings.json`, Code Mode default, local opt-out, permissions, sandbox, and `env-doctor` checks |
+| [Claude Code skills](docs/claude-skills.md) | The skills env ships in `skel/claude/skills/`, and the `/gu:*` skills that come with the gu plugin |
+| [Claude model routing](docs/claude-model-routing.md) | The optional model routing rule in `skel/claude/rules-available/`, the subagent default model, and what can and cannot actually pin a model choice — all off by default |
+| [Claude pull request review](docs/claude-review.md) | The reusable review workflow in `.github/workflows/claude-review.yml`, the caller each repo copies from `.github/caller-templates/claude.yml`, and how it gates a merge |
+| [GitHub repo settings](docs/github.md) | Branch protection as config: the rulesets in `config/branchset_rules.yaml`, applied with good-utils' `gh_ruleset.sh` |
 | [Forks](docs/fork.md) | Fork the repo from `bootstrap.sh`, and `/gu:fork-sync` to pull the original's changes into your fork or send yours back, always through PRs |
 | [Worktree flow](docs/worktree-flow.md) | Create a worktree, work in it, PR, merge and clean up; for Claude Code, Cursor and VS Code users |
 | [Customize](docs/customize.md) | Which file to edit to make it yours, and what to change first |
@@ -105,32 +104,29 @@ keeping this one as a git submodule, and audits that pin with `gu pins`.
 | Path | Contents |
 |---|---|
 | `env.sh` | The one file your shell sources |
-| `env.conf` | Where the repo lives (`ENV_REPO`, `ENV_BRANCH`, `ENV_UPSTREAM`): the one place to change when you fork |
+| `config/` | Everything you edit to configure env: `env.conf` (where the repo lives, `ENV_REPO`, `ENV_BRANCH`, `ENV_UPSTREAM`, and the `DOTFILE_*` globs; the one place to change when you fork), `install.yaml` (which files setup copies into your home directory), `gu.yaml` (where the gu package comes from and the release CI is pinned to), `identities.yaml` (who may author commits) and `branchset_rules.yaml` (the rulesets, [GitHub repo settings](docs/github.md)) |
 | `bootstrap.sh` | Entry point: asks for `WORK`, fetches the repo, runs `setup-env.sh` |
 | `setup-env.sh` | The installer: pre-commit hook, shell rc, SSH, Claude Code, Cursor, dotfiles, tools and shortcuts |
-| `config/` | `install.yaml`: which files setup copies into your home directory |
-| `gu.yaml` | Where the gu package comes from, and the release CI is pinned to |
-| `gh/` | GitHub repo settings as config: `branchset_rules.yaml` (the rulesets, [GitHub repo settings](docs/github.md)) and `workflows/claude.yml`, the caller a repo copies to turn on [Claude pull request review](docs/claude-review.md) |
+| `skel/` | What is copied into your home directory: `dotfiles/`, `ssh/`, `claude/` and `cursor/`, one row each below |
 | `tools/` | `install.sh` orchestrator + `install_<name>.sh` per tool (macOS and Linux), each able to install, update or reinstall; shell: `env-install`, `pydev-install`. `install_aihero_scripts.sh` is the outsider: it installs five AI Hero skills into another repo, not onto this machine ([Tools](docs/setup.md#tools)) |
-| `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network, except `check-common-drift.sh`, which clones [good-utils](https://github.com/amit-varde/good-utils) (or reads the checkout named by `GOOD_UTILS_DIR`) and keeps the shared functions of `lib/common.bash` identical there. `check-helper-drift.sh` keeps `bootstrap.sh` honest, `test-check-common-drift.sh` covers where the good-utils copy comes from; the rest cover the tool manifest, the Claude skill copies, `test-install-files.sh` (setup copies files and links nothing), `test-gu-pkg.sh` (env finds the published `gu`, and a missing scanner refuses a commit), `test-dotfile-include.sh` (the dotfile-variant block, under bash, zsh and tcsh), `test-prompt.sh` (the prompt's colour escaping, in both dialects and in real interactive shells through a pty), `test-yaml-subset.sh` (the one yaml parser, with and without lists), `test-blocklist-worktree.sh` (one blocklist per repo: the fallback from a linked worktree to the main checkout, that a worktree's own list wins, that another repo cannot borrow it, and that a skipped category is announced on both output paths), `test-claude-rules-link.sh` (the optional model-routing rule: off unless asked for, the copy as the on/off switch, `claude/rules/` never tracked, and each state reported by `env-doctor`), `test-gh-ruleset.sh` and `test-gh-pr-template.sh` (the ruleset payloads and the pull request templates), `test-install-aihero-scripts.sh` (five AI Hero skills into another repo, with a fake `npx`), the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
+| `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network, except `check-common-drift.sh`, which clones [good-utils](https://github.com/amit-varde/good-utils) (or reads the checkout named by `GOOD_UTILS_DIR`) and keeps the shared functions of `lib/common.bash` identical there. `check-helper-drift.sh` keeps `bootstrap.sh` honest, `test-check-common-drift.sh` covers where the good-utils copy comes from; the rest cover the tool manifest, the Claude skill copies, `test-install-files.sh` (setup copies files and links nothing), `test-gu-pkg.sh` (env finds the published `gu`, and a missing scanner refuses a commit), `test-dotfile-include.sh` (the dotfile-variant block, under bash, zsh and tcsh), `test-prompt.sh` (the prompt's colour escaping, in both dialects and in real interactive shells through a pty), `test-yaml-subset.sh` (the one yaml parser, with and without lists), `test-claude-rules-link.sh` (the optional model-routing rule: off unless asked for, the copy as the on/off switch, `claude/rules/` never tracked, and each state reported by `env-doctor`), `test-ruleset.sh` (env's own ruleset file), `test-install-gu.sh` (the gu installer, with a fake `brew` and `claude`), `test-install-aihero-scripts.sh` (five AI Hero skills into another repo, with a fake `npx`), the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
 | `bin/` | Commands, on `PATH` |
-| `lib/` | Shell modules (`init-*.bash` load automatically, `init-prompt.bash` among them) and shared libraries: `common.bash`, `install-files.bash` (copies files into your home directory), `gu-pkg.bash` (finds the installed gu package), `yaml-subset.bash` (the one yaml parser) |
-| `alias` | Aliases and small functions |
+| `lib/` | Shell modules (`init-*.bash` load automatically, `init-prompt.bash` among them), `aliases.bash` (aliases and small functions, sourced last) and shared libraries: `common.bash`, `install-files.bash` (copies files into your home directory), `gu-pkg.bash` (finds the installed gu package), `yaml-subset.bash` (the one yaml parser) |
 | `scripts/` | The publishing side: `export-*` scrubbers and `install-ssh-keys.sh`; `fetch-gu.sh` (the scanners for CI) and `shell-files.sh` (what CI lints) |
-| `ssh/` | Shared SSH config installed into `~/.ssh`: `config` (an explicit index) and `config.d/` (one file per host, plaintext git-ignored, `*.conf.gpg` published) |
-| `.ssh/` | Repo-side SSH material: `keys/*.pub` published on purpose, and `perms.sh` |
-| `dotfiles/` | `zshrc`, `bashrc`, `cshrc`, `vimrc` and `gitconfig.template`. The installed copies also carry a generated block that sources your own `~/.alias*`-style files (`DOTFILE_*` in `env.conf`) |
-| `cursor/` | Shared Cursor settings and extension list (`cursor-sync` applies them) |
-| `claude/` | Claude Code user settings, Code Mode default, and skills (copied into `~/.claude`; see [Claude Code](docs/claude-code.md)) |
+| `skel/ssh/` | Shared SSH config installed into `~/.ssh`: `config` (an explicit index), `config.d/` (one file per host, plaintext git-ignored, `*.conf.gpg` published), `pubkeys/*.pub` published on purpose, and `perms.sh` |
+| `skel/dotfiles/` | `zshrc`, `bashrc`, `cshrc`, `vimrc` and `gitconfig.template`. The installed copies also carry a generated block that sources your own `~/.alias*`-style files (`DOTFILE_*` in `config/env.conf`) |
+| `skel/cursor/` | Shared Cursor settings and extension list (`cursor-sync` applies them) |
+| `skel/claude/` | Claude Code user settings, Code Mode default, and skills (copied into `~/.claude`; see [Claude Code](docs/claude-code.md)) |
 | `docs/` | These docs |
+| `.github/` | CI, the reusable [Claude pull request review](docs/claude-review.md) workflow, and `caller-templates/`, the file a repo copies to turn it on |
 
 ## Privacy rules baked in
 
 - Private keys are not stored in this repo. `scripts/install-ssh-keys.sh` reads them from 1Password and writes `~/.ssh/id_<type>`, matching by fingerprint and refusing a mismatch. The scan fails on key headers.
-- Host-specific SSH config is edited in `ssh/config.d/` and published only as `*.conf.gpg`. Plaintext `*.conf` is git-ignored. Your plaintext host files live in `~/.ssh/config.d/`, outside the repo.
+- Host-specific SSH config is edited in `skel/ssh/config.d/` and published only as `*.conf.gpg`. Plaintext `*.conf` is git-ignored. Your plaintext host files live in `~/.ssh/config.d/`, outside the repo.
 - Prefer a fresh key per employer/account (`ssh-keygen -t ed25519 -C ""`): one public key reused everywhere lets anyone correlate your accounts.
 - Credentials belong in a secrets manager or the OS keychain, not in rc files or `settings.json` `env`.
 - Never copy: `~/.claude.json`, `.credentials*`, `projects/`, `history`, `todos/`, `shell-snapshots/`, `statsig/`, MCP configs containing tokens.
 - Machine- and employer-specific shell settings go in `~/.zshrc.local`, `~/.bashrc.local` or `~/.cshrc.local`, which the committed rc files source and which are never committed.
-- Your own dotfile variants — `~/.alias`, `~/.aliases`, `~/.alias.local`, `~/.company.alias`, `~/.exports`, `~/.functions`, `~/.path` — are sourced by the installed rc files from the `DOTFILE_*` globs in `env.conf` ([details](docs/setup.md#your-own-dotfile-variants)).
+- Your own dotfile variants — `~/.alias`, `~/.aliases`, `~/.alias.local`, `~/.company.alias`, `~/.exports`, `~/.functions`, `~/.path` — are sourced by the installed rc files from the `DOTFILE_*` globs in `config/env.conf` ([details](docs/setup.md#your-own-dotfile-variants)).
 - Per-employer git identity: use `[includeIf "gitdir:~/work/<employer>/"] path = ~/.gitconfig-<employer>` instead of one global email.

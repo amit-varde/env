@@ -12,7 +12,7 @@ plugin from [good-utils](https://github.com/amit-varde/good-utils), installed by
 `~/.claude/skills`, so Cursor does not see them; in Cursor, run the `gu` command.
 
 Shared **user** settings (permissions, sandbox, [Code Mode](claude-code.md) default)
-live in `claude/settings.json`, not in individual skills. That file also enables the
+live in `skel/claude/settings.json`, not in individual skills. That file also enables the
 `gu@gu` plugin.
 
 
@@ -33,16 +33,16 @@ The `gu` plugin's skills, grouped by the job they do:
 The plugin's own list is in
 [good-utils](https://github.com/amit-varde/good-utils/tree/main/plugins/gu/skills).
 
-`setup-env.sh` copies every folder of `claude/skills/` that contains a
+`setup-env.sh` copies every folder of `skel/claude/skills/` that contains a
 `SKILL.md`, and every **helper kit**: a folder without one that skills run by
 path, marked by a `CONVENTIONS.md` or a `bin/` folder (the repo ships none
 today). `env-doctor` checks that each skill has `name` and `description` front
 matter and that the copies are not older than the repo's. Re-run
 `./setup-env.sh --only claude` after changing a skill. A file that leaves the
 repo leaves `~/.claude` too, unless you edited it, and dead links to skills the
-repo no longer has are removed. `claude/skills/synced/` is managed by your
+repo no longer has are removed. `skel/claude/skills/synced/` is managed by your
 Claude account, not by this repo, so it is left alone.
 
-To add one here: create `claude/skills/<name>/SKILL.md` with `name` and
+To add one here: create `skel/claude/skills/<name>/SKILL.md` with `name` and
 `description` front matter. It appears as `/<name>` in new sessions. A git or
 GitHub skill belongs in good-utils instead.

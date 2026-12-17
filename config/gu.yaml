@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# File: env/gu.yaml
+# File: env/config/gu.yaml
 # Description: Where the published gu package (good-utils) comes from.
 # -----------------------------------------------------------------------------
 # gu (the git utils, env-scan and the other generic tools, and the /gu:* Claude

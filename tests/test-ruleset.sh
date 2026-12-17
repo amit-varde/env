@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env/tests/test-ruleset.sh
-# Description: gh/branchset_rules.yaml protects the trunk, and names checks
+# Description: config/branchset_rules.yaml protects the trunk, and names checks
 #              that CI really reports.
 # -----------------------------------------------------------------------------
 # env keeps its own ruleset file; the tool that applies it, gh_ruleset.sh,
@@ -40,7 +40,7 @@ check() {
   else echo "  FAIL $1"; fail=$((fail + 1)); fi
 }
 
-F="$REPO/gh/branchset_rules.yaml"
+F="$REPO/config/branchset_rules.yaml"
 # show NAME [FILE] -> the JSON payload for one ruleset.
 show() { "$SH" --conf "${2:-$F}" --show "$1"; }
 # ask JSON PYTHON_EXPRESSION -> the expression's value, over d (the payload)

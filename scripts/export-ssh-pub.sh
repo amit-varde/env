@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env/scripts/export-ssh-pub.sh
-# Description: Copy ONLY public keys from ~/.ssh into the repo's ssh/pubkeys/
+# Description: Copy ONLY public keys from ~/.ssh into the repo's skel/ssh/pubkeys/
 # -----------------------------------------------------------------------------
-# Each key becomes ssh/pubkeys/<user>.<host>.<label>.pub:
+# Each key becomes skel/ssh/pubkeys/<user>.<host>.<label>.pub:
 #
 #   <user>   your login name ($USER, or --user)
 #   <host>   the short hostname (hostname -s, or --host)
 #   <label>  the source file's basename  (~/.ssh/id_rsa.pub -> id_rsa)
 #
 # so ~/.ssh/id_rsa.pub on host mbp for user amit lands at
-# ssh/pubkeys/amit.mbp.id_rsa.pub. The name says which machine holds the
+# skel/ssh/pubkeys/amit.mbp.id_rsa.pub. The name says which machine holds the
 # matching private key, which the old <label>-<alg> names did not.
 #
 # The comment INSIDE each file is replaced by that same stem, so an original
@@ -52,7 +52,7 @@ set -u
 # shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
-OUT="$ROOT/ssh/pubkeys"
+OUT="$ROOT/skel/ssh/pubkeys"
 SSH_HOME="${SSH_PUB_HOME:-$HOME/.ssh}"
 USER_FIELD="${SSH_PUB_USER:-${USER:-}}"
 HOST_FIELD="${SSH_PUB_HOST:-}"
@@ -150,13 +150,13 @@ for pub in "${srcs[@]:-}"; do
     fi
 
     if [ "$DRY" -eq 1 ]; then
-        echo "[dry-run] $state ssh/pubkeys/$stem.pub   <- $pub"
+        echo "[dry-run] $state skel/ssh/pubkeys/$stem.pub   <- $pub"
         n=$((n + 1))
         continue
     fi
 
     if [ "$state" = unchanged ]; then
-        echo "unchanged ssh/pubkeys/$stem.pub"
+        echo "unchanged skel/ssh/pubkeys/$stem.pub"
         n=$((n + 1))
         continue
     fi
@@ -169,7 +169,7 @@ for pub in "${srcs[@]:-}"; do
     fi
     chmod 644 "$dst"
     n=$((n + 1))
-    echo "$state ssh/pubkeys/$stem.pub   <- $pub   fingerprint: $(ssh-keygen -lf "$dst" 2>/dev/null | awk '{print $2}')"
+    echo "$state skel/ssh/pubkeys/$stem.pub   <- $pub   fingerprint: $(ssh-keygen -lf "$dst" 2>/dev/null | awk '{print $2}')"
 done
 
 [ "$n" -gt 0 ] || echo "no public keys found in $SSH_HOME"

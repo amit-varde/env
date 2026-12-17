@@ -150,7 +150,7 @@ for raw in "${DIRS[@]}"; do
         printf 'exec %q %s--yes %q\n' "$CURSOR_IDE" "${CURSOR_SHORTCUT_ARGS:+$CURSOR_SHORTCUT_ARGS }" "$target"
     } > "$app/Contents/MacOS/launch"
     chmod +x "$app/Contents/MacOS/launch"
-    icon="$BU/cursor/icons/$CURSOR_SHORTCUT_MODE.jpg"
+    icon="$BU/skel/cursor/icons/$CURSOR_SHORTCUT_MODE.jpg"
     [ -f "$icon" ] || { err "Icon not found: $icon"; exit 1; }
     mkdir -p "$app/Contents/Resources"
     jpeg_to_icns "$icon" "$app/Contents/Resources/AppIcon.icns" || { err "Could not build an icon from $icon"; exit 1; }

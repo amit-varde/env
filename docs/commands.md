@@ -38,7 +38,7 @@ and `install_<name>.sh`). After you source `env.sh`, use the shell functions
 `env-install` and `pydev-install` (see [Shell](shell.md#install-helpers-tools--alias)
 and [Tools](setup.md#tools)).
 
-Names marked *alias* are defined in `alias`, so they work in your interactive
+Names marked *alias* are defined in `lib/aliases.bash`, so they work in your interactive
 shell but not inside scripts; call the real command there. `bin/` holds no
 symlinks.
 

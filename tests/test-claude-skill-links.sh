@@ -38,12 +38,12 @@ build_repo() {
   cp -R "$SRC/." "$CLONE/" || return 1
   rm -rf "$CLONE/.git" "$CLONE/.claude" || return 1
   local s
-  mkdir -p "$CLONE/claude/skills/kit-common/bin" || return 1
-  echo "# conventions" > "$CLONE/claude/skills/kit-common/CONVENTIONS.md"
-  printf '#!/bin/sh\necho kit\n' > "$CLONE/claude/skills/kit-common/bin/kit"
+  mkdir -p "$CLONE/skel/claude/skills/kit-common/bin" || return 1
+  echo "# conventions" > "$CLONE/skel/claude/skills/kit-common/CONVENTIONS.md"
+  printf '#!/bin/sh\necho kit\n' > "$CLONE/skel/claude/skills/kit-common/bin/kit"
   for s in kit-push kit-auth; do
-    mkdir -p "$CLONE/claude/skills/$s" || return 1
-    printf -- '---\nname: %s\ndescription: fixture\n---\n' "$s" > "$CLONE/claude/skills/$s/SKILL.md"
+    mkdir -p "$CLONE/skel/claude/skills/$s" || return 1
+    printf -- '---\nname: %s\ndescription: fixture\n---\n' "$s" > "$CLONE/skel/claude/skills/$s/SKILL.md"
   done
   git -C "$CLONE" init -q || return 1
   git -C "$CLONE" add -A || return 1
@@ -72,7 +72,7 @@ check "kit-common is a real folder, not a link" '[ -d "$SK/kit-common" ] && [ ! 
 check "the path the skills call exists" '[ -f "$SK/kit-common/bin/kit" ] && [ -f "$SK/kit-common/CONVENTIONS.md" ]'
 check "~/.claude/skills/kit-common/bin/kit runs" 'sh "$SK/kit-common/bin/kit" >/dev/null 2>&1'
 missing=""
-for d in "$MAIN"/claude/skills/*/; do
+for d in "$MAIN"/skel/claude/skills/*/; do
   d="${d%/}"; [ -f "$d/SKILL.md" ] || continue
   [ -f "$SK/$(basename "$d")/SKILL.md" ] || missing="$missing $(basename "$d")"
 done
@@ -81,8 +81,8 @@ check "nothing under ~/.claude/skills is a link" '[ -z "$(find "$SK" -type l)" ]
 # synced/ and other app folders (no SKILL.md, no CONVENTIONS.md, no bin/) stay out.
 mkdir -p "$T/synced/some-skill"
 kind_of() { BU="$REPO" bash -c 'source "$BU/lib/common.bash"; claude_skill_kind "$1"' _ "$1"; }
-check "claude_skill_kind: SKILL.md folder is a skill" '[ "$(kind_of "$REPO/claude/skills/kit-push")" = skill ]'
-check "claude_skill_kind: kit-common is a helper" '[ "$(kind_of "$REPO/claude/skills/kit-common")" = helper ]'
+check "claude_skill_kind: SKILL.md folder is a skill" '[ "$(kind_of "$REPO/skel/claude/skills/kit-push")" = skill ]'
+check "claude_skill_kind: kit-common is a helper" '[ "$(kind_of "$REPO/skel/claude/skills/kit-common")" = helper ]'
 check "claude_skill_kind: an app folder like synced/ is neither" '[ -z "$(kind_of "$T/synced")" ]'
 
 echo "env-doctor"

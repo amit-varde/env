@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env/scripts/fetch-gu.sh
-# Description: Put the released gu package of gu.yaml where CI can run it
+# Description: Put the released gu package of config/gu.yaml where CI can run it
 # -----------------------------------------------------------------------------
 # CI has no Homebrew install of gu, and env's secret gate, identity gate and
 # release tests run the published tools. This clones good-utils at ci.ref of
-# gu.yaml and, under GitHub Actions, tells the later steps about it: GU_PKG_DIR
+# config/gu.yaml and, under GitHub Actions, tells the later steps about it: GU_PKG_DIR
 # (read by lib/gu-pkg.bash) and the two bin folders on PATH.
 #
 # Usage: scripts/fetch-gu.sh DIR     # DIR must not exist yet
@@ -27,7 +27,7 @@ source "$REPO/lib/gu-pkg.bash"
 
 url="$(gu_pkg_conf ci.repo_url)"
 ref="$(gu_pkg_conf ci.ref)"
-[ -n "$url" ] && [ -n "$ref" ] || die "fetch-gu: gu.yaml needs ci.repo_url and ci.ref"
+[ -n "$url" ] && [ -n "$ref" ] || die "fetch-gu: config/gu.yaml needs ci.repo_url and ci.ref"
 
 GIT_TERMINAL_PROMPT=0 git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$ref" "$url" "$dir" \
     || { rm -rf "$dir"; die "fetch-gu: could not clone $url at $ref"; }

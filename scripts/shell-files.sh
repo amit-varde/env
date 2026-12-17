@@ -8,7 +8,7 @@
 # for itself what a shell file is; the shellcheck step walked a hand-maintained
 # list of directories. Three tracked files fell down the gap between them and
 # were parsed but never linted: `alias`, `.ssh/perms.sh` and a hook under
-# claude/skills. Both steps now ask this
+# skel/claude/skills. Both steps now ask this
 # script, so a shell file added anywhere is linted with no list to update.
 #
 # A tracked file is a shell file when it says so itself, in one of three ways:
@@ -73,20 +73,20 @@ is_excluded() { # path -> 0 when it must not be linted
     case "$1" in
         # tcsh. It has no functions and env.sh refuses any shell but bash and
         # zsh, so nothing in this repo ever parses it as POSIX shell.
-        dotfiles/cshrc) return 0 ;;
+        skel/dotfiles/cshrc) return 0 ;;
         # vim script.
-        dotfiles/vimrc) return 0 ;;
+        skel/dotfiles/vimrc) return 0 ;;
         # zsh. shellcheck has no zsh dialect, so the only way to lint this is
         # to check it as bash -- a wrong-dialect check that passes today only
         # because the file happens to avoid zsh-only syntax, and that would
         # reject the next `${(j:,:)...}` or `zstyle` someone adds. The right
         # gate for it is `zsh -n`, which tests/test-env-load.sh already runs
         # over every file a login sources, this one included.
-        dotfiles/zshrc) return 0 ;;
+        skel/dotfiles/zshrc) return 0 ;;
         # Parsed, never sourced: lib/common.bash reads it with sed as KEY=value
         # lines (env_conf_get) precisely so a config file cannot run commands.
         # Linting it as shell would assert the opposite of its contract.
-        env.conf) return 0 ;;
+        config/env.conf) return 0 ;;
         # awk.
         *.awk) return 0 ;;
     esac
@@ -98,7 +98,7 @@ is_excluded() { # path -> 0 when it must not be linted
 # file" means here.
 dialect_of() { # path -> prints bash|sh|<directive dialect>
     local f="$1" head10 first directive
-    # The tree carries binary files (cursor/icons/*.jpg), and every tracked file
+    # The tree carries binary files (skel/cursor/icons/*.jpg), and every tracked file
     # reaches this function. NULs are therefore stripped BEFORE the command
     # substitution captures anything: bash 4.4 and later print "command
     # substitution: ignored null byte in input" on stderr once per NUL, while
@@ -119,7 +119,7 @@ dialect_of() { # path -> prints bash|sh|<directive dialect>
     esac
     # `# shellcheck shell=X`, anywhere in those first 10 lines. First one wins.
     # LC_ALL=C on the seds too, for the same reason it is on the head and tr
-    # above: a tracked binary file (cursor/icons/*.jpg) reaches here, and BSD sed
+    # above: a tracked binary file (skel/cursor/icons/*.jpg) reaches here, and BSD sed
     # under a UTF-8 locale fails an invalid multibyte sequence with
     # "sed: RE error: illegal byte sequence" on stderr. GNU sed does not, and a
     # developer whose shell is LC_CTYPE=C does not see it either, which is how

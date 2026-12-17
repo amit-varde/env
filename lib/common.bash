@@ -472,14 +472,14 @@ env_conf_get() {
 }
 
 # =============================================================================
-# Dotfile variants in $HOME (DOTFILE_* in env.conf)
+# Dotfile variants in $HOME (DOTFILE_* in config/env.conf)
 # =============================================================================
 # Your own ~/.alias, ~/.aliases, ~/.alias.local, ~/.company.alias, ~/.exports,
 # ~/.functions and so on. The installed rc files source them from a marked
 # block that do_dotfiles writes; nothing here runs at login. See env.conf for
 # the globs and why each default is what it is.
 #
-# State: the globs live in env.conf (one source of truth) and are BAKED into
+# State: the globs live in config/env.conf (one source of truth) and are BAKED into
 # the block in each installed rc file. So the rc files stay portable, and the
 # way to roll out a pattern change is `setup-env.sh --only dotfiles`, which
 # rewrites the block in place. Nothing else mutates it.
@@ -487,6 +487,14 @@ env_conf_get() {
 DOTFILE_FAMILIES="DOTFILE_ALIAS DOTFILE_PROFILE DOTFILE_ENV DOTFILE_FUNCTIONS"
 DOTFILE_BEGIN="# >>> env dotfiles (setup-env.sh) >>>"
 DOTFILE_END="# <<< env dotfiles (setup-env.sh) <<<"
+
+# env_ssh_src REPO -> the folder of REPO that holds its shared SSH config:
+# skel/ssh, or ssh/ for a repo that layers its own config over env and for a
+# checkout from before skel/.
+env_ssh_src() {
+    if [ ! -f "$1/skel/ssh/config" ] && [ -f "$1/ssh/config" ]; then printf '%s/ssh\n' "$1"
+    else printf '%s/skel/ssh\n' "$1"; fi
+}
 
 # dotfile_conf_file -> the env.conf these functions read.
 # setup-env.sh sets ENV_CONF; every other caller (bin/env-doctor,
@@ -502,7 +510,7 @@ dotfile_conf_file() {
     if [ -n "${ENV_CONF:-}" ] && [ -f "$ENV_CONF" ]; then printf '%s' "$ENV_CONF"; return 0; fi
     local d
     d="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)" || return 0
-    [ -f "$d/env.conf" ] && printf '%s' "$d/env.conf"
+    [ -f "$d/config/env.conf" ] && printf '%s' "$d/config/env.conf"
     return 0
 }
 
@@ -671,7 +679,7 @@ dotfile_block() {
 dotfile_block_quote_ok() {
     case "$1" in
         *'"'*|*"'"*|*'`'*|*'$'*|*';'*|*'&'*|*'|'*|*'('*|*')'*|*'<'*|*'>'*|*'\'*|*'#'*)
-            warn "dotfiles: ignoring glob '$1' from env.conf (it contains a shell metacharacter)"
+            warn "dotfiles: ignoring glob '$1' from config/env.conf (it contains a shell metacharacter)"
             return 1 ;;
     esac
     return 0
@@ -999,7 +1007,7 @@ do_hooks() {
 
 # The pre-commit hook's text. A function so do_hooks can compare what is on
 # disk with what it would write, and so stay idempotent. The folders it looks
-# in besides PATH are bin_dirs of gu.yaml, written into the hook.
+# in besides PATH are bin_dirs of config/gu.yaml, written into the hook.
 hook_body() {
     local root dirs="" dir
     root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -1113,8 +1121,10 @@ do_ssh() {
     step "SSH config"
     need_checkout || return 0
     need_installer || return 0
-    if [ ! -f "$ENV_DIR/ssh/config" ]; then
-        warn "$ENV_DIR/ssh/config not found; skipping SSH."
+    local ssh_src
+    ssh_src="$(env_ssh_src "$ENV_DIR")"
+    if [ ! -f "$ssh_src/config" ]; then
+        warn "$ssh_src/config not found; skipping SSH."
         return 0
     fi
     confirm "Set up SSH config?" Y || return 0
@@ -1123,7 +1133,7 @@ do_ssh() {
     ssh_install "$ENV_DIR" "$HOME/.ssh" || { warn "SSH config was not installed (see above)."; return 0; }
     install_step ssh managed
 
-    # Your own settings live only in ~/.ssh; ssh/config Includes them first, so they win.
+    # Your own settings live only in ~/.ssh; skel/ssh/config Includes them first, so they win.
     local USER_CONF="$HOME/.ssh/config.d/local.conf"
     if [ -f "$USER_CONF" ]; then
         ok "$USER_CONF exists; leaving it alone"
@@ -1137,7 +1147,7 @@ do_ssh() {
         KEY="$(ask 'SSH private key for your remote hosts' "$DEF_KEY")"
         # The layout of local.conf lives in the env-ssh skill's script; reuse it.
         ENV_SSH_ENV_DIR="$ENV_DIR" ENV_SSH_SSH_HOME="$HOME/.ssh" \
-            bash "$ENV_DIR/claude/skills/env-ssh/scripts/env-ssh.sh" user-conf --user "$REMOTE_USER" --key "$KEY" --apply \
+            bash "$ENV_DIR/skel/claude/skills/env-ssh/scripts/env-ssh.sh" user-conf --user "$REMOTE_USER" --key "$KEY" --apply \
             && { ok "Wrote $USER_CONF"; setup_log "SSH wrote $USER_CONF"; }
         [ -f "${KEY/#\~/$HOME}" ] || warn "$KEY does not exist yet. Create one with: ssh-keygen -t ed25519 -C ''"
     fi
@@ -1159,15 +1169,16 @@ gpg_decrypt_to() {
     fi
 }
 
-# Decrypt every published ssh/config.d/*.conf.gpg into ~/.ssh/config.d. The .gpg
+# Decrypt every published skel/ssh/config.d/*.conf.gpg into ~/.ssh/config.d. The .gpg
 # file is what the repo publishes; the plaintext never lands in the checkout.
 # Fails closed: a bad passphrase leaves no partial file behind.
 #
-# Remember that ssh/config is an explicit index. A decrypted file does nothing
-# until ssh/config has an "Include config.d/<name>" line for it.
+# Remember that skel/ssh/config is an explicit index. A decrypted file does nothing
+# until skel/ssh/config has an "Include config.d/<name>" line for it.
 ssh_decrypt_hosts() {
-    local enc dst name tmp found=0
-    for enc in "$ENV_DIR"/ssh/config.d/*.conf.gpg; do
+    local enc dst name tmp found=0 ssh_src
+    ssh_src="$(env_ssh_src "$ENV_DIR")"
+    for enc in "$ssh_src"/config.d/*.conf.gpg; do
         [ -e "$enc" ] || continue
         found=1
         name="$(basename "${enc%.gpg}")"
@@ -1197,8 +1208,8 @@ ssh_decrypt_hosts() {
                 mv "$tmp" "$dst" && chmod 600 "$dst" \
                     && { ok "Wrote $dst"; setup_log "SSH decrypted ${enc#$ENV_DIR/} -> $dst"; }
             fi
-            grep -qsE "^[[:space:]]*Include[[:space:]]+config\.d/$name([[:space:]]|$)" "$ENV_DIR/ssh/config" \
-                || warn "ssh/config has no 'Include config.d/$name' line, so ssh will not read it."
+            grep -qsE "^[[:space:]]*Include[[:space:]]+config\.d/$name([[:space:]]|$)" "$ssh_src/config" \
+                || warn "${ssh_src#"$ENV_DIR"/}/config has no 'Include config.d/$name' line, so ssh will not read it."
         else
             rm -f "$tmp"
             warn "Could not decrypt ${enc#$ENV_DIR/} (wrong passphrase?). Nothing was written."
@@ -1212,18 +1223,18 @@ ssh_decrypt_hosts() {
 # ~/.ssh/authorized_keys so this machine accepts logins signed by them.
 # Off by default: it grants access, so it should never be a side effect.
 #
-# ssh/pubkeys/ is the one place exported public keys live; scripts/export-ssh-pub.sh
-# writes it. Keys under ssh/*.pub are a different thing: per-machine, git-ignored,
+# skel/ssh/pubkeys/ is the one place exported public keys live; scripts/export-ssh-pub.sh
+# writes it. Keys under skel/ssh/*.pub are a different thing: per-machine, git-ignored,
 # adopted by the env-ssh skill, and deliberately NOT authorized from here.
 ssh_authorize_keys() {
     [ "${AUTH_KEYS:-0}" -eq 1 ] || return 0
     local AK="$HOME/.ssh/authorized_keys" k blob n=0
     local -a pubs=()
-    for k in "$ENV_DIR"/ssh/pubkeys/*.pub; do [ -e "$k" ] && pubs+=("$k"); done
-    [ "${#pubs[@]}" -gt 0 ] || { warn "No ssh/pubkeys/*.pub to authorize. Create them with scripts/export-ssh-pub.sh"; return 0; }
+    for k in "$(env_ssh_src "$ENV_DIR")"/pubkeys/*.pub; do [ -e "$k" ] && pubs+=("$k"); done
+    [ "${#pubs[@]}" -gt 0 ] || { warn "No skel/ssh/pubkeys/*.pub to authorize. Create them with scripts/export-ssh-pub.sh"; return 0; }
     # Default Y: you already opted in with --authorize-keys, and `confirm ... N`
     # would make the flag a no-op under -y.
-    confirm "Append ${#pubs[@]} public key(s) from ssh/pubkeys/ to $AK? This grants login to whoever holds the matching private keys." Y || {
+    confirm "Append ${#pubs[@]} public key(s) from skel/ssh/pubkeys/ to $AK? This grants login to whoever holds the matching private keys." Y || {
         ok "Skipped authorized_keys."; return 0; }
     touch "$AK" 2>/dev/null || { warn "Cannot write $AK."; return 0; }
     for k in "${pubs[@]}"; do
@@ -1245,7 +1256,7 @@ ssh_authorize_keys() {
 # is then copied into the repo through it.
 claude_home_real() {
     local home="$HOME/.claude"
-    if [ -L "$home" ] && link_is_env "$home" "$ENV_DIR/claude"; then
+    if [ -L "$home" ] && link_is_env "$home" "$ENV_DIR/skel/claude"; then
         if confirm "~/.claude is a link to $(readlink "$home"). Make it a real folder holding the same files? (Quit Claude Code first.)" N; then
             install_unlink_dir "$home"
         else
@@ -1261,7 +1272,7 @@ do_claude() {
     step "Claude Code settings and skills"
     need_checkout || return 0
     need_installer || return 0
-    # Copies of claude/settings.json, claude/skills/ and the optional rule
+    # Copies of skel/claude/settings.json, skel/claude/skills/ and the optional rule
     # (config/install.yaml). The gu skills are not here: they come from the gu
     # plugin (the gu step).
     local CLAUDE_HOME="$HOME/.claude"
@@ -1273,10 +1284,10 @@ do_claude() {
 
     # A starter for your own working preferences. Only when you have none, and only if you
     # say yes (default no), so it never changes how Claude behaves on an existing machine.
-    local TPL="$ENV_DIR/claude/CLAUDE.md.example"
+    local TPL="$ENV_DIR/skel/claude/CLAUDE.md.example"
     if [ -f "$TPL" ] && [ ! -e "$CLAUDE_HOME/CLAUDE.md" ] && [ ! -L "$CLAUDE_HOME/CLAUDE.md" ]; then
         if confirm "Install a starter ~/.claude/CLAUDE.md (your working preferences for Claude; edit it afterwards)?" N; then
-            mkdir -p "$CLAUDE_HOME" && cp "$TPL" "$CLAUDE_HOME/CLAUDE.md" && { ok "Installed ~/.claude/CLAUDE.md from claude/CLAUDE.md.example"; setup_log "CLAUDE installed ~/.claude/CLAUDE.md from the example"; }
+            mkdir -p "$CLAUDE_HOME" && cp "$TPL" "$CLAUDE_HOME/CLAUDE.md" && { ok "Installed ~/.claude/CLAUDE.md from skel/claude/CLAUDE.md.example"; setup_log "CLAUDE installed ~/.claude/CLAUDE.md from the example"; }
         fi
     fi
 
@@ -1296,14 +1307,14 @@ do_gu() {
 
 # Skill links that setup-env.sh made into this repo and that now point at
 # nothing, such as the gu-* skills that moved to the gu plugin. Only a dangling
-# link whose target is under claude/skills of this repo is removed.
+# link whose target is under this repo's skills folder, old or new, is removed.
 claude_prune_skill_links() {
     local skills="$1" link target
     for link in "$skills"/*; do
         [ -L "$link" ] && [ ! -e "$link" ] || continue
         target="$(readlink "$link")"
         case "$target" in
-            "$ENV_LINK_DIR/claude/skills/"*)
+            "$ENV_LINK_DIR/claude/skills/"*|"$ENV_LINK_DIR/skel/claude/skills/"*)
                 rm -f "$link" && { ok "Removed the dead skill link $link"; setup_log "UNLINK $link (was -> $target)"; } ;;
         esac
     done
@@ -1377,7 +1388,7 @@ EOF
     else
         info "No dotfile variants in $HOME yet. Create ~/.alias (or ~/.exports, ~/.functions ...) and it is picked up."
     fi
-    [ "$n_skip" -eq 0 ] || info "Patterns live in DOTFILE_* in $ENV_DIR/env.conf; re-run --only dotfiles after editing them."
+    [ "$n_skip" -eq 0 ] || info "Patterns live in DOTFILE_* in $ENV_DIR/config/env.conf; re-run --only dotfiles after editing them."
 }
 
 do_dotfiles() {
@@ -1396,12 +1407,12 @@ do_dotfiles() {
 
     # gitconfig: written once from the template, never edited afterwards. Needs your
     # identity, so it is skipped without a terminal (-y).
-    local GITCFG="$HOME/.gitconfig" TPL="$ENV_DIR/dotfiles/gitconfig.template" GN GE
+    local GITCFG="$HOME/.gitconfig" TPL="$ENV_DIR/skel/dotfiles/gitconfig.template" GN GE
     if [ ! -f "$TPL" ]; then
         warn "$TPL not found; skipping git."
     elif [ -e "$GITCFG" ] || [ -L "$GITCFG" ]; then
-        ok "~/.gitconfig exists; leaving it alone (dotfiles/gitconfig.template shows per-employer includeIf)"
-    elif confirm "Create ~/.gitconfig from dotfiles/gitconfig.template (asks your name and email)?" N; then
+        ok "~/.gitconfig exists; leaving it alone (skel/dotfiles/gitconfig.template shows per-employer includeIf)"
+    elif confirm "Create ~/.gitconfig from skel/dotfiles/gitconfig.template (asks your name and email)?" N; then
         GN="$(ask 'Your name for git commits' '')"
         GE="$(ask 'Your email for git commits' '')"
         if [ -z "$GN" ] || [ -z "$GE" ]; then
@@ -1621,7 +1632,7 @@ setup_env_main() {
     ENV_CONF=""
     if [ -n "$SETUP_ENTRY" ] && [ -f "$SETUP_ENTRY" ]; then
         _ec_dir="$(cd "$(dirname "$SETUP_ENTRY")" && pwd)"
-        [ -f "$_ec_dir/env.conf" ] && ENV_CONF="$_ec_dir/env.conf"
+        [ -f "$_ec_dir/config/env.conf" ] && ENV_CONF="$_ec_dir/config/env.conf"
         unset _ec_dir
     fi
     _ec_repo="$(env_conf_get ENV_REPO "$ENV_CONF")"

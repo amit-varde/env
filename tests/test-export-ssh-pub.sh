@@ -6,7 +6,7 @@
 # The bug this guards: exported public keys used to live in two places with two
 # naming schemes (.ssh/keys/<label>-<alg>.pub and the git-ignored ssh/*.pub), so
 # a key could be exported and still never reach ~/.ssh/authorized_keys. There is
-# now one destination, ssh/pubkeys/<user>.<host>.<label>.pub, and the name says
+# now one destination, skel/ssh/pubkeys/<user>.<host>.<label>.pub, and the name says
 # which machine holds the matching private key.
 #
 # The script resolves its output directory from its own location, so this runs it
@@ -41,7 +41,7 @@ cp "$REPO/scripts/lib.sh" "$FAKE/scripts/lib.sh"
 # scripts/lib.sh finds the installed gu package through env's libraries.
 cp "$REPO"/lib/*.bash                "$FAKE/lib/"
 S="$FAKE/scripts/export-ssh-pub.sh"
-OUTDIR="$FAKE/ssh/pubkeys"
+OUTDIR="$FAKE/skel/ssh/pubkeys"
 
 export HOME="$T/home"
 mkdir -p "$HOME/.ssh"
@@ -81,8 +81,8 @@ echo "a key is exported under <user>.<host>.<label>"
 run --user amit --host mbp
 check "exit status is 0" "$RC"
 D="$OUTDIR/amit.mbp.id_ed25519.pub"
-check "wrote ssh/pubkeys/amit.mbp.id_ed25519.pub" "$([ -f "$D" ] && echo 0 || echo 1)"
-check "reported it as exported" "$(has "$OUT" "exported ssh/pubkeys/amit.mbp.id_ed25519.pub")"
+check "wrote skel/ssh/pubkeys/amit.mbp.id_ed25519.pub" "$([ -f "$D" ] && echo 0 || echo 1)"
+check "reported it as exported" "$(has "$OUT" "exported skel/ssh/pubkeys/amit.mbp.id_ed25519.pub")"
 check "the label is the source file name" "$(is "$(awk '{print $3}' "$D")" "amit.mbp.id_ed25519")"
 check "the key blob is unchanged" "$(is "$(awk '{print $2}' "$D")" "$(awk '{print $2}' "$ED")")"
 check "the fingerprint survives" "$(is "$(fp "$D")" "$(fp "$ED")")"
@@ -107,8 +107,8 @@ check "it says publishing is a separate step" "$(has "$OUT" "Nothing was staged 
 echo
 echo "re-running is idempotent"
 run --user amit --host mbp
-check "the second run reports unchanged" "$(has "$OUT" "unchanged ssh/pubkeys/amit.mbp.id_ed25519.pub")"
-check "it is not reported as exported again" "$(lacks "$OUT" "exported ssh/pubkeys/amit.mbp.id_ed25519.pub")"
+check "the second run reports unchanged" "$(has "$OUT" "unchanged skel/ssh/pubkeys/amit.mbp.id_ed25519.pub")"
+check "it is not reported as exported again" "$(lacks "$OUT" "exported skel/ssh/pubkeys/amit.mbp.id_ed25519.pub")"
 
 echo
 echo "fields are sanitized, so the three can always be split again"
@@ -134,7 +134,7 @@ before="$(awk '{print $2}' "$OUTDIR/amit.mbp.id_ed25519.pub")"
 rm -f "$HOME/.ssh/id_ed25519" "$ED"
 ssh-keygen -q -t ed25519 -N '' -C 'user@a-private-host.internal' -f "$HOME/.ssh/id_ed25519" </dev/null  # env-scan:ignore - placeholder host, the very thing this test scrubs
 run --user amit --host mbp
-check "it is reported as updated" "$(has "$OUT" "updated ssh/pubkeys/amit.mbp.id_ed25519.pub")"
+check "it is reported as updated" "$(has "$OUT" "updated skel/ssh/pubkeys/amit.mbp.id_ed25519.pub")"
 check "the stored blob changed" "$([ "$(awk '{print $2}' "$OUTDIR/amit.mbp.id_ed25519.pub")" != "$before" ] && echo 0 || echo 1)"
 check "no .bak- file was left behind" "$(is "$(find "$OUTDIR" -name '*.bak*' | wc -l | tr -d ' ')" "0")"
 

@@ -4,7 +4,7 @@
 #
 #   cp ~/.ssh/config.d/host.conf.template ~/.ssh/config.d/<alias>.conf
 #
-# Then add a line to the repo's ssh/config (and run setup-env.sh --only ssh),
+# Then add a line to the repo's skel/ssh/config (and run setup-env.sh --only ssh),
 # which is an explicit index - a file in this directory is inert until it is
 # listed there:
 #
@@ -13,10 +13,10 @@
 #
 # The plaintext stays on your machine. To publish a host, encrypt it:
 #
-#   ./scripts/export-ssh-config.sh      # writes ssh/config.d/<alias>.conf.gpg
+#   ./scripts/export-ssh-config.sh      # writes skel/ssh/config.d/<alias>.conf.gpg
 #
 # Shared settings only. User and IdentityFile are yours and belong in
-# config.d/local.conf, which ssh/config includes first, so they win.
+# config.d/local.conf, which skel/ssh/config includes first, so they win.
 # -----------------------------------------------------------------------------
 
 Host <alias> <alias>.<your-domain>

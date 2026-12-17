@@ -10,7 +10,7 @@
 # failure it exists to prevent.
 #
 # env's own settings files are parsed too, so a change to one of them that
-# leaves the subset fails here. What gh/branchset_rules.yaml must SAY is
+# leaves the subset fails here. What config/branchset_rules.yaml must SAY is
 # tests/test-ruleset.sh's job.
 #
 # Runs in a throwaway folder with no network.
@@ -61,9 +61,9 @@ refused() { yaml_subset_parse "$1" "${2:-1}" >/dev/null 2>&1; [ $? -ne 0 ]; }
 flat() { with_lists "$2" | awk -F'\t' -v k="$1" '$1 == k { print $2 }'; }
 
 echo "env's own settings files"
-check "gu.yaml parses with lists on"             'with_lists "$REPO/gu.yaml" >/dev/null'
+check "config/gu.yaml parses with lists on"             'with_lists "$REPO/config/gu.yaml" >/dev/null'
 check "config/install.yaml parses with lists off" 'no_lists "$REPO/config/install.yaml" >/dev/null'
-check "gh/branchset_rules.yaml parses with lists on" 'with_lists "$REPO/gh/branchset_rules.yaml" >/dev/null'
+check "config/branchset_rules.yaml parses with lists on" 'with_lists "$REPO/config/branchset_rules.yaml" >/dev/null'
 check "tests/common-drift.yaml parses with lists on" 'with_lists "$REPO/tests/common-drift.yaml" >/dev/null'
 
 echo "lists off"

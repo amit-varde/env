@@ -16,7 +16,7 @@
 #   tools/install_gu.sh [--update | --reinstall] [--dry-run]
 #   tools/install.sh --tool gu
 #
-# SETTINGS: gu.yaml (formula, installer URL, marketplace, plugin)
+# SETTINGS: config/gu.yaml (formula, installer URL, marketplace, plugin)
 #
 # EXIT CODES:
 #   0 - Done, or already installed
@@ -33,9 +33,9 @@ set -u
 . "$(dirname "$0")/../lib/gu-pkg.bash"
 parse_mode "$@"
 
-setting() { # key under package: in gu.yaml
+setting() { # key under package: in config/gu.yaml
   local v
-  v="$(gu_pkg_conf "package.$1")" && [ -n "$v" ] || die "gu.yaml has no package.$1"
+  v="$(gu_pkg_conf "package.$1")" && [ -n "$v" ] || die "config/gu.yaml has no package.$1"
   printf '%s\n' "$v"
 }
 

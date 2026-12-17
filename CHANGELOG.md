@@ -11,6 +11,14 @@
     - `tools/gh_ruleset.sh`, `tools/gh_pr_template.sh` and the pull request templates. Use the copies in the gu package.
     - `lib/scan-patterns.bash`, `scripts/scan.sh` and `blocklist.example`. Run `env-scan`; the export scripts read the package's patterns.
     - A repo that pins env as a submodule and uses any of these must move to good-utils before it moves its pin.
+- feat!: the repo root is reorganized. Run `./setup-env.sh` right after pulling.
+    - `claude/`, `cursor/`, `dotfiles/` and `ssh/` are under `skel/`; `.ssh/perms.sh` is `skel/ssh/perms.sh`.
+    - `env.conf`, `gu.yaml`, `identities.yaml` and `gh/branchset_rules.yaml` are under `config/`. `env-scan-commits` in this repo now needs `--conf config/identities.yaml`.
+    - `gh/workflows/*.yml` are `.github/caller-templates/*.yml`.
+    - `alias` is `lib/aliases.bash`; `env.sh` still sources it last.
+    - The `scripts/install.sh` and `tools/install_all.sh` shims are gone. Run `./setup-env.sh`.
+    - Your untracked files stay where they were (`ssh/`, `claude/`) and stay git-ignored. A repo that layers its own `ssh/` over env keeps working.
+    - A repo that pins env and reads any of these paths must update them before it moves its pin.
 
 ### Features
 - feat(tools): `env-install gu` installs, updates or reinstalls gu and its Claude Code plugin; setup's `gu` step runs the same installer

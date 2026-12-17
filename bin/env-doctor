@@ -142,10 +142,10 @@ else
 fi
 
 # ---- Dotfile variants ------------------------------------------------------------
-# What the DOTFILE_* globs in env.conf actually match in $HOME right now: which
+# What the DOTFILE_* globs in config/env.conf actually match in $HOME right now: which
 # files a new shell sources, which were skipped and why. The block in each rc
 # file applies the same lists, so this is a report on real behaviour, not a guess.
-section "Dotfile variants (DOTFILE_* in env.conf)"
+section "Dotfile variants (DOTFILE_* in config/env.conf)"
 if ! command -v dotfile_candidates >/dev/null 2>&1; then
     warn "lib/common.bash has no dotfile_candidates: this checkout predates the dotfile-variant block. Fix: git pull"
 else
@@ -193,16 +193,16 @@ fi
 section "Claude Code settings and skills"
 CH="$HOME/.claude"
 CLAUDE_FIX="./setup-env.sh --only claude"
-if [ -L "$CH" ] && link_is_env "$CH" "$ENV_DIR/claude"; then
+if [ -L "$CH" ] && link_is_env "$CH" "$ENV_DIR/skel/claude"; then
     warn "~/.claude is a link into the env checkout. Fix (with Claude Code closed): $CLAUDE_FIX"
     CLAUDE_VIA_DIR=1
 else
     CLAUDE_VIA_DIR=0
-    check_copy "$ENV_DIR/claude/settings.json" "$CH/settings.json" "~/.claude/settings.json" "$CLAUDE_FIX"
+    check_copy "$ENV_DIR/skel/claude/settings.json" "$CH/settings.json" "~/.claude/settings.json" "$CLAUDE_FIX"
 fi
 
 n_skills=0; n_bad=0; unlinked=""; stale=""; linked=""
-for d in "$BU"/claude/skills/*/; do
+for d in "$BU"/skel/claude/skills/*/; do
     [ -d "$d" ] || continue
     d="${d%/}"; name="$(basename "$d")"
     kind="$(claude_skill_kind "$d")"
@@ -214,18 +214,18 @@ for d in "$BU"/claude/skills/*/; do
             n_bad=$((n_bad + 1)); fail "skill $name: SKILL.md needs front matter with name: and description:"
         fi
     fi
-    if [ "$kind" = helper ] && [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ -d "$ENV_DIR/claude/skills/$name" ]; then
+    if [ "$kind" = helper ] && [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ -d "$ENV_DIR/skel/claude/skills/$name" ]; then
         # A shared kit the skills run by path: without it every skill that uses
         # it fails with "No such file or directory", so missing is a FAIL.
         state=ok
         while IFS= read -r -d '' rel; do
             rel="${rel#./}"
-            [ -f "$ENV_DIR/claude/skills/$name/$rel" ] || continue
-            case "$(install_state "$ENV_DIR/claude/skills/$name/$rel" "$CH/skills/$name/$rel")" in
+            [ -f "$ENV_DIR/skel/claude/skills/$name/$rel" ] || continue
+            case "$(install_state "$ENV_DIR/skel/claude/skills/$name/$rel" "$CH/skills/$name/$rel")" in
                 missing)                 state=missing; break ;;
                 stale|link|foreign-link) state=stale ;;
             esac
-        done < <(_install_tree_files "$ENV_DIR/claude/skills/$name")
+        done < <(_install_tree_files "$ENV_DIR/skel/claude/skills/$name")
         if [ -L "$CH/skills/$name" ]; then state=stale; fi
         case "$state" in
             ok)      good "skill helper $name reachable from ~/.claude/skills" ;;
@@ -237,24 +237,24 @@ for d in "$BU"/claude/skills/*/; do
     [ "$kind" = skill ] || continue
     # Judged in BU_MAIN: a skill that exists only in this worktree has nothing to
     # install from yet, and reporting it missing would point at a fix that cannot work.
-    { [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ -d "$ENV_DIR/claude/skills/$name" ]; } || continue
-    if [ -L "$CH/skills/$name" ] && link_is_env "$CH/skills/$name" "$ENV_DIR/claude/skills/$name"; then
+    { [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ -d "$ENV_DIR/skel/claude/skills/$name" ]; } || continue
+    if [ -L "$CH/skills/$name" ] && link_is_env "$CH/skills/$name" "$ENV_DIR/skel/claude/skills/$name"; then
         linked="$linked $name"
         continue
     fi
     while IFS= read -r -d '' rel; do
         rel="${rel#./}"
-        [ -f "$ENV_DIR/claude/skills/$name/$rel" ] || continue
-        case "$(install_state "$ENV_DIR/claude/skills/$name/$rel" "$CH/skills/$name/$rel")" in
+        [ -f "$ENV_DIR/skel/claude/skills/$name/$rel" ] || continue
+        case "$(install_state "$ENV_DIR/skel/claude/skills/$name/$rel" "$CH/skills/$name/$rel")" in
             missing) unlinked="$unlinked $name"; break ;;
             stale)   stale="$stale $name"; break ;;
         esac
-    done < <(_install_tree_files "$ENV_DIR/claude/skills/$name")
+    done < <(_install_tree_files "$ENV_DIR/skel/claude/skills/$name")
 done
 [ -z "$unlinked" ] || warn "skill(s) not installed in ~/.claude/skills:$unlinked. Fix: $CLAUDE_FIX"
 [ -z "$stale" ] || warn "skill(s) older than the repo's:$stale. Fix: $CLAUDE_FIX"
 [ -z "$linked" ] || warn "skill(s) still linked into the env checkout:$linked. Fix: $CLAUDE_FIX"
-if [ "$n_skills" -eq 0 ]; then warn "No skills found under $BU/claude/skills"
+if [ "$n_skills" -eq 0 ]; then warn "No skills found under $BU/skel/claude/skills"
 elif [ "$n_bad" -eq 0 ] && [ -z "$unlinked$stale$linked" ]; then good "$n_skills skills with valid front matter, all in ~/.claude/skills (Cursor reads them there too)"; fi
 # Dangling links in ~/.claude/skills
 if [ -d "$CH/skills" ]; then
@@ -270,7 +270,7 @@ fi
 # The optional model routing rule. Claude Code auto-loads every .md in
 # ~/.claude/rules, so the file being there is the on/off switch. Off is the
 # default, so "not there" is information and never a warning.
-rule_src="$ENV_DIR/claude/rules-available/model-routing.md"
+rule_src="$ENV_DIR/skel/claude/rules-available/model-routing.md"
 rule_dst="$CH/rules/model-routing.md"
 if [ -f "$rule_src" ]; then
     case "$(install_state "$rule_src" "$rule_dst")" in
@@ -348,16 +348,16 @@ PY
             fi
             ;;
         0)
-            warn "Code Mode off (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 via $cm_src). Fix: remove the override or set 1 in claude/settings.json"
+            warn "Code Mode off (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 via $cm_src). Fix: remove the override or set 1 in skel/claude/settings.json"
             ;;
         parse-error)
             warn "Could not read env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE from $CLAUDE_SETTINGS"
             ;;
         *)
-            if cmp -s "$CLAUDE_SETTINGS" "$ENV_DIR/claude/settings.json" || [ "$CLAUDE_VIA_DIR" -eq 1 ]; then
+            if cmp -s "$CLAUDE_SETTINGS" "$ENV_DIR/skel/claude/settings.json" || [ "$CLAUDE_VIA_DIR" -eq 1 ]; then
                 warn "Code Mode flag missing in shared settings.json. Fix: pull env repo or set env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE to \"1\""
             else
-                warn "Code Mode not enabled in $CLAUDE_SETTINGS. Fix: merge claude/settings.json from the env repo or set env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE to \"1\""
+                warn "Code Mode not enabled in $CLAUDE_SETTINGS. Fix: merge skel/claude/settings.json from the env repo or set env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE to \"1\""
             fi
             ;;
     esac
@@ -428,7 +428,7 @@ else
 fi
 
 # ---- gu (published package) ------------------------------------------------------
-section "gu (git utils, gu.yaml)"
+section "gu (git utils, config/gu.yaml)"
 # shellcheck source=../lib/gu-pkg.bash
 source "$BU/lib/gu-pkg.bash"
 for t in gu env-scan; do
@@ -458,11 +458,11 @@ fi
 # ---- SSH -------------------------------------------------------------------------
 section "SSH"
 # ENV_SSH_ENV_DIR (set by an overlay repo that owns ~/.ssh) moves the SSH
-# config out of env; check against that repo's ssh/, as /env-ssh does.
-SSH_REPO="${ENV_SSH_ENV_DIR:-$BU_MAIN}"
-if [ -d "$SSH_REPO/ssh" ]; then
+# config out of env; check against that repo's own, as /env-ssh does.
+SSH_REPO="$(env_ssh_src "${ENV_SSH_ENV_DIR:-$BU_MAIN}")"
+if [ -d "$SSH_REPO" ]; then
     SSH_FIX="./setup-env.sh --only ssh (or the /env-ssh skill)"
-    SSH_SRC="$SSH_REPO/ssh/config"
+    SSH_SRC="$SSH_REPO/config"
     case "$(install_state "$SSH_SRC" "$HOME/.ssh/config")" in
         own|foreign|foreign-link)
             # A config of your own has to Include env's copy of the shared one.
@@ -515,8 +515,8 @@ else
         *)      warn "Cursor layout unknown ($mode)" ;;
     esac
     # Aliases are invisible to a script, so check the repo's alias file instead.
-    if grep -qE "^alias cursor=.?cursor-ide" "$BU/alias" 2>/dev/null; then good "alias 'cursor' goes through cursor-ide (IDE mode)"
-    else warn "alias 'cursor' does not point at cursor-ide in $BU/alias"; fi
+    if grep -qE "^alias cursor=.?cursor-ide" "$BU/lib/aliases.bash" 2>/dev/null; then good "alias 'cursor' goes through cursor-ide (IDE mode)"
+    else warn "alias 'cursor' does not point at cursor-ide in $BU/lib/aliases.bash"; fi
 fi
 
 # ---- Desktop shortcuts -----------------------------------------------------------

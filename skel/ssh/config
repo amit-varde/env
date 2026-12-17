@@ -21,7 +21,7 @@
 Include config.d/local.conf
 
 # --- 2. Hosts: one file per host ----------------------------------------------
-# hosts.conf is produced by decrypting the repo's ssh/config.d/hosts.conf.gpg
+# hosts.conf is produced by decrypting the repo's skel/ssh/config.d/hosts.conf.gpg
 # into ~/.ssh/config.d (setup-env.sh's ssh step). The .gpg file is what this
 # repo publishes; the plaintext stays on your machine. See docs/privacy.md.
 Include config.d/hosts.conf

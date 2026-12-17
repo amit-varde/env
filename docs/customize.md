@@ -6,8 +6,8 @@
 
 | What | Where | Why |
 |---|---|---|
-| Clone source | `ENV_REPO` in `env.conf` **and** in `bootstrap.sh` | Repo `setup-env.sh` clones and updates from. Two places because `bootstrap.sh` runs before any clone exists and so cannot read `env.conf`; `tests/check-helper-drift.sh` fails the build if they disagree. To make the whole repo yours, fork it ([Forks](fork.md)) |
-| Claude settings | `claude/settings.json` | User settings copied to `~/.claude` by `setup-env.sh`. Code Mode is **on** by default (`env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1"`). Full detail: [Claude Code](claude-code.md). |
+| Clone source | `ENV_REPO` in `config/env.conf` **and** in `bootstrap.sh` | Repo `setup-env.sh` clones and updates from. Two places because `bootstrap.sh` runs before any clone exists and so cannot read `config/env.conf`; `tests/check-helper-drift.sh` fails the build if they disagree. To make the whole repo yours, fork it ([Forks](fork.md)) |
+| Claude settings | `skel/claude/settings.json` | User settings copied to `~/.claude` by `setup-env.sh`. Code Mode is **on** by default (`env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1"`). Full detail: [Claude Code](claude-code.md). |
 
 ## Where to change what
 
@@ -15,19 +15,19 @@
 |---|---|---|
 | Machine paths | `.env.host` | Not in git; or export `WORK`/`DL`/`DOCS` before sourcing |
 | Editor for workspaces (macOS) | `EDITOR_APP` in `.env.host` | Default `Cursor.app` (opened via `cursor-ide`); e.g. `export EDITOR_APP="Visual Studio Code.app"`. Used by `fu-open` and `go-<project>` |
-| Cursor settings | `cursor/settings.json`, `cursor/extensions.txt` | Applied by `cursor-sync apply`; see [Cursor](cursor.md) |
-| Claude working preferences | `claude/CLAUDE.md.example` | `setup-env.sh` offers to copy it to `~/.claude/CLAUDE.md` only when you have none (default no). Edit your copy; keep company names and credentials out of it |
-| Code Mode opt-out (one machine) | `claude/settings.local.json` | Copy from `claude/settings.local.json.example`; git-ignored. See [Claude Code](claude-code.md#turn-code-mode-off) |
-| Model routing rule (optional, off) | `claude/rules-available/model-routing.md` | `setup-env.sh --only claude` offers to copy it into `~/.claude/rules/` (default no); `rm` the copy to turn it off. See [Model routing](claude-model-routing.md) |
-| Subagent default model (optional, off) | `env.CLAUDE_CODE_SUBAGENT_MODEL` in `claude/settings.local.json` | What a subagent costs when nothing names a model. See [Model routing](claude-model-routing.md#subagent-default-model) |
-| Your own `~/.alias`, `~/.aliases`, `~/.exports`, `~/.functions` ... | `env.conf` (`DOTFILE_*`) | The installed rc files source every dotfile variant you have. Edit the globs, then `setup-env.sh --only dotfiles` to rewrite the block in each rc file. `env-doctor` shows what matched; `ENV_DOTFILES_OFF=1` turns it off for one shell ([details](setup.md#your-own-dotfile-variants)) |
-| vim, git identity | `dotfiles/vimrc`, `dotfiles/gitconfig.template` | `setup-env.sh --only dotfiles` copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. The template shows per-employer `includeIf` identities |
+| Cursor settings | `skel/cursor/settings.json`, `skel/cursor/extensions.txt` | Applied by `cursor-sync apply`; see [Cursor](cursor.md) |
+| Claude working preferences | `skel/claude/CLAUDE.md.example` | `setup-env.sh` offers to copy it to `~/.claude/CLAUDE.md` only when you have none (default no). Edit your copy; keep company names and credentials out of it |
+| Code Mode opt-out (one machine) | `skel/claude/settings.local.json` | Copy from `skel/claude/settings.local.json.example`; git-ignored. See [Claude Code](claude-code.md#turn-code-mode-off) |
+| Model routing rule (optional, off) | `skel/claude/rules-available/model-routing.md` | `setup-env.sh --only claude` offers to copy it into `~/.claude/rules/` (default no); `rm` the copy to turn it off. See [Model routing](claude-model-routing.md) |
+| Subagent default model (optional, off) | `env.CLAUDE_CODE_SUBAGENT_MODEL` in `skel/claude/settings.local.json` | What a subagent costs when nothing names a model. See [Model routing](claude-model-routing.md#subagent-default-model) |
+| Your own `~/.alias`, `~/.aliases`, `~/.exports`, `~/.functions` ... | `config/env.conf` (`DOTFILE_*`) | The installed rc files source every dotfile variant you have. Edit the globs, then `setup-env.sh --only dotfiles` to rewrite the block in each rc file. `env-doctor` shows what matched; `ENV_DOTFILES_OFF=1` turns it off for one shell ([details](setup.md#your-own-dotfile-variants)) |
+| vim, git identity | `skel/dotfiles/vimrc`, `skel/dotfiles/gitconfig.template` | `setup-env.sh --only dotfiles` copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. The template shows per-employer `includeIf` identities |
 | Secret-scan terms | `.blocklist.local` (git-ignored; [format](privacy.md#your-own-terms)) | One regex per line (employer, project or personal terms); `env-scan` flags any file that matches |
-| Aliases | `alias` | Loaded last, can use everything else |
+| Aliases | `lib/aliases.bash` | Loaded last, can use everything else |
 | Shell setup | add `lib/init-<name>.bash` | Picked up automatically |
 | Commands | add a script to `bin/` | `chmod +x`; on `PATH` in new shells |
-| SSH hosts | `ssh/config.d/<host>.conf` + an `Include` line in `ssh/config` | Personal user/key go in `ssh/config.d/local.conf` (git-ignored) |
-| Claude skills | `claude/skills/<name>/SKILL.md` | Appears as `/<name>` |
+| SSH hosts | `skel/ssh/config.d/<host>.conf` + an `Include` line in `skel/ssh/config` | Personal user/key go in `skel/ssh/config.d/local.conf` (git-ignored) |
+| Claude skills | `skel/claude/skills/<name>/SKILL.md` | Appears as `/<name>` |
 | Prompt colours | `env-prompt --set user=red host=bgreen path=cyan`, or `ENV_PROMPT_COLOR_USER` / `_HOST` / `_PATH` in `.env.host` | `env-prompt --list-colors` shows the tokens, `--preview` draws the result. See [Prompt](#prompt) |
 | Prompt layout | `env-prompt --set separator=' \| ' style=full suffix='$ '`, or `ENV_PROMPT_SEPARATOR` / `_PATH_STYLE` / `_SUFFIX` | `style` is `short` (last directory) or `full` (whole path) |
 | Turn the prompt off | `env-prompt --set off`, or `ENV_PROMPT=off` | Leaves `PS1` exactly as your rc file set it |

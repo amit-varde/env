@@ -33,7 +33,7 @@ alias ll='ls -lah'
 # ~/.alias used to be sourced here, as the one variant this file knew about.
 # setup-env.sh now writes a block below that sources every variant you have
 # (.alias, .aliases, .alias.local, .company.alias, .exports, .functions, ...),
-# from the DOTFILE_* globs in the repo's env.conf. Run `setup-env.sh --only
+# from the DOTFILE_* globs in the repo's config/env.conf. Run `setup-env.sh --only
 # dotfiles` to add or refresh it, and `env-doctor` to see what it matches.
 
 [ -f "$HOME/.bashrc.local" ] && . "$HOME/.bashrc.local"

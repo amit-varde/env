@@ -94,10 +94,10 @@ says so, so you know the copies hold that branch's files.
 | `--tools LIST` | Dev tools to act on, e.g. `--tools gh,pyenv`, or the keywords `missing`, `installed`, `all` (names: `tools/install.sh --list`) |
 | `--tools-mode MODE` | `install` (default), `update` or `reinstall` for those tools ([details](#modes)) |
 | `--allow-destructive` | Let `--tools-mode reinstall` rebuild `pyenv`, `python`, `nvm`, `oh_my_zsh` and `homebrew` ([details](#reinstalling-and-what-it-costs)) |
-| `--authorize-keys` | In the `ssh` step, append `ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys`. Off by default: it grants login to whoever holds the matching private keys. Create those files with `scripts/export-ssh-pub.sh` |
+| `--authorize-keys` | In the `ssh` step, append `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys`. Off by default: it grants login to whoever holds the matching private keys. Create those files with `scripts/export-ssh-pub.sh` |
 | `--list-steps` | Print the step names |
-| `ENV_REPO`, `ENV_BRANCH`, `ENV_DIR` | Environment overrides for the repo, branch and location. The committed defaults live in `env.conf` |
-| `SSH_CONFIG_PASS_FILE` | File holding the gpg passphrase for `ssh/config.d/*.conf.gpg`, for runs with no terminal ([Privacy](privacy.md#ssh-host-config)) |
+| `ENV_REPO`, `ENV_BRANCH`, `ENV_DIR` | Environment overrides for the repo, branch and location. The committed defaults live in `config/env.conf` |
+| `SSH_CONFIG_PASS_FILE` | File holding the gpg passphrase for `skel/ssh/config.d/*.conf.gpg`, for runs with no terminal ([Privacy](privacy.md#ssh-host-config)) |
 
 | Step (`--only` name) | What it does |
 |---|---|
@@ -107,9 +107,9 @@ says so, so you know the copies hold that branch's files.
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
 | Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
-| SSH (`ssh`) | Copies `ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` into `~/.ssh/config.d`, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
-| Claude Code (`claude`) | Copies `claude/settings.json` and every skill in `claude/skills/` into `~/.claude`; offers the model routing rule (default no). A `~/.claude` that is still a link to `claude/` is made a real folder if you say so. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
-| gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@gu`, from the names in `gu.yaml` ([gu](setup.md#gu)) |
+| SSH (`ssh`) | Copies `skel/ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; decrypts each published `skel/ssh/config.d/*.conf.gpg` into `~/.ssh/config.d`, and warns when `skel/ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
+| Claude Code (`claude`) | Copies `skel/claude/settings.json` and every skill in `skel/claude/skills/` into `~/.claude`; offers the model routing rule (default no). A `~/.claude` that is still a link to `skel/claude/` is made a real folder if you say so. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
+| gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@gu`, from the names in `config/gu.yaml` ([gu](setup.md#gu)) |
 | Cursor (`cursor`) | Runs `cursor-sync apply` (settings copy, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
 | Tools (`tools`) | Pick from a numbered menu: `m` missing, `u` update installed, `a` reinstall all, `0` none, or tools by number or name. Or pass `--tools` with `--tools-mode`. Nothing changes unless you choose it ([details](#tools)) |
 | Desktop shortcuts (`shortcuts`) | Optional (default no): runs `create-work-shortcuts` ([details](#desktop-shortcuts)) |
@@ -152,24 +152,24 @@ one it finds, so you do not have to add a `source` line per file per shell.
 # <<< env dotfiles (setup-env.sh) <<<
 ```
 
-**The globs live in `env.conf`**, as one `DOTFILE_*` list per family (alias,
+**The globs live in `config/env.conf`**, as one `DOTFILE_*` list per family (alias,
 profile, env/exports, functions/path), plus `DOTFILE_EXCLUDE` and
 `DOTFILE_SKIP_SUFFIX`. That file is the only place to change them:
 
 ```bash
-$EDITOR env.conf          # edit the DOTFILE_* lists
+$EDITOR config/env.conf          # edit the DOTFILE_* lists
 ./setup-env.sh --only dotfiles
 ```
 
 Re-running rewrites the block in place, so the lists and your rc files cannot
-drift. Nothing is read from `env.conf` at login — the globs are baked into the
+drift. Nothing is read from `config/env.conf` at login — the globs are baked into the
 block — so your rc files keep working with no repo present. The block is added
 even to an rc file you have customized, which a plain copy would refuse to
 touch, and your own `~/.<name>.local` line stays last.
 
 Things worth knowing:
 
-- **Order** is the `env.conf` order, alphabetical within a glob, and every
+- **Order** is the `config/env.conf` order, alphabetical within a glob, and every
   `.local` match last, so `~/.alias.local` still wins over `~/.alias`.
 - **Only a regular file you own is sourced.** A file that is group- or
   world-writable is skipped: it would otherwise run as you at every login, which
@@ -203,7 +203,7 @@ prints just the problems).
 in three jobs.
 
 env holds no copy of `gu`, so the **scan** and **tests** jobs first run
-`scripts/fetch-gu.sh`, which clones the good-utils release named in `gu.yaml`
+`scripts/fetch-gu.sh`, which clones the good-utils release named in `config/gu.yaml`
 (`ci.ref`) and puts its tools on `PATH`. Raise `ci.ref` to adopt a new release.
 
 **scan** (Ubuntu) runs `env-scan` over the whole tree, then
@@ -217,7 +217,7 @@ repository secret named `ENV_BLOCKLIST`; the job says so when it is missing. See
 The second scan reads commit metadata rather than files, because `env-scan`
 cannot see who authored a commit — the blind spot that let an employer's work
 address into this repo's history in the author field. It checks author and
-committer against `identities.yaml` and the message against the blocklist, and
+committer against `config/identities.yaml` and the message against the blocklist, and
 it checks only the range, so it never goes red over commits that are already
 published. The identity half needs no secret, so it runs on a fork's pull
 request too. This job checks out with `fetch-depth: 0`, because a range against
@@ -238,14 +238,14 @@ A tracked file counts as shell when it says so itself: a shebang naming `bash`
 or `sh`, a `.sh` or `.bash` name, or a `# shellcheck shell=<dialect>` directive
 in its first ten lines (already how this repo declares the dialect of a file
 that is sourced and so has no shebang, such as `lib/*.bash` and
-`dotfiles/bashrc`). Each file is then checked as the dialect it declared, so an
+`skel/dotfiles/bashrc`). Each file is then checked as the dialect it declared, so an
 extensionless file with no shebang is never guessed at.
 
 Four files are excluded, each with its reason beside it in
 `scripts/shell-files.sh` — the only place either gate carves anything out:
-`dotfiles/cshrc` (tcsh), `dotfiles/vimrc` (vim script), `dotfiles/zshrc` (zsh,
+`skel/dotfiles/cshrc` (tcsh), `skel/dotfiles/vimrc` (vim script), `skel/dotfiles/zshrc` (zsh,
 which shellcheck has no dialect for; `tests/test-env-load.sh` parses it with
-`zsh -n` instead) and `env.conf` (parsed as `KEY=value` by `env_conf_get`,
+`zsh -n` instead) and `config/env.conf` (parsed as `KEY=value` by `env_conf_get`,
 never sourced, so linting it as shell would assert the opposite of its
 contract), plus `*.awk`.
 
@@ -263,7 +263,7 @@ shellcheck`, then:
 **test** (Ubuntu and macOS, both to completion even if one fails) runs:
 
 - `tests/check-helper-drift.sh` — the helpers `bootstrap.sh` carries must match
-  `lib/common.bash`, and its built-in `ENV_REPO` must match `env.conf`
+  `lib/common.bash`, and its built-in `ENV_REPO` must match `config/env.conf`
 - `tests/check-common-drift.sh` — every function that is both in
   `lib/common.bash` and in the trimmed copy that
   [good-utils](https://github.com/amit-varde/good-utils) ships must be
@@ -296,15 +296,15 @@ shellcheck`, then:
 - `tests/test-yaml-subset.sh` — `lib/yaml-subset.bash`, the one yaml parser
   here, reads its subset exactly, with and without lists, and refuses every line
   outside it. env's own settings files are parsed too
-- `tests/test-ruleset.sh` — `gh/branchset_rules.yaml`, read from the payload the
+- `tests/test-ruleset.sh` — `config/branchset_rules.yaml`, read from the payload the
   package's `gh_ruleset.sh` would send: the trunk takes changes through pull
   requests, every required status check is a real `ci.yml` job, no ruleset has a
   bypass actor or targets pushes, and the commented naming patterns still accept
   and refuse the names they should
 - `tests/test-install-gu.sh` — `tools/install_gu.sh` with a fake `brew`,
   `claude` and `curl`: install, re-run, update, a half-done install, no
-  `claude`, setup's `gu` step, and `claude/settings.json` agreeing with
-  `gu.yaml`
+  `claude`, setup's `gu` step, and `skel/claude/settings.json` agreeing with
+  `config/gu.yaml`
 - `tests/test-install-files.sh` — setup copies files and links nothing: a fresh
   install, kept edits, updates and retired files, every link of the old layout
   turned into a copy (a swap killed part way included), links and an ssh config
@@ -323,7 +323,7 @@ shellcheck`, then:
   `tools/detect.sh` ignores the stub
 - `tests/test-setup-env-tools.sh` — the tool manifest, the change log,
   `env-toolcheck.sh` and `--tools`, in a throwaway `HOME`
-- `tests/test-alias.sh` — every function the `alias` file defines is cleared of
+- `tests/test-alias.sh` — every function `lib/aliases.bash` defines is cleared of
   any same-named alias first, and the whole file still loads under `zsh` and
   `bash` when those names are already aliased. zsh expands aliases at *parse*
   time, so without that an alias you already have turns a function definition
@@ -335,7 +335,7 @@ shellcheck`, then:
   than `*~` and everything below `.`
 - `tests/test-env-load.sh` — `env.sh` and every `lib/init-*.bash` load cleanly
   under `zsh` and `bash`: no stderr, `BU` and `PATH` set, the last function in
-  `lib/common.bash` and the last alias in `alias` both defined (the proof that
+  `lib/common.bash` and the last alias in `lib/aliases.bash` both defined (the proof that
   nothing aborted partway), every module's effect present, re-sourcing (`so`)
   leaves `PATH` and `MANPATH` unchanged, and the whole chain still loads when
   all 64 function names it defines are already aliases. It also parses every
@@ -356,7 +356,7 @@ shellcheck`, then:
   `.bak-<timestamp>` and `.bak-<timestamp>-1`, so the second never overwrites
   the first (`backup()` in `lib/common.bash`, `install_file()` in `lib/install-files.bash`)
 - `tests/test-export-ssh-pub.sh` — `scripts/export-ssh-pub.sh` writes exactly one
-  file per key at `ssh/pubkeys/<user>.<host>.<label>.pub`, scrubs the original
+  file per key at `skel/ssh/pubkeys/<user>.<host>.<label>.pub`, scrubs the original
   `user@host` comment, never reads or writes a private key, sanitizes every field
   so the three can be split apart again, reports `unchanged` on a re-run and
   `updated` for a rotated key, skips a file that is not a public key, and refuses
@@ -424,7 +424,7 @@ instead of failing.
 | 3 | `lib/common.bash` | Shared functions (`info`, `warn`, `editor_open`, ...) and color variables from `lib/term-colors.bash` |
 | 4 | `.env.host` | Per-machine paths (not in git) |
 | 5 | `lib/init-*.bash` | Every module, picked up automatically |
-| 6 | `alias` | Aliases and small functions |
+| 6 | `lib/aliases.bash` | Aliases and small functions |
 
 ## Tools
 
@@ -440,7 +440,7 @@ instead of failing.
 | `tools/detect.sh` | `tool_present`, `tool_version` and `manifest_write` (the `~/.setup-env.manifest` file; see [Re-running](#re-running-the-change-log-and-the-tool-manifest)) |
 
 Nothing install-related lives in `bin/`. After `env.sh` loads, `env-install` and
-`pydev-install` in `alias` forward to `install.sh` and `install_pydev.sh`. In
+`pydev-install` in `lib/aliases.bash` forward to `install.sh` and `install_pydev.sh`. In
 scripts, call `"$BU/tools/install.sh"` directly.
 
 ### The menu
@@ -568,7 +568,7 @@ python` when you want the same stack as the rest of the tools.
 `tools/install_gu.sh` installs [good-utils](https://github.com/amit-varde/good-utils):
 the `gu` command and the shell tools, and the Claude Code plugin with the `/gu:*`
 skills. `setup-env.sh`'s `gu` step runs the same installer. What it installs from
-(formula, installer, marketplace, plugin) is in [`gu.yaml`](../gu.yaml).
+(formula, installer, marketplace, plugin) is in [`config/gu.yaml`](../config/gu.yaml).
 
 - **Present means both halves.** `env-toolcheck.sh` and the menu count `gu` as
   installed only when the package and, where `claude` exists, the plugin are
@@ -593,7 +593,7 @@ The command reference lives with the code, in the
 the `wt` and `wt-*` aliases, short spellings of `gu worktree`
 ([Worktree flow](worktree-flow.md)). Scripts find the tools through
 `lib/gu-pkg.bash`: `GU_PKG_DIR` (a good-utils checkout, used by CI and for
-testing), then `PATH`, then `bin_dirs` of `gu.yaml`.
+testing), then `PATH`, then `bin_dirs` of `config/gu.yaml`.
 
 #### `git` on macOS
 

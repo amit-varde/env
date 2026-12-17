@@ -26,7 +26,7 @@ only expansion is paused, and only until the last line of `env.sh`.
 | `EDITOR`, `LANG` | `init-editor` | Editor and locale defaults |
 | — | `init-paths`, `init-pyenv`, `init-nvm`, `init-iterm2` | `PATH`/`MANPATH`, pyenv, nvm and iTerm2 integration if installed. The two that ship one file per shell are loaded per shell: iTerm2's `~/.iterm2_shell_integration.zsh` under zsh and `.bash` under bash, and nvm's `bash_completion` under bash only (`nvm.sh` itself loads in both). For nvm completion under zsh, run `autoload -U +X bashcompinit && bashcompinit` in `~/.zshrc.local` before `env.sh` and source the file yourself |
 
-## Install helpers (`tools/` + `alias`)
+## Install helpers (`tools/` + `lib/aliases.bash`)
 
 Install entry points live in `tools/`, not `bin/`. Per-tool scripts are always
 `install_<name>.sh`; the orchestrator is `install.sh` (see [Tools](setup.md#tools)).
@@ -56,7 +56,7 @@ env-install --all --mode reinstall --dry-run
 In scripts, call `"$BU/tools/install.sh"` directly (functions are not available
 in non-interactive shells). Use `-y` when the caller already confirmed.
 
-## Aliases (`alias`)
+## Aliases (`lib/aliases.bash`)
 
 Several of these call tools that come with the gu package ([Commands](commands.md#from-good-utils)).
 
