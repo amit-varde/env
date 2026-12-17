@@ -50,6 +50,10 @@ INSTALL_ORDER=(
   cursor
   vscode
   claude
+
+  # 10. gu (good-utils): command and shell tools, and its Claude Code plugin,
+  #     so it comes after claude
+  gu
 )
 
 # Tools that only install on macOS. On Linux their installer prints how to get

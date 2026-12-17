@@ -226,7 +226,7 @@ files yourself (normal file edits work):
    `scripts/export-ssh-config.sh`), or in `~/.ssh/config` for this machine only.
 5. Check: `bash "$S" status` (no `NOT INCLUDED`/`MISSING`) and
    `bash "$S" verify <alias>`.
-6. Offer to commit it with the gu-push skill if the user wants.
+6. Offer to commit it with the /gu:push skill if the user wants.
 
 ### Clean up old backups and known_hosts files
 
@@ -275,4 +275,4 @@ Re-run `perms` (new files such as backups or a rewritten `local.conf`
 must be locked down too) and `status`, and report in a few lines what changed, where the backups are
 (`*.bak-<timestamp>`), and anything left for the user to do. If repo files
 changed (`ssh/config`, `ssh/config.d/<host>.conf`, `.gitignore`), say they are
-uncommitted and offer the gu-push skill. `local.conf` is never committed.
+uncommitted and offer the /gu:push skill. `local.conf` is never committed.

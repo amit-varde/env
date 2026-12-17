@@ -26,11 +26,11 @@ the content.
 
 ## The scan
 
-One engine, `env-scan` from the published [gu package](gu.md), behind every entry
-point: `env-scan` on the command line, `./scripts/scan.sh`, the pre-commit hook,
-and CI. Its patterns are [good-utils' `lib/scan-patterns.bash`](https://github.com/amit-varde/good-utils/blob/main/lib/scan-patterns.bash).
-The scrubbers here read env's own copy, `lib/scan-patterns.bash`: add a pattern
-in both, or the gate and the scrubbers drift apart.
+One engine behind every entry point: `env-scan`, from the gu package
+([good-utils](https://github.com/amit-varde/good-utils), `env-install gu`), on
+the command line, in the pre-commit hook and in CI. Its patterns live in the
+package's `lib/scan-patterns.bash`, which env's export scrubbers source too, so
+the scrubbers and the gate cannot drift apart.
 
 Five categories:
 
@@ -80,8 +80,8 @@ Four properties worth knowing, because each is a deliberate choice:
   would be switched off within a day.
 - **It never prints the offending value**, only the commit and which field.
   CI logs on a public repo are public, so a gate that echoed the address would
-  publish the string it exists to keep out. A test in good-utils asserts this,
-  so it stays true.
+  publish the string it exists to keep out. good-utils' tests assert this, so
+  it stays true.
 - **The identity half needs no secret**, so unlike the `blocklist` category it
   runs on pull requests from forks too. That matters: a fork is exactly where
   this repo's employer identity came from, and repository secrets are never
@@ -103,14 +103,9 @@ machine is still the first line of defence.
 
 ### Your own terms
 
-`blocklist.example` is a template, not a live blocklist: copy it.
-
-```bash
-cp blocklist.example .blocklist.local
-```
-
-One case-insensitive extended regex per line — your employer, products,
-internal projects, host and domain names. `.blocklist.local` is git-ignored,
+Create `.blocklist.local` at the top of the main checkout, one case-insensitive
+extended regex per line, `#` for comments — your employer, products,
+internal projects, host and domain names. The file is git-ignored,
 which is unavoidable: a public repo cannot carry the list of names it must not
 mention. Two consequences worth being clear about:
 
@@ -120,8 +115,7 @@ mention. Two consequences worth being clear about:
   mention the category it skipped, so a green-looking scan is not evidence that
   your own terms were checked.
 - **One list serves every worktree of the repo.** The file does not travel
-  into a linked worktree, because it is git-ignored. `blocklist_file` in
-  `lib/scan-patterns.bash` therefore falls back to the list in the same repo's
+  into a linked worktree, because it is git-ignored. The scanner therefore falls back to the list in the same repo's
   main working tree, so you keep one list and every worktree is covered. A
   worktree's own `.blocklist.local` still wins if you put one there.
 
@@ -131,7 +125,7 @@ mention. Two consequences worth being clear about:
   reported clean. The fallback resolves the main working tree with git, from
   the directory being scanned, so it can only ever reach the same repo; it is
   not the `$BU` fallback the library warns against, which could point at any
-  checkout. `tests/test-blocklist-worktree.sh` holds it in place.
+  checkout.
 - **CI cannot see it.** Add the same list as a repository secret named
   `ENV_BLOCKLIST` (Settings → Secrets and variables → Actions) and the workflow
   writes it before scanning. Secrets are not available to pull requests from

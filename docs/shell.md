@@ -58,6 +58,8 @@ in non-interactive shells). Use `-y` when the caller already confirmed.
 
 ## Aliases (`alias`)
 
+Several of these call tools that come with the gu package ([Commands](commands.md#from-good-utils)).
+
 | Alias | Does |
 |---|---|
 | `up` | `cd ..` |
@@ -73,10 +75,8 @@ in non-interactive shells). Use `-y` when the caller already confirmed.
 | `check-path` / `check-env` | `env-check-path` / `env-check` |
 | `env-check-ld-library-path` | `env-check-path --var LD_LIBRARY_PATH` |
 | `fu-unix2dos` | `fu-dos2unix --to-dos` |
-| `gu-update-all` | `gu-update --all` |
-| `gu-<command>`, `gu-<skill>`, `gu-<skill>-all` | One alias per `gu` command (`gu-ws`, `gu-ctx`, `gu-prs`, `gu-pr`, `gu-ci`, `gu-threads`, `gu-br`, `gu-branches`, `gu-lock`, `gu-unlock`, `gu-locks`, `gu-readme`, `gu-release`, `gu-auth`, `gu-worktree`), one per skill (`gu-status`, `gu-pr-status`, `gu-pr-review`, `gu-merge`, `gu-actions`, `gu-repo`), and one per `-all` sweep over every repo under `$WORK` (`gu-status-all`, `gu-update-all`, `gu-lock-all`, `gu-unlock-all`, `gu-locks-all`, `gu-worktree-all`, `gu-pr-status-all`). See [gu](gu.md) |
 | `wt` | `gu worktree` (any subcommand: `wt --list`, `wt add`, …). `wt --list` groups worktrees by repo with PR and status. See [Worktree flow](worktree-flow.md) |
-| `wt-list` | `gu worktree --list --fetch --gh`: this repo's worktrees, with `merged` / `merged(#n)` notes (add `--all-repos`, or `gu-worktree-all`, for every repo) |
+| `wt-list` | `gu worktree --list --fetch --gh`: this repo's worktrees, with `merged` / `merged(#n)` notes (add `--all-repos`, or `/gu:worktree-all`, for every repo) |
 | `wt-add` | `gu worktree --add`: `wt-add <repo> <branch> [--name <name>]`, or `wt-add <repo> --pr <n>` |
 | `wt-mv` | `gu worktree --move`: `wt-mv <path> <new-name> [--branch]` |
 | `wt-rm` | `gu worktree --remove --delete-branch`: removes a clean worktree, and its branch only if merged |

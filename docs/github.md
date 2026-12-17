@@ -1,42 +1,43 @@
 # GitHub repo settings
 
-Branch protection and pull request templates as files in the repo, applied by
-two scripts. Governance you can review, reproduce on a fork, and audit — rather
-than a page in the GitHub UI that nobody can diff.
+[← README](../README.md)
+
+Branch protection as a file in the repo, applied by a script. Governance you can
+review, reproduce on a fork, and audit, rather than a page in the GitHub UI that
+nobody can diff.
 
 | Path | What it is |
 |---|---|
-| `gh/branchset_rules.yaml` | The rulesets: what is protected and how |
-| `gh/pr_templates.yaml` | Where each pull request template is installed |
-| `gh/pull_request_template.md` | The default template, used for every PR |
-| `gh/pull_request_feature_template.md` | The feature template |
-| `gh/pull_request_bugs_template.md` | The bug-fix template |
-| `tools/gh_ruleset.sh` | Applies the rulesets to a repo |
-| `tools/gh_pr_template.sh` | Installs the templates into a repo |
-| `lib/gh-conf.bash` | The one reader for both `gh/*.yaml` |
-| `lib/yaml-subset.bash` | The one yaml parser, shared with `release.yaml` |
+| `gh/branchset_rules.yaml` | env's rulesets: what is protected and how |
+| `tests/test-ruleset.sh` | What that file must say: checked in CI |
+| `tools/gh_ruleset.sh` in the gu package | Applies a rulesets file to a repo |
 
-Neither script installs anything on this machine. They live in `tools/` beside
-the installers but they are **not** `install_<name>.sh` per-tool installers:
-`tools/install.sh` neither knows nor runs them, and they are not in
-`INSTALL_ORDER`.
+The script, and the pull request templates with their installer
+(`gh_pr_template.sh`), live in [good-utils](https://github.com/amit-varde/good-utils),
+which `env-install gu` installs. They are not on `PATH`; this prints the folder
+they are in:
+
+```bash
+tools="$(dirname "$(dirname "$(realpath "$(command -v env-scan)")")")/tools"
+```
 
 ## Rulesets
 
-Rulesets replace legacy branch protection. They are layered — one repo can
-carry several at once, targeting branches, tags and pushes — and each is
-applied by name.
+Rulesets replace legacy branch protection. They are layered (one repo can carry
+several at once, targeting branches, tags and pushes) and each is applied by
+name. Run these from env's checkout; `--conf` points the script at env's file
+instead of its own:
 
 ```bash
-./tools/gh_ruleset.sh --list
+"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --list
 ```
 
 ```bash
-./tools/gh_ruleset.sh --enable-all --dry-run
+"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --enable-all --dry-run
 ```
 
 ```bash
-./tools/gh_ruleset.sh --enable default_branch release_tags
+"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --enable default_branch release_tags
 ```
 
 | Flag | Action |
@@ -48,7 +49,7 @@ applied by name.
 | `--disable-all` | Delete every ruleset the config names |
 | `--list` | The config's rulesets, and whether each is on the repo |
 | `--show NAME` | Print the JSON payload for one ruleset; contacts nobody |
-| `--conf FILE` | Config to read (default: `gh/branchset_rules.yaml`) |
+| `--conf FILE` | Config to read (default: the package's own `gh/branchset_rules.yaml`, so always pass env's) |
 | `-n`, `--dry-run` | Print the method, endpoint and JSON; change nothing |
 | `-y`, `--yes` | Accept every prompt |
 | `-h`, `--help` | This, from the script's own header |
@@ -91,15 +92,10 @@ Configuring `ci` there is satisfiable by nothing: the pull request sits at
 `BLOCKED` with every job green and no way forward. That is not hypothetical —
 it is how this was found, on the pull request that introduced these rulesets.
 
-Do **not** confuse this with `release.workflow: ci` in
-[`release.yaml`](../release.yaml), which is correct as written:
-`create_release.sh` looks the workflow up through the Actions API, which does
-key on the workflow's name. Two different lookups, two different names.
-
 Because the matrix is expanded into the names, changing the `os` list or
 renaming a job breaks the rule until `status_checks` follows.
-`tests/test-yaml-subset.sh` expands `ci.yml`'s job names and compares, so the
-drift fails in CI instead of on an unmergeable pull request.
+`tests/test-ruleset.sh` expands `ci.yml`'s job names and compares them with the
+payload, so the drift fails in CI instead of on an unmergeable pull request.
 
 ### Which app a status check must come from
 
@@ -161,7 +157,7 @@ catches is the bare, prefixless branch name.
   and `Merge pull request #18 from owner/branch` can never match a conventional
   prefix, so without it the rule would flag every merge GitHub itself creates.
 
-`tests/test-yaml-subset.sh` pins the shapes both patterns must accept — a
+`tests/test-ruleset.sh` pins the shapes both patterns must accept — a
 Claude Code branch, a Cursor branch, a fork-sync branch, a PR merge commit —
 and the shapes they must reject. A pattern that fights the tooling is a rule
 that gets switched off, so it is checked rather than reasoned about.
@@ -172,7 +168,7 @@ is whatever `gu worktree add -b` was given — in practice `claude/*` — so the
 branch rule above already covers it, and no ruleset can see a directory path.
 
 `release_tags` matters more than it looks: another repo pins this one as a
-submodule at a release tag ([Releases](release.md)), so moving a published tag
+submodule at a release tag (`gu pins` audits that), so moving a published tag
 breaks every consumer, and that is also the shape a supply-chain attack takes.
 
 ### Not every rule works on every repo
@@ -191,12 +187,11 @@ block is kept in full as comments because the intent is part of the policy; an
 organization fork uncomments it and runs:
 
 ```bash
-tools/gh_ruleset.sh --repo <org>/<name> --enable repo_hygiene
+"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --repo <org>/<name> --enable repo_hygiene
 ```
 
-`tests/test-gh-ruleset.sh` pins both halves of this: the push target is still
-covered through a fixture, and a check fails if a push ruleset is ever
-uncommented back into the shipped config.
+`tests/test-ruleset.sh` fails if a push ruleset is ever uncommented back into
+the shipped file.
 
 **Metadata pattern rules are refused on this repo too**, and that was verified
 against the live API rather than assumed. `--enable naming_conventions` on
@@ -210,7 +205,7 @@ It is the rule family, not our regexes and not `evaluate` mode:
 `commit_message_pattern` on its own is refused, and so is `branch_name_pattern`
 with `enforcement: active`. Metadata rules need an organization or a paid plan.
 So `naming_conventions` ships commented out for the same reason as
-`repo_hygiene`, and `tests/test-yaml-subset.sh` still pins both patterns by
+`repo_hygiene`, and `tests/test-ruleset.sh` still pins both patterns by
 stripping the comment prefix back into a config — which also proves the
 commented block has not rotted.
 
@@ -256,133 +251,36 @@ protected, which is the whole failure this machinery exists to prevent. The
 same goes for a boolean that is not `true` or `false`, a target that is not
 `branch`/`tag`/`push`, and a ruleset whose every rule is off.
 
-## Pull request templates
-
-GitHub has two template mechanisms and this uses both:
-
-- `.github/pull_request_template.md` — the **default**, filled in for every
-  pull request with no action from the author
-- `.github/PULL_REQUEST_TEMPLATE/*.md` — a **chooser**, reached by appending
-  `?template=feature.md` to the compare URL
-
-A chooser directory alone means no template is ever applied automatically,
-which in practice means no template at all. So `default` goes to the file and
-the rest go to the directory.
-
-```bash
-./tools/gh_pr_template.sh --list
-```
-
-```bash
-./tools/gh_pr_template.sh --dry-run
-```
-
-```bash
-./tools/gh_pr_template.sh --repo ~/work/some-repo
-```
-
-| Flag | Action |
-|---|---|
-| `--repo DIR` | A path inside the repo to install into. Default: the repo holding `$PWD` |
-| `--template NAME` | Only this template. Repeatable. Default: all of them |
-| `--list` | What would be installed where, and what is already there |
-| `--branch NAME` | Branch to commit on |
-| `--no-commit` | Write the files and stop (implies `--no-push`) |
-| `--no-push` | Commit, but do not push |
-| `--conf FILE` | Config to read (default: `gh/pr_templates.yaml`) |
-| `-n`, `--dry-run` | Say what would change; change nothing |
-| `-y`, `--yes` | Accept every prompt |
-| `-h`, `--help` | This, from the script's own header |
-
-Exit codes: `0` done, nothing to change or declined; `1` a refusal or a failed
-step; `2` bad usage, or a template name that is not in the config.
-
-It writes the files, commits them on a branch and pushes that branch. Opening
-the pull request is left to [`/gu:pr-create`](claude-skills.md), which already
-owns that step.
-
-The branch is the current one when that is not the repo's default branch;
-otherwise `branch_prefix` from the config, with `-2`, `-3` … if the name is
-taken. It **never** commits to the default branch — these files land through a
-reviewed pull request like any other change, which is rather the point.
-
-Add a template by dropping the file in `gh/` and adding a section to
-`gh/pr_templates.yaml`. The script carries no list of its own.
-
 ## The config format
 
-Both `gh/*.yaml` files are **parsed, not sourced**, so they cannot run
-commands. The parser is `lib/yaml-subset.bash`, shared with `release.yaml`'s
-reader, and it accepts a deliberately small subset:
+The file is **parsed, not sourced**, so it cannot run commands. The accepted
+subset is listed in its header: two levels of keys and lists, and every line
+outside it is an error naming the file and the line, never a line that is
+skipped. `lib/yaml-subset.bash` reads the same subset for env's own settings.
 
-```yaml
-name:                     # opens a ruleset or a template
-  key: value              # one of its settings, two spaces in
-  listkey:                # opens a list
-    - item                # four spaces in, in file order
-```
+## The repo slug is not in the file
 
-A value may be bare, `'single-quoted'` or `"double-quoted"`, and on a bare
-value ` #` starts a trailing comment. **Quote every pattern** — a bare value
-treats ` #` as a comment, and a value opening with `[ { & * | >` is refused as
-yaml syntax, so a regex wants single quotes.
+`env.conf` is this repo's one source of truth for it (`ENV_REPO`).
+`gh_ruleset.sh` takes its target from `--repo` or from the repo holding `$PWD`.
+A slug in the config would be a second copy to disagree with the first, and a
+governance change applied to the wrong repo.
 
-Never accepted: tabs, a third level of nesting, anchors, flow collections
-(`{} []`), block scalars, duplicate keys, a reopened section, and empty values.
-`key:` opens a section or a list and `key: ""` is refused, because once the
-quotes come off the two are the same line.
+## How it fails, and how you recover
 
-Every line outside the subset is an **error naming the file and the line**,
-never a line that is skipped.
-
-### Why there is a parser at all
-
-This repo's prerequisites are `git`, `curl`, `gh` and `sqlite3`. There is no
-`yq`, and adding one would mean a `tools/install_yq.sh` for macOS plus four
-Linux package managers plus an install step in both CI legs, in a repo whose
-whole value is "clone it onto any machine and it works". `jq` is absent for the
-same reason — JSON is read back with `gh --jq`. So the configs are restricted to
-a subset `awk` can read exactly, and the subset is enforced rather than
-assumed.
-
-`lib/release-conf.bash` calls the parser with lists off, which is the subset
-`release.yaml` has always had; `lib/gh-conf.bash` calls it with lists on.
-`tests/test-yaml-subset.sh` checks both halves, and the lists-off half is the
-regression guard that extracting the parser did not widen `release.yaml`'s
-subset by accident.
-
-## The repo slug is not in these files
-
-`env.conf` is this repo's one source of truth for it (`ENV_REPO`), the same rule
-`release.yaml` follows. `tools/gh_ruleset.sh` takes its target from `--repo` or
-from the repo holding `$PWD`. A slug in a config file would be a second copy to
-disagree with the first — and a governance change applied to the wrong repo.
-
-## How these fail, and how you recover
-
-**`gh_ruleset.sh`.** Each ruleset is applied on its own. One that GitHub refuses
-is reported with the endpoint and GitHub's own message, and the remaining
-rulesets still run; the closing summary names what landed and what did not, and
-the exit status is `1`. There is no local state and nothing to roll back: a
-ruleset either exists on GitHub or it does not. Applying by name is
-create-or-update, so an **interrupted run is finished by repeating it**, and
-repeating a finished run changes nothing.
-
-**`gh_pr_template.sh`.** It refuses before touching anything if the target has
-uncommitted changes in the paths it would write, or is mid-merge or mid-rebase.
-Unrelated uncommitted work is not its business and does not stop it. An existing
-template is backed up beside itself as `<file>.bak-<timestamp>` first, so the
-previous text is never lost. A template whose content already matches is left
-alone, so a second run after a failed push commits nothing new and just pushes.
-It never uses `--force`, `--no-verify` or `--amend`: the pre-commit hook runs,
-and an existing commit is never rewritten.
+Each ruleset is applied on its own. One that GitHub refuses is reported with the
+endpoint and GitHub's own message, and the remaining rulesets still run; the
+closing summary names what landed and what did not, and the exit status is `1`.
+There is no local state and nothing to roll back: a ruleset either exists on
+GitHub or it does not. Applying by name is create-or-update, so an
+**interrupted run is finished by repeating it**, and repeating a finished run
+changes nothing.
 
 ## First time on a repo
 
 1. Read what you are about to apply:
 
 ```bash
-./tools/gh_ruleset.sh --repo OWNER/NAME --enable-all --dry-run
+"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --repo OWNER/NAME --enable-all --dry-run
 ```
 
 2. Check your token can do it. Rulesets need admin rights on the repo:
@@ -394,18 +292,12 @@ gh auth refresh -s repo
 3. Apply, then confirm from GitHub's side rather than from the script's output:
 
 ```bash
-./tools/gh_ruleset.sh --repo OWNER/NAME --enable-all
+"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --repo OWNER/NAME --enable-all
 ```
 
 ```bash
 gh api repos/OWNER/NAME/rulesets --jq '.[].name'
 ```
 
-4. Install the templates, then open the pull request with `/gu:pr-create`:
-
-```bash
-./tools/gh_pr_template.sh --repo /path/to/that/repo
-```
-
 Try it against a throwaway repo first. A wrong ruleset on a public repo is
-visible to everyone and annoying to undo — and `--disable-all` is the way back.
+visible to everyone and annoying to undo, and `--disable-all` is the way back.

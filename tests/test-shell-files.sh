@@ -15,12 +15,11 @@
 #
 #   1. the script runs, and names a plausible number of files;
 #   2. every path it names is a tracked file that exists;
-#   3. the four files that used to fall through the gap are named;
+#   3. the files that used to fall through the gap are named;
 #   4. every documented exclusion is NOT named;
 #   5. no tracked file carrying a bash or sh shebang is missing from the list
 #      unless it is a documented exclusion -- the bug class itself;
-#   6. every dialect it reports is one shellcheck accepts, and the repo's one
-#      POSIX sh script is reported as sh, not bash;
+#   6. every dialect it reports is one shellcheck accepts;
 #   7. -z and plain output agree, and -z survives a path containing a space.
 #
 # Note on check 1: the detector reads every tracked file, binary ones included,
@@ -89,9 +88,9 @@ for loc in en_US.UTF-8 C; do
         "$([ ! -s "$T/err.$loc" ] && echo 0 || echo 1)" "($(tr '\n' ' ' < "$T/err.$loc"))"
     # The detail matters: this is a byte-exact compare of two whole file
     # lists, and it was the one check in this block that failed without
-    # saying anything. When the tests gate in create_release.sh refused a
-    # release because this test failed 27/1 inside its fixture, the failing
-    # check could not be identified from the output at all. awk, not head,
+    # saying anything. When a release gate refused a release because this
+    # test failed 27/1 inside its fixture, the failing check could not be
+    # identified from the output at all. awk, not head,
     # so diff is never left writing into a closed pipe.
     check "LC_ALL=$loc: names the same files as the default locale" \
         "$(cmp -s "$T/plain" "$T/plain.$loc" && echo 0 || echo 1)" \
@@ -214,8 +213,8 @@ check "a bad argument is refused with exit 2" \
     "$("$SCRIPT" --no-such-flag >/dev/null 2>&1; [ "$?" -eq 2 ] && echo 0 || echo 1)"
 
 # --- a tree with no .git: SHELL_FILES_NO_GIT=1 -------------------------------
-# create_release.sh's gh backend lints a downloaded copy of a commit, which has
-# no .git. Without the variable the script reads git, as it always did.
+# A release gate that lints a downloaded copy of a commit has no .git there.
+# Without the variable the script reads git, as it always did.
 NG="$T/nogit"
 mkdir -p "$NG/scripts" "$NG/lib"
 cp "$SCRIPT" "$NG/scripts/shell-files.sh"
@@ -234,18 +233,14 @@ check "no-git --lint fails on the file that does not parse, naming it" \
 check "without the variable a tree with no .git lists nothing (git is the source)" \
     "$([ ! -s "$T/ng2.out" ] || ! grep -q ' lib/a.bash$' "$T/ng2.out" && echo 0 || echo 1)"
 
-# The lint invocation lives in this script. CI and the release gate call
-# --lint, so neither of them still carries the shellcheck flags.
+# The lint invocation lives in this script. CI calls --lint, so it does not
+# carry the shellcheck flags itself.
 check "CI calls --lint" \
     "$(grep -q 'shell-files.sh --lint' "$REPO/.github/workflows/ci.yml" && echo 0 || echo 1)"
-check "the release gate calls --lint" \
-    "$(grep -q 'shell-files.sh\" --lint' "$REPO/create_release.sh" && echo 0 || echo 1)"
 check "the shellcheck flags live in shell-files.sh" \
     "$(grep -q 'shellcheck --severity=error --external-sources' "$SCRIPT" && echo 0 || echo 1)"
 check "CI does not repeat the shellcheck flags" \
     "$(grep -q 'shellcheck --severity=error' "$REPO/.github/workflows/ci.yml" && echo 1 || echo 0)"
-check "the release gate does not repeat the shellcheck flags" \
-    "$(grep -q 'shellcheck --severity=error' "$REPO/create_release.sh" && echo 1 || echo 0)"
 
 echo
 echo "passed: $pass   failed: $fail"

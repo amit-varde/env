@@ -8,11 +8,8 @@
 #   them out of the export was a hole: you would publish dotfiles/ having
 #   reviewed only half of what your shell actually loads.
 set -u; . "$(dirname "$0")/lib.sh"
-# scripts/lib.sh stays dependency-free on purpose (see its header), so this one
-# script opts in to lib/common.bash for dotfile_candidates. It is run by hand and
-# never on the login path, so the cost is nothing.
-# shellcheck source=../lib/common.bash
-. "$ROOT/lib/common.bash"
+# Patterns from the gu package, and lib/common.bash for dotfile_candidates.
+load_scan_patterns
 OUT="$ROOT/_review/dotfiles"; mkdir -p "$OUT"; BL="$(blocklist_pattern)"
 if [ $# -eq 0 ]; then
   set -- "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.cshrc" "$HOME/.tcshrc" "$HOME/.zprofile" "$HOME/.bash_profile"
@@ -47,4 +44,4 @@ for src in "$@"; do
   done < "$src"
   mv "$dst.tmp" "$dst"; echo "$src -> _review/dotfiles/$name  ($n line(s) removed; line numbers and reasons in $name.removed.txt, never the text)"
 done
-echo "NEXT: read each file in _review/dotfiles/, move keepers into dotfiles/, move employer bits to ~/.zshrc.local, then run scripts/scan.sh"
+echo "NEXT: read each file in _review/dotfiles/, move keepers into dotfiles/, move employer bits to ~/.zshrc.local, then run env-scan"

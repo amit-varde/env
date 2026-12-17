@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+- feat!: `gu` and the shell tools come from the published gu package; env no longer carries copies of them (#56)
+- feat!: setup copies files into your home directory and links nothing into the repo. Run `./setup-env.sh` right after pulling: links an older setup made can dangle until you do (#58)
+- feat!: remove what env still duplicated from good-utils:
+    - `gu-push`, `gu-update` and the `gu-*` aliases. Use `gu <command>` or the `/gu:*` skills; the `wt*` aliases stay.
+    - `create_release.sh`, `pin-env-repo.sh` and their libraries. Release with `/gu:release`, audit a pin with `gu pins`. This file is now written by hand.
+    - `tools/gh_ruleset.sh`, `tools/gh_pr_template.sh` and the pull request templates. Use the copies in the gu package.
+    - `lib/scan-patterns.bash`, `scripts/scan.sh` and `blocklist.example`. Run `env-scan`; the export scripts read the package's patterns.
+    - A repo that pins env as a submodule and uses any of these must move to good-utils before it moves its pin.
+
+### Features
+- feat(tools): `env-install gu` installs, updates or reinstalls gu and its Claude Code plugin; setup's `gu` step runs the same installer
+
 ## v0.3.0
 
 ### Breaking

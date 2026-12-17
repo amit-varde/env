@@ -7,7 +7,7 @@
 # and runs it like any other user does; it holds no copy of its own.
 #
 # Read by lib/gu-pkg.bash through lib/yaml-subset.bash: setup-env.sh (the gu and
-# hooks steps), env-doctor, create_release.sh, bin/gu-push, bin/gu-update and
+# hooks steps), env-doctor, tools/install_gu.sh, the export scripts and
 # scripts/fetch-gu.sh (CI). Parsed, not sourced, so it cannot run commands.
 # -----------------------------------------------------------------------------
 

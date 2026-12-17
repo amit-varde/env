@@ -22,7 +22,7 @@
 | Subagent default model (optional, off) | `env.CLAUDE_CODE_SUBAGENT_MODEL` in `claude/settings.local.json` | What a subagent costs when nothing names a model. See [Model routing](claude-model-routing.md#subagent-default-model) |
 | Your own `~/.alias`, `~/.aliases`, `~/.exports`, `~/.functions` ... | `env.conf` (`DOTFILE_*`) | The installed rc files source every dotfile variant you have. Edit the globs, then `setup-env.sh --only dotfiles` to rewrite the block in each rc file. `env-doctor` shows what matched; `ENV_DOTFILES_OFF=1` turns it off for one shell ([details](setup.md#your-own-dotfile-variants)) |
 | vim, git identity | `dotfiles/vimrc`, `dotfiles/gitconfig.template` | `setup-env.sh --only dotfiles` copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. The template shows per-employer `includeIf` identities |
-| Secret-scan terms | `.blocklist.local` (git-ignored; start from `blocklist.example`) | One regex per line (employer, project or personal terms); `env-scan` flags any file that matches |
+| Secret-scan terms | `.blocklist.local` (git-ignored; [format](privacy.md#your-own-terms)) | One regex per line (employer, project or personal terms); `env-scan` flags any file that matches |
 | Aliases | `alias` | Loaded last, can use everything else |
 | Shell setup | add `lib/init-<name>.bash` | Picked up automatically |
 | Commands | add a script to `bin/` | `chmod +x`; on `PATH` in new shells |

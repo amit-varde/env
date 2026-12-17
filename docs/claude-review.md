@@ -35,7 +35,7 @@ accounts at once. Two consequences:
   token from `claude setup-token`, not a metered API key. Set one of the two;
   the other stays empty.
 - **Callers pin a tag.** A change here reaches a repo only when that repo's
-  `@vX.Y.Z` moves. Cut the tag with `./create_release.sh` ([Releases](release.md)).
+  `@vX.Y.Z` moves. Cut the tag with `/gu:release`.
 
 The workflow only runs when called (`workflow_call`), so this repo's own pull
 requests do not trigger it until this repo has a caller of its own.

@@ -1,4 +1,4 @@
-# Claude Code skills (`claude/skills/`)
+# Claude Code skills
 
 [← README](../README.md)
 
@@ -8,7 +8,7 @@ interactive: it asks before changing anything.
 
 The git and GitHub skills, `/gu:<name>`, are **not in this repo**. They are the `gu`
 plugin from [good-utils](https://github.com/amit-varde/good-utils), installed by
-`./setup-env.sh --only gu` (see [gu](gu.md)). A plugin is not under
+`./setup-env.sh --only gu` (see [gu](setup.md#gu)). A plugin is not under
 `~/.claude/skills`, so Cursor does not see them; in Cursor, run the `gu` command.
 
 Shared **user** settings (permissions, sandbox, [Code Mode](claude-code.md) default)
@@ -43,5 +43,6 @@ repo leaves `~/.claude` too, unless you edited it, and dead links to skills the
 repo no longer has are removed. `claude/skills/synced/` is managed by your
 Claude account, not by this repo, so it is left alone.
 
-To add one: create `claude/skills/<name>/SKILL.md` with `name` and
-`description` front matter. It appears as `/<name>` in new sessions.
+To add one here: create `claude/skills/<name>/SKILL.md` with `name` and
+`description` front matter. It appears as `/<name>` in new sessions. A git or
+GitHub skill belongs in good-utils instead.
