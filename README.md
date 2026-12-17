@@ -77,8 +77,10 @@ Nothing moves from `_review/` into the repo on its own: you read it and decide.
 host config.
 
 **Cut a release** — add the entry to `CHANGELOG.md` in a pull request, then run
-`/gu:release` in Claude Code to tag and publish it. Another repo pins a tag by
-keeping this one as a git submodule, and audits that pin with `gu pins`.
+`/gu:release` in Claude Code to tag and publish it. It suggests the version from
+`release.yaml`: the major is set there by hand, pull requests choose only the
+minor (a feature) or the patch. Another repo pins a tag by keeping this one as a
+git submodule, and audits that pin with `gu pins`.
 
 ## Docs
 
@@ -104,6 +106,7 @@ keeping this one as a git submodule, and audits that pin with `gu pins`.
 | Path | Contents |
 |---|---|
 | `env.sh` | The one file your shell sources |
+| `release.yaml` | The version scheme `/gu:release` reads. At the root because gu looks for it there |
 | `config/` | Everything you edit to configure env: `env.conf` (where the repo lives, `ENV_REPO`, `ENV_BRANCH`, `ENV_UPSTREAM`, and the `DOTFILE_*` globs; the one place to change when you fork), `install.yaml` (which files setup copies into your home directory), `gu.yaml` (where the gu package comes from and the release CI is pinned to), `identities.yaml` (who may author commits) and `branchset_rules.yaml` (the rulesets, [GitHub repo settings](docs/github.md)) |
 | `bootstrap.sh` | Entry point: asks for `WORK`, fetches the repo, runs `setup-env.sh` |
 | `setup-env.sh` | The installer: pre-commit hook, shell rc, SSH, Claude Code, Cursor, dotfiles, tools and shortcuts |

@@ -1,0 +1,44 @@
+# -----------------------------------------------------------------------------
+# File: env/release.yaml
+# Description: How the next release version is chosen for this repo.
+# -----------------------------------------------------------------------------
+# Read by `gu release` and the /gu:release skill (the gu package, good-utils).
+# Without release_schema they print "suggested: (none)" and ask you for a
+# version. It sits at the repo root, not in config/, because gu looks for it
+# there. Parsed, not sourced, so it cannot run commands.
+#
+# Only these two keys are read here. The release itself is cut with
+# /gu:release, which tags the commit CI has passed and publishes the notes.
+#
+#   release_dirs     The directories this release covers. Only "." (the whole
+#                    repo) is supported.
+#   release_schema   How the next version vX.Y.Z is chosen:
+#     tag_prefix     Written before the version in the tag: v + 0.4.0 = v0.4.0.
+#     X  Major. Set by hand, here. No pull request changes it. Raise it by 1
+#                    for the next release to be X.0.0. It must equal the major
+#                    of the last tag or be one higher.
+#     Y  Minor. Automatic: +1 and Z resets to 0 when any pull request in the
+#                    release is a feature (feat, add, new, introduce, or a
+#                    feature/enhancement label).
+#     Z  Patch. Automatic: +1 for anything else: fixes, docs, chores, and
+#                    breaking changes that are not features.
+#
+# From v0.4.0:
+#   only fix pull requests              -> v0.4.1
+#   fixes plus one feat                 -> v0.5.0
+#   a breaking "feat!:" with a feat     -> v0.5.0, listed under "Breaking"
+#   a breaking "fix!:" and nothing else -> v0.4.1, listed under "Breaking",
+#                                          with a warning
+#   X changed to 1                      -> v1.0.0
+#
+# Y and Z only document the rule: "auto" is the only value. Key names are
+# lower_snake_case except X, Y and Z, which are uppercase on purpose.
+# -----------------------------------------------------------------------------
+
+release_dirs: "."
+
+release_schema:
+  tag_prefix: v
+  X: 0       # Major: manual
+  Y: auto    # Minor: new features
+  Z: auto    # Patch: fixes and everything else
