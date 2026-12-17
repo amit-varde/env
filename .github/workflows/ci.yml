@@ -299,6 +299,12 @@ jobs:
       - name: alias file survives a hostile pre-existing alias
         run: ./tests/test-alias.sh
 
+      # zsh runs nothing when any one glob matches nothing, so clean-temp-files
+      # once deleted no file at all there. This runs it in throwaway
+      # directories under zsh and bash.
+      - name: clean-temp-files removes whatever matches
+        run: ./tests/test-clean-temp-files.sh
+
       # A colour escape that the shell does not know is non-printing never fails
       # loudly: the shell starts, then mis-counts the cursor column, and the
       # first command line long enough to wrap overwrites itself. This asserts
