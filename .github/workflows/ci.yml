@@ -145,6 +145,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # tests/test-shell-files.sh runs `shell-files.sh --lint` on a planted
+      # broken file, and without shellcheck the gate exits before reading it.
+      # shellcheck ships in the Ubuntu runner image but not the macOS one.
+      - name: Install shellcheck
+        run: |
+          command -v shellcheck >/dev/null && exit 0
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install shellcheck
+          else
+            sudo apt-get update && sudo apt-get install -y shellcheck
+          fi
+
       # test-bootstrap.sh drives bootstrap.sh's prompts through a pseudo-terminal.
       # macOS runners already ship expect, and zsh is its default shell.
       # zsh is NOT assumed present on the Linux runner: the shell tests skip
