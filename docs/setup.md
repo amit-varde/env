@@ -329,6 +329,10 @@ shellcheck`, then:
   time, so without that an alias you already have turns a function definition
   into a parse error that aborts the rest of the file and silently costs you
   every alias below it
+- `tests/test-clean-temp-files.sh` — `clean-temp-files` removes whatever matches
+  under `zsh` and `bash`, even when the other patterns match nothing, prints
+  nothing, leaves shell options alone and spares directories, hidden files other
+  than `*~` and everything below `.`
 - `tests/test-env-load.sh` — `env.sh` and every `lib/init-*.bash` load cleanly
   under `zsh` and `bash`: no stderr, `BU` and `PATH` set, the last function in
   `lib/common.bash` and the last alias in `alias` both defined (the proof that
@@ -381,12 +385,12 @@ The tests that need the scanners or the ruleset tool use the installed gu
 package. Without one, run `scripts/fetch-gu.sh`, which clones the release CI
 uses and prints the `GU_PKG_DIR` and `PATH` to set.
 
-`tests/test-alias.sh` and `tests/test-env-load.sh` need `zsh`, which the
-workflow installs on the Linux runner (macOS has it as the default shell). Both
-skip their zsh half when `zsh` is missing and no `CI` variable is set, so a
-developer without zsh can still run them — but when `CI` is set a missing zsh
-is a failure, because a quietly skipped half is the gap these two were written
-to close.
+`tests/test-alias.sh`, `tests/test-clean-temp-files.sh` and
+`tests/test-env-load.sh` need `zsh`, which the workflow installs on the Linux
+runner (macOS has it as the default shell). All skip their zsh half when `zsh`
+is missing and no `CI` variable is set, so a developer without zsh can still run
+them — but when `CI` is set a missing zsh is a failure, because a quietly skipped
+half is the gap these were written to close.
 
 Every test builds its own `HOME`, `WORK` and git repos under its own temporary
 directory and puts fakes for `gh`, `ssh` and `curl` on `PATH`. Nothing outside

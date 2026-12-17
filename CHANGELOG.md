@@ -15,6 +15,9 @@
 ### Features
 - feat(tools): `env-install gu` installs, updates or reinstalls gu and its Claude Code plugin; setup's `gu` step runs the same installer
 
+### Fixes
+- fix(alias): `clean-temp-files` removes what matches under zsh when another of its patterns matches nothing; it used to delete nothing. It now skips directories silently and no longer deletes extra file names given to it
+
 ## v0.3.0
 
 ### Breaking

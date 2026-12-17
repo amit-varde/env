@@ -65,7 +65,10 @@ so() {
 alias pyclean='find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null; echo "Removed __pycache__ dirs"'  # Remove __pycache__ dirs
 alias pipclean='pip cache purge'                                       # Clear pip cache
 alias brewclean='brew cleanup -s'                                      # Clear Homebrew cache
-alias clean-temp-files='rm -f *~ .*~ *.swp *.swo *.bak *.tmp *.orig *.rej'  # Remove backup and temporary files
+# find, not rm with globs: zsh runs nothing at all if any one glob matches
+# nothing. In . only; directories are skipped, and so are hidden files unless
+# they end in ~. Takes no arguments. Checked by tests/test-clean-temp-files.sh.
+alias clean-temp-files='find . -maxdepth 1 ! -type d \( -name "*~" -o ! -name ".*" \( -name "*.swp" -o -name "*.swo" -o -name "*.bak" -o -name "*.tmp" -o -name "*.orig" -o -name "*.rej" \) \) -delete'  # Remove backup and temporary files
 
 # =============================================================================
 # FILE & DIRECTORY MANIPULATION - Permissions and listing
