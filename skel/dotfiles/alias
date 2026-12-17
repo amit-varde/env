@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# File: env/lib/aliases.bash
-# Description: Aliases for BU utilities and project navigation
+# File: env/skel/dotfiles/alias
+# Description: Aliases for BU utilities and project navigation (bash and zsh)
 # -----------------------------------------------------------------------------
-# This file is sourced by env.sh to provide short aliases for common commands
+# Short names for common commands, loaded by env.sh after everything else.
+# setup-env.sh copies this file to ~/.config/env/aliases, and env.sh loads that
+# copy when it is there, else this file. It is not installed as ~/.alias: tcsh
+# startup loads ~/.alias and cannot read the functions below.
 # -----------------------------------------------------------------------------
 
 # -----------------------------------------------------------------------------
@@ -18,7 +21,7 @@
 # tests/test-alias.sh fails the build if a function here is missing from this
 # list, so adding a function without guarding it cannot slip through.
 # -----------------------------------------------------------------------------
-unalias bckup so env-install pydev-install 2>/dev/null || true
+unalias bckup so env-install pydev-install gu-update-all 2>/dev/null || true
 
 alias up='cd ..'                                                       # Go up one directory
 
@@ -148,12 +151,95 @@ alias env-check-ld-library-path='env-check-path --var LD_LIBRARY_PATH'  # LD_LIB
 alias fu-unix2dos='fu-dos2unix --to-dos'                               # LF -> CRLF, in place
 
 # =============================================================================
-# GIT - other names for bin/ commands
+# GIT - other names for gu
 # =============================================================================
-# gu itself (status, push, update, pull requests, worktrees ...) comes from
-# amit-varde/good-utils: run `gu help`, or the /gu:* skills in Claude Code. The
-# wt* names below are env's own short spellings of `gu worktree`.
-# Install or update it with: env-install gu
+# gu itself comes from amit-varde/good-utils, installed with Homebrew from
+# amit-varde/tap: env-install gu. `gu help` lists its commands, and the /gu:*
+# skills in Claude Code build on them. gu-<command> runs one command;
+# gu-<skill> runs what the skill of that name looks at first. Most take a folder
+# name under $WORK, a path, or nothing (this repo); --all-repos covers $WORK.
+alias gu-ws='gu ws'                                                    # Status of this repo (+ submodules); --all-repos for every repo
+alias gu-ctx='gu ctx'                                                  # Everything about one repo: branch, sync, tree, PR, guides
+alias gu-prs='gu prs'                                                  # PR lists: gu-prs [--mine|--review|--here]
+alias gu-pr='gu pr'                                                    # One PR: CI, review, mergeability, threads
+alias gu-ci='gu ci'                                                    # Failing CI: first errors from the logs
+alias gu-threads='gu threads'                                          # Unresolved review threads of a PR
+alias gu-branches='gu branches'                                        # Branch inventory: merged, gone, unpushed, PRs
+alias gu-br='gu br'                                                    # Branches: gu-br [--list|--switch|--create|--delete]
+alias gu-lock='gu lock'                                                # Lock repos against accidental changes
+alias gu-unlock='gu unlock'                                            # Undo gu-lock
+alias gu-locks='gu lock --status'                                      # Which repos are locked
+alias gu-readme='gu readme'                                            # README/docs check for a change
+alias gu-release='gu release'                                          # Last tag, what merged since, next version
+alias gu-auth='gu auth'                                                # Diagnose gh/git GitHub authentication
+alias gu-worktree='gu worktree'                                        # Same as wt
+alias gu-fork='gu fork'                                                # Fork and original: --status|--wire|--pull|--land|--send|--forks|--take
+alias gu-status='gu ws'                                                # /gu:status: this repo's state
+alias gu-pr-status='gu prs --here'                                     # /gu:pr-status: this repo's open PRs with CI and review
+alias gu-pr-review='gu prs --review'                                   # /gu:pr-review: PRs waiting for your review
+alias gu-merge='gu prs --here'                                         # /gu:merge: this repo's open PRs and whether they can merge
+alias gu-actions='gu ci'                                               # /gu:actions: failing CI
+alias gu-repo='gu ctx'                                                 # /gu:repo: this repo's identity, sync, tree and PR
+alias gu-fork-sync='gu fork --status'                                  # /gu:fork-sync: what the fork and its original each lack
+
+# gu-<skill>-all: the same over every repo under $WORK.
+alias gu-status-all='gu ws --all-repos'                                # Status of every repo under $WORK (+ submodules)
+alias gu-lock-all='gu lock --all-repos'                                # Lock every repo under $WORK
+alias gu-unlock-all='gu unlock --all-repos'                            # Unlock every repo under $WORK
+alias gu-locks-all='gu lock --status --all-repos'                      # Which of your repos are locked
+alias gu-worktree-all='gu worktree --list --all-repos --fetch --gh'    # Every worktree in every repo, with merged notes
+alias gu-pr-status-all='gu prs --mine'                                 # Your open PRs across every repo
+
+# gu-update-all [-n|--dry-run] [-y|--yes]: update every repo under $WORK.
+# A function because `gu update` takes one repo at a time. It fetches and plans
+# them all with `gu ws`, then runs `gu update` only where that is a plain
+# fast-forward; everything else is listed and left alone (/gu:update-all walks
+# through those). It never forces, stashes, resets or pushes. If it is stopped
+# part way, run it again: repos already updated are skipped.
+# Exit: 0 nothing left to do, or you answered no; 1 bad option, gu failed, or
+# it could not ask (nothing changed); 2 some repos still need attention.
+gu-update-all() {
+    local dry=0 yes=0 rc=0 plan='' todo='' other='' name='' bucket='' depth='' action='' answer=''
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            -n|--dry-run) dry=1 ;;
+            -y|--yes) yes=1 ;;
+            *) echo "usage: gu-update-all [-n|--dry-run] [-y|--yes]" >&2; return 1 ;;
+        esac
+        shift
+    done
+    command -v gu >/dev/null 2>&1 || { echo "gu not found. Install it: env-install gu" >&2; return 1; }
+    plan="$(gu ws --all-repos --fetch --plan)" || return 1
+    # Repo rows end in |bucket|depth; submodule rows are indented and skipped.
+    todo="$(printf '%s\n' "$plan" | awk -F'|' 'NR > 1 && !/^ / && ($13 == "FF" || $13 == "DEFAULT") { print $1 "|" $13 "|" $14 }')"
+    other="$(printf '%s\n' "$plan" | awk -F'|' 'NR > 1 && !/^ / && $13 != "FF" && $13 != "DEFAULT" && $13 != "CURRENT" { print "  " $1 " (" $13 ($12 == "" ? "" : ": " $12) ")" }')"
+    if [ -n "$other" ]; then
+        printf 'Left alone (see /gu:update-all):\n%s\n' "$other"
+        rc=2
+    fi
+    [ -n "$todo" ] || { echo "Nothing to fast-forward."; return "$rc"; }
+    echo "To fast-forward:"
+    printf '%s\n' "$todo" | awk -F'|' '{ print "  " $1 ($2 == "DEFAULT" ? " (default branch)" : "") }'
+    [ "$dry" -eq 0 ] || return "$rc"
+    if [ "$yes" -eq 0 ]; then
+        [ -t 0 ] || { echo "Not a terminal, so cannot ask; nothing changed. Use -y." >&2; return 1; }
+        printf 'Update these? [y/N] '
+        read -r answer
+        case "$answer" in y|Y|yes) ;; *) echo "Nothing changed."; return 0 ;; esac
+    fi
+    while IFS='|' read -r name bucket depth; do
+        [ -n "$name" ] || continue
+        case "$bucket" in FF) action=--ff ;; *) action=--default ;; esac
+        gu update "$action" "$name" --recursive "${depth:-0}" </dev/null || rc=2
+    done <<EOF
+$todo
+EOF
+    return "$rc"
+}
+
+# =============================================================================
+# GIT WORKTREES - env's short spellings of `gu worktree`
+# =============================================================================
 alias wt='gu worktree'                                                 # Worktrees: wt --list|--add|--move|--remove|--cleanup|--reset (docs/worktree-flow.md)
 alias wt-list='gu worktree --list --fetch --gh'                        # Every worktree of this repo, with merged / squash-merged notes
 alias wt-add='gu worktree --add'                                       # wt-add <repo> <branch> [--name N] | wt-add <repo> --pr <n>

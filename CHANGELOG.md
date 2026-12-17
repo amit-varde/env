@@ -6,7 +6,7 @@
 - feat!: `gu` and the shell tools come from the published gu package; env no longer carries copies of them (#56)
 - feat!: setup copies files into your home directory and links nothing into the repo. Run `./setup-env.sh` right after pulling: links an older setup made can dangle until you do (#58)
 - feat!: remove what env still duplicated from good-utils:
-    - `gu-push`, `gu-update` and the `gu-*` aliases. Use `gu <command>` or the `/gu:*` skills; the `wt*` aliases stay.
+    - `gu-push` and `gu-update`. Use `gu push` and `gu update`, or the `/gu:*` skills. The `gu-*` and `wt*` aliases stay and call the packaged `gu`; `gu-update-all` is now a function.
     - `create_release.sh`, `pin-env-repo.sh` and their libraries. Release with `/gu:release`, audit a pin with `gu pins`. This file is now written by hand.
     - `tools/gh_ruleset.sh`, `tools/gh_pr_template.sh` and the pull request templates. Use the copies in the gu package.
     - `lib/scan-patterns.bash`, `scripts/scan.sh` and `blocklist.example`. Run `env-scan`; the export scripts read the package's patterns.
@@ -15,12 +15,13 @@
     - `claude/`, `cursor/`, `dotfiles/` and `ssh/` are under `skel/`; `.ssh/perms.sh` is `skel/ssh/perms.sh`.
     - `env.conf`, `gu.yaml`, `identities.yaml` and `gh/branchset_rules.yaml` are under `config/`. `env-scan-commits` in this repo now needs `--conf config/identities.yaml`.
     - `gh/workflows/*.yml` are `.github/caller-templates/*.yml`.
-    - `alias` is `lib/aliases.bash`; `env.sh` still sources it last.
+    - `alias` is `skel/dotfiles/alias`. Setup copies it to `~/.config/env/aliases`, and `env.sh` sources that copy last (the repo file when there is none).
     - The `scripts/install.sh` and `tools/install_all.sh` shims are gone. Run `./setup-env.sh`.
     - Your untracked files stay where they were (`ssh/`, `claude/`) and stay git-ignored. A repo that layers its own `ssh/` over env keeps working.
     - A repo that pins env and reads any of these paths must update them before it moves its pin.
 
 ### Features
+- feat(shell): the aliases are a file under `skel/` that setup copies into your home directory
 - feat(tools): `env-install gu` installs, updates or reinstalls gu and its Claude Code plugin; setup's `gu` step runs the same installer
 
 ### Fixes

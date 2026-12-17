@@ -67,7 +67,7 @@ Put what only you need in the git-ignored files, so it never conflicts:
 | Claude Code opt-outs | `skel/claude/settings.local.json` |
 | Secret-scan terms | `.blocklist.local` |
 
-Edits to shared files (`lib/aliases.bash`, `lib/`, `skel/ssh/config.d/<host>.conf`, skills) are
+Edits to shared files (`skel/dotfiles/alias`, `lib/`, `skel/ssh/config.d/<host>.conf`, skills) are
 fine in a fork; they are what can conflict on the next pull, and the ones worth
 sending back. Keep a change you mean to send back in its own commit.
 

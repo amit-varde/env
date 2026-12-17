@@ -26,7 +26,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # developer running the tests from their own shell would test ANOTHER checkout.
 export BU="$REPO"
 
-ALIAS="$REPO/lib/aliases.bash"
+ALIAS="$REPO/skel/dotfiles/alias"
 ERRF="$(mktemp)"
 trap 'rm -f "$ERRF"' EXIT
 pass=0; fail=0

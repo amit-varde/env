@@ -86,6 +86,7 @@ check "with its script" 'same "$REPO/skel/claude/skills/env-ssh/scripts/env-ssh.
 check "the routing rule stays off under -y" '[ ! -e "$HOME/.claude/rules/model-routing.md" ]'
 check "vimrc is not installed under -y" '[ ! -e "$HOME/.vimrc" ]'
 check "rc files are installed" 'real "$HOME/.zshrc" && real "$HOME/.bashrc" && real "$HOME/.cshrc"'
+check "the aliases are a copy, not under a name tcsh loads" 'same "$REPO/skel/dotfiles/alias" "$HOME/.config/env/aliases" && [ ! -e "$HOME/.alias" ]'
 check "nothing in HOME links into the repo" '[ -z "$(repo_links)" ]'
 check "the repo is untouched" 'repo_clean'
 check "what was installed is recorded" 'grep -q "$HOME/.claude/settings.json" "$STATE"'
@@ -102,6 +103,7 @@ check "no backups of the copies" '[ -z "$(find "$HOME/.claude" "$HOME/.ssh" -nam
 
 echo "your edits are kept, the repo's changes arrive"
 echo '{ "mine": true }' > "$HOME/.claude/settings.json"
+echo "# my alias edit" >> "$HOME/.config/env/aliases"
 echo "# newer" >> "$REPO/skel/claude/skills/env-ssh/SKILL.md"
 echo "# newer" >> "$REPO/skel/ssh/config"
 commit_repo >/dev/null
@@ -111,6 +113,7 @@ check "env-doctor: an older skill is named" 'contains "$doctor" "older than the 
 check "env-doctor: an edited file is yours, not a warning" 'printf "%s\n" "$doctor" | grep -q "ok.*settings.json is your own"'
 out="$(setup)"
 check "the edited settings.json is kept" 'grep -q mine "$HOME/.claude/settings.json"'
+check "the edited aliases are kept" 'grep -q "my alias edit" "$HOME/.config/env/aliases"'
 check "and the run says so" 'contains "$out" "$HOME/.claude/settings.json left alone"'
 check "the unedited skill is updated" 'same "$REPO/skel/claude/skills/env-ssh/SKILL.md" "$HOME/.claude/skills/env-ssh/SKILL.md"'
 check "the unedited ssh config is updated" 'same "$REPO/skel/ssh/config" "$HOME/.ssh/config"'

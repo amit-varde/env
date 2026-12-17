@@ -23,7 +23,7 @@
 | Your own `~/.alias`, `~/.aliases`, `~/.exports`, `~/.functions` ... | `config/env.conf` (`DOTFILE_*`) | The installed rc files source every dotfile variant you have. Edit the globs, then `setup-env.sh --only dotfiles` to rewrite the block in each rc file. `env-doctor` shows what matched; `ENV_DOTFILES_OFF=1` turns it off for one shell ([details](setup.md#your-own-dotfile-variants)) |
 | vim, git identity | `skel/dotfiles/vimrc`, `skel/dotfiles/gitconfig.template` | `setup-env.sh --only dotfiles` copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. The template shows per-employer `includeIf` identities |
 | Secret-scan terms | `.blocklist.local` (git-ignored; [format](privacy.md#your-own-terms)) | One regex per line (employer, project or personal terms); `env-scan` flags any file that matches |
-| Aliases | `lib/aliases.bash` | Loaded last, can use everything else |
+| Aliases | `skel/dotfiles/alias` | Loaded last, can use everything else |
 | Shell setup | add `lib/init-<name>.bash` | Picked up automatically |
 | Commands | add a script to `bin/` | `chmod +x`; on `PATH` in new shells |
 | SSH hosts | `skel/ssh/config.d/<host>.conf` + an `Include` line in `skel/ssh/config` | Personal user/key go in `skel/ssh/config.d/local.conf` (git-ignored) |

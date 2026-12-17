@@ -105,7 +105,7 @@ says so, so you know the copies hold that branch's files.
 | Repo (`repo`) | Clones via `gh` (logs in if needed), or pulls an existing clone. In a clone of a fork it adds the original as the `upstream` remote, with pushing disabled |
 | Pre-commit scan (`hooks`) | Installs a git pre-commit hook that runs `env-scan --staged`, so a commit carrying a secret, an absolute home path or a term from `.blocklist.local` is refused, and so is every commit while `env-scan` is not installed. A hook written by this step before is replaced without asking ([Privacy](privacy.md#the-two-gates)) |
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
-| Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
+| Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. Copies the [aliases](shell.md#aliases-skeldotfilesalias) to `~/.config/env/aliases` without asking |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
 | SSH (`ssh`) | Copies `skel/ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; decrypts each published `skel/ssh/config.d/*.conf.gpg` into `~/.ssh/config.d`, and warns when `skel/ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
 | Claude Code (`claude`) | Copies `skel/claude/settings.json` and every skill in `skel/claude/skills/` into `~/.claude`; offers the model routing rule (default no). A `~/.claude` that is still a link to `skel/claude/` is made a real folder if you say so. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
@@ -323,7 +323,7 @@ shellcheck`, then:
   `tools/detect.sh` ignores the stub
 - `tests/test-setup-env-tools.sh` — the tool manifest, the change log,
   `env-toolcheck.sh` and `--tools`, in a throwaway `HOME`
-- `tests/test-alias.sh` — every function `lib/aliases.bash` defines is cleared of
+- `tests/test-alias.sh` — every function `skel/dotfiles/alias` defines is cleared of
   any same-named alias first, and the whole file still loads under `zsh` and
   `bash` when those names are already aliased. zsh expands aliases at *parse*
   time, so without that an alias you already have turns a function definition
@@ -333,9 +333,13 @@ shellcheck`, then:
   under `zsh` and `bash`, even when the other patterns match nothing, prints
   nothing, leaves shell options alone and spares directories, hidden files other
   than `*~` and everything below `.`
+- `tests/test-gu-aliases.sh` — every `gu-*` and `wt*` alias names a command the
+  installed gu has; `gu-update-all` fast-forwards only what can be, and changes
+  nothing without a yes; `env.sh` loads your copy of the aliases when there is
+  one, else the repo's file
 - `tests/test-env-load.sh` — `env.sh` and every `lib/init-*.bash` load cleanly
   under `zsh` and `bash`: no stderr, `BU` and `PATH` set, the last function in
-  `lib/common.bash` and the last alias in `lib/aliases.bash` both defined (the proof that
+  `lib/common.bash` and the last alias in `skel/dotfiles/alias` both defined (the proof that
   nothing aborted partway), every module's effect present, re-sourcing (`so`)
   leaves `PATH` and `MANPATH` unchanged, and the whole chain still loads when
   all 64 function names it defines are already aliases. It also parses every
@@ -424,7 +428,7 @@ instead of failing.
 | 3 | `lib/common.bash` | Shared functions (`info`, `warn`, `editor_open`, ...) and color variables from `lib/term-colors.bash` |
 | 4 | `.env.host` | Per-machine paths (not in git) |
 | 5 | `lib/init-*.bash` | Every module, picked up automatically |
-| 6 | `lib/aliases.bash` | Aliases and small functions |
+| 6 | `~/.config/env/aliases`, else `skel/dotfiles/alias` | Aliases and small functions |
 
 ## Tools
 
@@ -440,7 +444,7 @@ instead of failing.
 | `tools/detect.sh` | `tool_present`, `tool_version` and `manifest_write` (the `~/.setup-env.manifest` file; see [Re-running](#re-running-the-change-log-and-the-tool-manifest)) |
 
 Nothing install-related lives in `bin/`. After `env.sh` loads, `env-install` and
-`pydev-install` in `lib/aliases.bash` forward to `install.sh` and `install_pydev.sh`. In
+`pydev-install` in `skel/dotfiles/alias` forward to `install.sh` and `install_pydev.sh`. In
 scripts, call `"$BU/tools/install.sh"` directly.
 
 ### The menu
