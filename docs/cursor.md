@@ -55,9 +55,9 @@ Limits:
 
 | File in the repo | Goes to (macOS) |
 |---|---|
-| `cursor/settings.json` | `~/Library/Application Support/Cursor/User/settings.json` |
+| `skel/cursor/settings.json` | `~/Library/Application Support/Cursor/User/settings.json` |
 | `cursor/keybindings.json` (optional) | `.../User/keybindings.json` |
-| `cursor/extensions.txt` | installed with `cursor --install-extension` |
+| `skel/cursor/extensions.txt` | installed with `cursor --install-extension` |
 
 On Linux the User folder is `~/.config/Cursor/User`.
 
@@ -77,7 +77,7 @@ cursor-sync export          # copy your current settings and extensions into cur
   to take the repo's.
 - `setup-env.sh` runs `cursor-sync apply` in its Cursor step.
 
-To change the shared baseline, edit `cursor/settings.json` (it is plain JSON
+To change the shared baseline, edit `skel/cursor/settings.json` (it is plain JSON
 that Cursor reads), or change a setting in Cursor, run `cursor-sync export` and
 commit the diff.
 

@@ -2,7 +2,7 @@
 
 [← README](../README.md)
 
-This repo keeps **user** Claude Code settings in `claude/` and wires them to
+This repo keeps **user** Claude Code settings in `skel/claude/` and wires them to
 `~/.claude` during setup. Skills live in the same tree; see
 [Claude Code skills](claude-skills.md) for the skills here and the `gu` plugin.
 
@@ -22,9 +22,9 @@ When the Code Mode work merged, these paths changed:
 
 | Path | Change |
 |---|---|
-| `claude/settings.json` | New `env` block: `"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"` |
-| `claude/settings.local.json.example` | Template to set `"0"` on one machine (copy to `settings.local.json`) |
-| `.gitignore` | Track `settings.local.json.example`; real `settings.local.json` stays ignored under `claude/*` |
+| `skel/claude/settings.json` | New `env` block: `"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"` |
+| `skel/claude/settings.local.json.example` | Template to set `"0"` on one machine (copy to `settings.local.json`) |
+| `.gitignore` | Track `settings.local.json.example`; real `settings.local.json` stays ignored under `skel/claude/*` |
 | `bin/env-doctor` | Reports effective Code Mode flag and whether `claude` is ≥ 2.1.323 |
 | `lib/common.bash` (`do_claude`) | Copies the settings and skills into `~/.claude` (`config/install.yaml`) |
 | `docs/customize.md`, `docs/setup.md` | Short pointers; this page is the full reference |
@@ -37,12 +37,12 @@ front doors — see [Setup → Tools](setup.md#tools) and [Shell](shell.md).
 
 | File in the repo | Role |
 |---|---|
-| `claude/settings.json` | Shared user settings: permissions, sandbox, **Code Mode on**, theme |
-| `claude/settings.local.json` | Per-machine overrides (git-ignored). Not committed; create from the example |
-| `claude/settings.local.json.example` | Shows how to turn Code Mode off locally |
-| `claude/skills/` | Skills exposed as `/commands`. The `/gu:<name>` skills come from the `gu` plugin, enabled in `settings.json` ([gu](setup.md#gu)) |
-| `claude/CLAUDE.md.example` | Optional starter for `~/.claude/CLAUDE.md` (your working preferences) |
-| `claude/rules-available/` | Optional rules, **off** until copied into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
+| `skel/claude/settings.json` | Shared user settings: permissions, sandbox, **Code Mode on**, theme |
+| `skel/claude/settings.local.json` | Per-machine overrides (git-ignored). Not committed; create from the example |
+| `skel/claude/settings.local.json.example` | Shows how to turn Code Mode off locally |
+| `skel/claude/skills/` | Skills exposed as `/commands`. The `/gu:<name>` skills come from the `gu` plugin, enabled in `settings.json` ([gu](setup.md#gu)) |
+| `skel/claude/CLAUDE.md.example` | Optional starter for `~/.claude/CLAUDE.md` (your working preferences) |
+| `skel/claude/rules-available/` | Optional rules, **off** until copied into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
 Claude Code reads **`~/.claude/settings.json` as user settings**. It does **not**
 honour `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` in a **project** `.claude/settings.json`
@@ -136,15 +136,15 @@ Pick one layer; prefer local override so the shared repo stays `"1"` for everyon
 ### One machine only (recommended)
 
 ```bash
-cp claude/settings.local.json.example claude/settings.local.json
+cp skel/claude/settings.local.json.example skel/claude/settings.local.json
 ```
 
 Edit if needed — the example sets `"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "0"`. The
-file is git-ignored (`claude/*` with exceptions in `.gitignore`).
+file is git-ignored (`skel/claude/*` with exceptions in `.gitignore`).
 
 ### Every machine using this env repo
 
-Edit `claude/settings.json` and set `"0"`, or remove the `env` key. Commit and pull
+Edit `skel/claude/settings.json` and set `"0"`, or remove the `env` key. Commit and pull
 on other machines.
 
 ### One shell invocation
@@ -155,7 +155,7 @@ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 claude
 
 ## Shared settings beyond Code Mode
 
-`claude/settings.json` is the team baseline for **permissions** and **sandbox** as
+`skel/claude/settings.json` is the team baseline for **permissions** and **sandbox** as
 well as Code Mode. Code Mode does not replace those rules: each tool call inside
 generated code still goes through `allow` / `ask` / `deny`, `PreToolUse` hooks, and
 sandbox settings.
@@ -171,7 +171,7 @@ Optional hardening for Code Mode (not in the default file): add `"ask": ["REPL"]
 you approve each code blob before it runs — see
 [Anthropic: approve each piece of code](https://code.claude.com/docs/en/code-mode#approve-each-piece-of-code-first).
 
-To tighten or loosen behaviour, edit `claude/settings.json` and commit, or use
+To tighten or loosen behaviour, edit `skel/claude/settings.json` and commit, or use
 Claude Code's settings UI, copy the change from `~/.claude/settings.json` into
 the repo's file and commit it.
 
@@ -221,12 +221,12 @@ Anthropic's table for banner reasons:
 
 | Goal | Edit |
 |---|---|
-| Code Mode default for everyone | `claude/settings.json` → `env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` |
-| Opt out on this Mac only | `claude/settings.local.json` from `settings.local.json.example` |
-| Git/gh permission policy | `claude/settings.json` → `permissions` |
-| New skill | `claude/skills/<name>/SKILL.md` ([skills doc](claude-skills.md)) |
+| Code Mode default for everyone | `skel/claude/settings.json` → `env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` |
+| Opt out on this Mac only | `skel/claude/settings.local.json` from `settings.local.json.example` |
+| Git/gh permission policy | `skel/claude/settings.json` → `permissions` |
+| New skill | `skel/claude/skills/<name>/SKILL.md` ([skills doc](claude-skills.md)) |
 | Personal instructions file | `~/.claude/CLAUDE.md` (from `CLAUDE.md.example` via setup) |
-| Model routing rule (optional) | copy `claude/rules-available/model-routing.md` into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
+| Model routing rule (optional) | copy `skel/claude/rules-available/model-routing.md` into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
 After doc or path changes, update [Customize](customize.md) and the index in
 [README](../README.md).

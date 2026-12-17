@@ -5,7 +5,7 @@
 # -----------------------------------------------------------------------------
 # The bug this guards: the env-ssh skill used to MOVE ~/.ssh/*.pub into
 # <env>/ssh/ and symlink them back (adopt-keys). That folder is git-ignored, so
-# the keys never travelled with the repo, and once ssh/pubkeys/ became the one
+# the keys never travelled with the repo, and once skel/ssh/pubkeys/ became the one
 # export location nothing read them either - all it left was a ~/.ssh that
 # breaks when the checkout moves. adopt-keys is gone; export-keys copies through
 # scripts/export-ssh-pub.sh, and release-keys still undoes an old adopt-keys.
@@ -21,7 +21,7 @@
 #     moved the file with its mode, which could be 600)
 #   - release-keys says plainly that it cannot recover a link whose target is
 #     already gone, instead of leaving a broken link behind
-#   - status reports the leftovers, and that ssh/pubkeys/ is tracked
+#   - status reports the leftovers, and that skel/ssh/pubkeys/ is tracked
 #   - no private key is read, moved or exported
 #
 # Both scripts resolve their paths from their own location, so this runs them
@@ -52,21 +52,21 @@ trap 'chmod -R u+w "$T" 2>/dev/null; rm -rf "$T"' EXIT
 # Just enough repo for scripts/lib.sh to resolve ROOT to it and for env-ssh.sh
 # to accept it as ENV_DIR.
 FAKE="$T/repo"
-mkdir -p "$FAKE/scripts" "$FAKE/lib" "$FAKE/ssh" "$FAKE/claude/skills/env-ssh/scripts"
+mkdir -p "$FAKE/scripts" "$FAKE/lib" "$FAKE/skel/ssh" "$FAKE/skel/claude/skills/env-ssh/scripts"
 cp "$REPO/scripts/export-ssh-pub.sh" "$FAKE/scripts/export-ssh-pub.sh"
 cp "$REPO/scripts/lib.sh"            "$FAKE/scripts/lib.sh"
 # scripts/lib.sh finds the installed gu package through env's libraries.
 cp "$REPO"/lib/*.bash                "$FAKE/lib/"
 cp "$REPO/.gitignore"                "$FAKE/.gitignore"
-cp "$REPO/claude/skills/env-ssh/scripts/env-ssh.sh" "$FAKE/claude/skills/env-ssh/scripts/env-ssh.sh"
+cp "$REPO/skel/claude/skills/env-ssh/scripts/env-ssh.sh" "$FAKE/skel/claude/skills/env-ssh/scripts/env-ssh.sh"
 : > "$FAKE/env.sh"
-S="$FAKE/claude/skills/env-ssh/scripts/env-ssh.sh"
-OUTDIR="$FAKE/ssh/pubkeys"
+S="$FAKE/skel/claude/skills/env-ssh/scripts/env-ssh.sh"
+OUTDIR="$FAKE/skel/ssh/pubkeys"
 # status reads check-ignore, which needs no commits and no identity.
 git -C "$FAKE" init -q >/dev/null 2>&1
 
 # HOME and SSH_HOME are deliberately different directories: the exporter
-# defaults to $HOME/.ssh, so a key only lands in ssh/pubkeys/ if export-keys
+# defaults to $HOME/.ssh, so a key only lands in skel/ssh/pubkeys/ if export-keys
 # passed this script's SSH_HOME through to it.
 export HOME="$T/home"
 ALT="$T/altssh"
@@ -125,7 +125,7 @@ check "export-keys dry run says so"  "$(has "$OUT" '[dry-run]')"
 check "export-keys dry run warns to re-run" "$(has "$OUT" '--apply')"
 check "export-keys dry run writes nothing" "$(is "$(count_pub)" 0)"
 
-echo "export-keys --apply copies into ssh/pubkeys/"
+echo "export-keys --apply copies into skel/ssh/pubkeys/"
 run export-keys --user tester --host box --apply
 check "export-keys --apply succeeds" "$(is "$RC" 0)" "$(cat "$T/err")"
 check "export-keys --apply wrote one key" "$(is "$(count_pub)" 1)"
@@ -176,12 +176,12 @@ ln -s "$FAKE/ssh/id_test.pub" "$ALT/leftover.pub"
 cp "$ALT/id_test.pub" "$FAKE/ssh/id_test.pub"
 run status
 check "status succeeds" "$(is "$RC" 0)" "$(cat "$T/err")"
-check "status names the export folder" "$(has "$OUT" 'ssh/pubkeys')"
+check "status names the export folder" "$(has "$OUT" 'skel/ssh/pubkeys')"
 check "status lists the exported key" "$(has "$OUT" 'tester.box.id_test.pub')"
 check "status flags the leftover link" "$(has "$OUT" 'leftover.pub: links into')"
 check "status flags the broken leftover" "$(has "$OUT" 'vanished.pub: BROKEN link into')"
 check "status points at release-keys" "$(has "$OUT" 'release-keys')"
-check "status reports pubkeys tracked" "$(has "$OUT" 'ssh/pubkeys/*.pub tracked')"
+check "status reports pubkeys tracked" "$(has "$OUT" 'skel/ssh/pubkeys/*.pub tracked')"
 check "status reports ssh/*.pub ignored" "$(has "$OUT" 'git: ssh/*.pub ignored')"
 
 echo

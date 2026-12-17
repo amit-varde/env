@@ -33,20 +33,20 @@
 #              lists what matched and what was skipped. ENV_DOTFILES_OFF=1
 #              turns the lot off for one shell.
 #              Optionally copies ~/.vimrc and, when you have no ~/.gitconfig,
-#              creates one from dotfiles/gitconfig.template (never changes an
+#              creates one from skel/dotfiles/gitconfig.template (never changes an
 #              existing one). Runs before `shell`, which appends to ~/.zshrc
 #   shell      Adds `source <repo>/env.sh` to your shell rc file
-#   ssh        Copies ssh/config to ~/.ssh/config (or to ~/.ssh/config.env,
+#   ssh        Copies skel/ssh/config to ~/.ssh/config (or to ~/.ssh/config.env,
 #              Included from a config of your own); writes your user/key to
 #              ~/.ssh/config.d/local.conf; copies ~/.ssh/perms.sh; decrypts each
-#              published ssh/config.d/*.conf.gpg into ~/.ssh/config.d (needs a
+#              published skel/ssh/config.d/*.conf.gpg into ~/.ssh/config.d (needs a
 #              terminal, or SSH_CONFIG_PASS_FILE). With --authorize-keys it also
-#              appends ssh/pubkeys/*.pub to ~/.ssh/authorized_keys
-#   claude     Copies claude/settings.json and claude/skills/* into ~/.claude,
+#              appends skel/ssh/pubkeys/*.pub to ~/.ssh/authorized_keys
+#   claude     Copies skel/claude/settings.json and skel/claude/skills/* into ~/.claude,
 #              and the optional model routing rule when you say yes.
 #              settings.json enables terminal Code Mode by default; see
 #              docs/claude-code.md
-#   gu         Installs the published gu package (gu.yaml) if it is missing: the
+#   gu         Installs the published gu package (config/gu.yaml) if it is missing: the
 #              gu command, env-scan and the other generic tools (brew install,
 #              or its install.sh without Homebrew) and the Claude Code plugin
 #              with the /gu:* skills. The hooks step's commit scan needs it
@@ -102,7 +102,7 @@
 #                    moved to <path>.bak-<timestamp> - but every Python and Node
 #                    version has to be rebuilt. Without this flag those five are
 #                    skipped. The menu asks for it in red instead
-#   --authorize-keys Append ssh/pubkeys/*.pub to ~/.ssh/authorized_keys in the ssh
+#   --authorize-keys Append skel/ssh/pubkeys/*.pub to ~/.ssh/authorized_keys in the ssh
 #                    step. Off by default: it grants login to whoever holds the
 #                    matching private keys. Create those files with
 #                    scripts/export-ssh-pub.sh
@@ -114,7 +114,7 @@
 # for the WORK question), ENV_JUST_CLONED=1 (set by bootstrap.sh: skip the pull),
 # ENV_UPSTREAM (owner/name of the original, set by bootstrap.sh after forking),
 # SETUP_ENV_LOG (default ~/.setup-env.log), SETUP_ENV_MANIFEST (default ~/.setup-env.manifest),
-# SSH_CONFIG_PASS_FILE (file holding the gpg passphrase for ssh/config.d/*.conf.gpg,
+# SSH_CONFIG_PASS_FILE (file holding the gpg passphrase for skel/ssh/config.d/*.conf.gpg,
 # for runs with no terminal; the same variable scripts/export-ssh-config.sh uses)
 # -----------------------------------------------------------------------------
 

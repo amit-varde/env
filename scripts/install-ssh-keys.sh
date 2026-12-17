@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the private keys that match ssh/pubkeys/*.pub into ~/.ssh/ from 1Password.
+# Install the private keys that match skel/ssh/pubkeys/*.pub into ~/.ssh/ from 1Password.
 # SSH Key items are matched by fingerprint. Other 1Password keys are left alone.
 # Each name is <user>.<host>.<label>.pub (scripts/export-ssh-pub.sh); the <label>
 # field is the key's own file name, so that is what it is installed as.
@@ -11,8 +11,8 @@ DRY=0
 command -v op >/dev/null 2>&1 || { echo "1Password CLI (op) is required"; exit 1; }
 command -v ssh-keygen >/dev/null 2>&1 || { echo "ssh-keygen is required"; exit 1; }
 shopt -s nullglob
-pubs=("$ROOT"/ssh/pubkeys/*.pub)
-[ ${#pubs[@]} -gt 0 ] || { echo "no public keys in ssh/pubkeys (create them with scripts/export-ssh-pub.sh)"; exit 1; }
+pubs=("$ROOT"/skel/ssh/pubkeys/*.pub)
+[ ${#pubs[@]} -gt 0 ] || { echo "no public keys in skel/ssh/pubkeys (create them with scripts/export-ssh-pub.sh)"; exit 1; }
 
 umask 077
 mkdir -p "$HOME/.ssh"

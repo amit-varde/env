@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# File: env/gh/branchset_rules.yaml
+# File: env/config/branchset_rules.yaml
 # Description: GitHub repository rulesets for a public repo, as config.
 # -----------------------------------------------------------------------------
 # Read by gh_ruleset.sh from the gu package (good-utils), which is told to use
@@ -10,10 +10,10 @@
 # carry several targeting branches, tags and pushes at once. Each left-margin
 # name below is one ruleset, applied by name:
 #
-#   gh_ruleset.sh --conf gh/branchset_rules.yaml --list
-#   gh_ruleset.sh --conf gh/branchset_rules.yaml --enable default_branch release_tags
-#   gh_ruleset.sh --conf gh/branchset_rules.yaml --enable-all --dry-run
-#   gh_ruleset.sh --conf gh/branchset_rules.yaml --disable naming_conventions
+#   gh_ruleset.sh --conf config/branchset_rules.yaml --list
+#   gh_ruleset.sh --conf config/branchset_rules.yaml --enable default_branch release_tags
+#   gh_ruleset.sh --conf config/branchset_rules.yaml --enable-all --dry-run
+#   gh_ruleset.sh --conf config/branchset_rules.yaml --disable naming_conventions
 # docs/github.md says where the script is.
 #
 # Accepted subset, and nothing else:
@@ -34,7 +34,7 @@
 # a value opening with [ { & * | > is refused as YAML syntax. Single quotes are
 # the safe spelling for a regex.
 #
-# The repo slug is deliberately NOT here. env.conf is this repo's one source of
+# The repo slug is deliberately NOT here. config/env.conf is this repo's one source of
 # truth for it (ENV_REPO), and gh_ruleset.sh takes its target from --repo
 # or from the repo holding $PWD. A slug in this file would be a second copy to
 # disagree with the first, and a governance change applied to the wrong repo.
@@ -198,7 +198,7 @@ release_tags:
 # whoever moves this repo into an organization should not have to rediscover
 # it. To turn it on there, uncomment the block below and run:
 #
-#   gh_ruleset.sh --conf gh/branchset_rules.yaml --repo <org>/<name> --enable repo_hygiene
+#   gh_ruleset.sh --conf config/branchset_rules.yaml --repo <org>/<name> --enable repo_hygiene
 #
 # `enforcement: disabled` is NOT the mechanism used here: GitHub refuses a push
 # ruleset on a user-owned repo at creation, whatever its enforcement, so a
@@ -238,7 +238,7 @@ release_tags:
 # Kept in full because the patterns are the hard-won part. To turn it on where
 # the plan allows it, uncomment the block and run:
 #
-#   gh_ruleset.sh --conf gh/branchset_rules.yaml --repo <org>/<name> --enable naming_conventions
+#   gh_ruleset.sh --conf config/branchset_rules.yaml --repo <org>/<name> --enable naming_conventions
 #
 # enforcement: evaluate - it reports what it WOULD have blocked without
 # blocking anything. Read the rule insights in the GitHub UI for a few days,

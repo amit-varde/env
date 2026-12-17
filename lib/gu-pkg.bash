@@ -12,7 +12,7 @@
 #   source "$BU/lib/gu-pkg.bash"
 #
 # FUNCTIONS:
-#   gu_pkg_conf KEY        value(s) of KEY in gu.yaml, one per line
+#   gu_pkg_conf KEY        value(s) of KEY in config/gu.yaml, one per line
 #   gu_pkg_bin_dirs        the bin_dirs list, "~/" expanded
 #   gu_pkg_find NAME       path of the published NAME (gu, env-scan, ...);
 #                          exit 1, printing nothing, when it is not installed
@@ -29,7 +29,7 @@
 #                (CI, and trying a change before it is released). When set,
 #                nothing else is searched.
 #
-# SEARCH ORDER: GU_PKG_DIR; else PATH; else the bin_dirs of gu.yaml.
+# SEARCH ORDER: GU_PKG_DIR; else PATH; else the bin_dirs of config/gu.yaml.
 #
 # FAILURE MODES AND RECOVERY:
 #   - Not installed: gu_pkg_find fails. Callers stop and name the fix,
@@ -48,7 +48,7 @@ fi
 
 gu_pkg_conf() {
     local flat
-    flat="$(yaml_subset_parse "$_GU_PKG_ROOT/gu.yaml" 1)" || return 1
+    flat="$(yaml_subset_parse "$_GU_PKG_ROOT/config/gu.yaml" 1)" || return 1
     printf '%s\n' "$flat" | awk -F'\t' -v k="$1" '$1 == k || $1 == k "[]" { print $2 }'
 }
 

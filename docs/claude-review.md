@@ -6,15 +6,15 @@ Every repo that opts in gets an automatic Claude Code review on every push to
 a pull request, plus `@claude` on demand. The logic lives here once, in
 [`.github/workflows/claude-review.yml`](../.github/workflows/claude-review.yml),
 a reusable workflow. Each repo carries a short caller, copied from
-[`gh/workflows/claude.yml`](../gh/workflows/claude.yml) (or
-[`gh/workflows/claude-no-respond.yml`](../gh/workflows/claude-no-respond.yml)
+[`.github/caller-templates/claude.yml`](../.github/caller-templates/claude.yml) (or
+[`.github/caller-templates/claude-no-respond.yml`](../.github/caller-templates/claude-no-respond.yml)
 for a repo an external builder syncs both ways) to its own
 `.github/workflows/claude.yml`.
 
 | I want to | Do |
 |---|---|
-| Turn review on for a repo | Copy `gh/workflows/claude.yml` to the repo's `.github/workflows/claude.yml`, set the secret, open a PR |
-| ... but never let Claude push to that repo | Copy `gh/workflows/claude-no-respond.yml` instead |
+| Turn review on for a repo | Copy `.github/caller-templates/claude.yml` to the repo's `.github/workflows/claude.yml`, set the secret, open a PR |
+| ... but never let Claude push to that repo | Copy `.github/caller-templates/claude-no-respond.yml` instead |
 | Ask for another review sooner than the next push | Comment `@claude re-review` on the PR |
 | Ask Claude to change something | Comment `@claude <what to do>` on the PR or an issue |
 | Change the rubric for every repo | Edit the prompt in `claude-review.yml`, cut a release, move the pins |
@@ -83,7 +83,7 @@ comment is not a thread and blocks nothing.
    from `claude[bot]`.
 2. Set the secret, `CLAUDE_CODE_OAUTH_TOKEN`. An organization sets it once as
    an organization secret; a personal account sets it per repo.
-3. Copy `gh/workflows/claude.yml` (or `claude-no-respond.yml` for a repo that
+3. Copy `.github/caller-templates/claude.yml` (or `claude-no-respond.yml` for a repo that
    should never let Claude push) and open a pull
    request. Expect the review on that first pull request to fail: the action
    exchanges its token through the Claude App only when the workflow file

@@ -29,7 +29,7 @@ trap 'rm -rf "$T"' EXIT
 # A source repo made from the files in this tree (tracked or new, not deleted).
 SRC="$T/src"; mkdir -p "$SRC"
 ( cd "$REPO" && git ls-files -co --exclude-standard | while IFS= read -r f; do [ -f "$f" ] && echo "$f"; done \
-    | grep -v '^claude/\(backups\|cache\|projects\|sessions\|history\|file-history\|plugins\|downloads\)' \
+    | grep -v '^\(skel/\)\{0,1\}claude/\(backups\|cache\|projects\|sessions\|history\|file-history\|plugins\|downloads\)' \
     | tar -cf - -T - ) | tar -xf - -C "$SRC"
 ( cd "$SRC" && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -q -m test )
 

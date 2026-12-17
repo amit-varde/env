@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
-# File: env/alias
+# File: env/lib/aliases.bash
 # Description: Aliases for BU utilities and project navigation
 # -----------------------------------------------------------------------------
 # This file is sourced by env.sh to provide short aliases for common commands

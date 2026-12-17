@@ -8,7 +8,7 @@
 #   `cursor-ide --agent --yes` on that directory, so Cursor opens in Agents
 #   mode. The "-agent" suffix keeps it beside the IDE app for the same
 #   directory (env.app and env-agent.app). --name replaces the whole name.
-#   Its icon is cursor/icons/agent.jpg.
+#   Its icon is skel/cursor/icons/agent.jpg.
 #
 #   An app that is already there is replaced. Nothing is asked.
 #

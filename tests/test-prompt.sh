@@ -380,8 +380,7 @@ echo "9. bin/env-prompt"
 # A throwaway BU, so the developer's own .env.host is never touched.
 B="$T/bu"
 mkdir -p "$B/lib" "$B/bin"
-cp "$REPO/env.sh" "$B/" && cp "$REPO"/lib/*.bash "$B/lib/" \
-    && cp "$REPO/alias" "$B/" 2>/dev/null
+cp "$REPO/env.sh" "$B/" && cp "$REPO"/lib/*.bash "$B/lib/"
 cp "$REPO/bin/env-prompt" "$B/bin/" && chmod 755 "$B/bin/env-prompt"
 EP="$B/bin/env-prompt"
 run() { env BU="$B" TERM=xterm "$EP" "$@" >"$T/out" 2>&1; echo "$?"; }

@@ -8,7 +8,7 @@ also a preference: nobody should inherit it by installing this repo. So everythi
 
 | Switch | What it changes | Where it lives | Default |
 |---|---|---|---|
-| The routing rule | Guidance Claude reads every session: which model to delegate at, which `/model` to suggest | `claude/rules-available/model-routing.md`, copied into `~/.claude/rules/` | off |
+| The routing rule | Guidance Claude reads every session: which model to delegate at, which `/model` to suggest | `skel/claude/rules-available/model-routing.md`, copied into `~/.claude/rules/` | off |
 | Subagent default model | What a subagent actually costs when nothing names a model | `env.CLAUDE_CODE_SUBAGENT_MODEL` in your own `settings.local.json` | off |
 | Fable deny | Refuses an Agent call whose `model` argument is literally `fable` | `permissions.deny` in your own `settings.local.json` | off |
 
@@ -17,7 +17,7 @@ guard, not a block — see [What none of this can do](#what-none-of-this-can-do)
 
 ## The routing rule
 
-[`claude/rules-available/model-routing.md`](../claude/rules-available/model-routing.md) says, in
+[`skel/claude/rules-available/model-routing.md`](../skel/claude/rules-available/model-routing.md) says, in
 short: delegate exploration, searching, log parsing and boilerplate at `haiku`; isolated features,
 single-module refactors and straightforward fixes at `sonnet`; architecture, security audits and
 cross-module debugging at `opus`. It also lists the `/model` worth suggesting for a session, and
@@ -26,7 +26,7 @@ asks for that suggestion to be stated once and not blocked on.
 Claude Code auto-loads **every `.md` under `~/.claude/rules/`**, always-on, at the same priority
 as `CLAUDE.md`. That is why the rule ships under `rules-available/` instead: `rules-available` is
 a name Claude Code knows nothing about, so the file sits inert until you copy it. It matters here
-for anyone whose `~/.claude` is still a link to this repo's `claude/` folder — a rule committed
+for anyone whose `~/.claude` is still a link to this repo's `skel/claude/` folder — a rule committed
 under `claude/rules/` would be live for everyone who pulls.
 
 ### Turn it on
@@ -40,7 +40,7 @@ It asks, and defaults to **no**. A run that cannot ask — `-y`, or no terminal 
 By hand, from the repo root:
 
 ```bash
-mkdir -p ~/.claude/rules && cp claude/rules-available/model-routing.md ~/.claude/rules/
+mkdir -p ~/.claude/rules && cp skel/claude/rules-available/model-routing.md ~/.claude/rules/
 ```
 
 A copy made by hand counts as your own: setup leaves it alone. Let setup make it
@@ -69,8 +69,8 @@ subagents, agent-team teammates and workflow agents that no one assigned a model
 }
 ```
 
-Put that in your own `claude/settings.local.json` (git-ignored, per machine). If you already copied
-`claude/settings.local.json.example` to turn Code Mode off, add the key to **that file's existing
+Put that in your own `skel/claude/settings.local.json` (git-ignored, per machine). If you already copied
+`skel/claude/settings.local.json.example` to turn Code Mode off, add the key to **that file's existing
 `env` block** rather than starting a second file — the last layer to define a key wins, not the
 last file you wrote.
 

@@ -59,7 +59,7 @@ check "a GU_PKG_DIR without the tool finds nothing else" '[ "$rc" -eq 1 ] && [ -
 out="$(PKG_PATH="$T/onpath:$BASE_PATH" pkg 'gu_pkg_find env-scan' 2>&1)"
 check "PATH is used without GU_PKG_DIR" '[ "$out" = "$T/onpath/env-scan" ]'
 out="$(pkg 'gu_pkg_bin_dirs' 2>&1)"
-check "bin_dirs of gu.yaml are read, with ~ expanded" 'contains "$out" "$HOME/.local/bin" && contains "$out" /opt/homebrew/bin'
+check "bin_dirs of config/gu.yaml are read, with ~ expanded" 'contains "$out" "$HOME/.local/bin" && contains "$out" /opt/homebrew/bin'
 out="$(pkg 'gu_pkg_need no-such-tool' 2>&1)"; rc=$?
 check "a missing tool names the fix" '[ "$rc" -eq 1 ] && contains "$out" "setup-env.sh --only gu"'
 
@@ -70,7 +70,7 @@ git -C "$T/repo" config user.name test
 git -C "$T/repo" config commit.gpgsign false
 pkg 'hook_body' > "$T/hook"
 check "it is a shell script that parses" 'head -n 1 "$T/hook" | grep "^#!/bin/sh" >/dev/null && sh -n "$T/hook"'
-check "it also looks in the bin_dirs of gu.yaml" 'grep -F "\$HOME/.local/bin" "$T/hook" >/dev/null && grep -F /opt/homebrew/bin "$T/hook" >/dev/null'
+check "it also looks in the bin_dirs of config/gu.yaml" 'grep -F "\$HOME/.local/bin" "$T/hook" >/dev/null && grep -F /opt/homebrew/bin "$T/hook" >/dev/null'
 # Only the home folder is searched in these checks: a gu installed on this
 # machine must not decide the result.
 sed 's|^for dir in .*; do$|for dir in "$HOME/.local/bin"; do|' "$T/hook" > "$T/repo/.git/hooks/pre-commit"

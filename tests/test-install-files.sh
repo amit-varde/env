@@ -55,7 +55,7 @@ REPO="$T/repo"
 build_repo() {
   rm -rf "$REPO"; mkdir -p "$REPO"
   cp -R "$SRC_TREE/." "$REPO/" || return 1
-  rm -rf "$REPO/.git" "$REPO/.claude" "$REPO"/ssh/config.d/*.gpg
+  rm -rf "$REPO/.git" "$REPO/.claude" "$REPO"/skel/ssh/config.d/*.gpg
   git -C "$REPO" init -q && git -C "$REPO" add -A \
     && git -C "$REPO" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m tree
 }
@@ -76,13 +76,13 @@ echo "a fresh install"
 new_home fresh
 out="$(setup)"; rc=$?
 check "setup-env.sh exits 0" '[ "$rc" -eq 0 ]'
-check "~/.ssh/config is a copy, mode 600" 'same "$REPO/ssh/config" "$HOME/.ssh/config" && [ "$(mode_of "$HOME/.ssh/config")" = 600 ]'
+check "~/.ssh/config is a copy, mode 600" 'same "$REPO/skel/ssh/config" "$HOME/.ssh/config" && [ "$(mode_of "$HOME/.ssh/config")" = 600 ]'
 check "~/.ssh/config.d is a folder of its own" 'real_dir "$HOME/.ssh/config.d"'
 check "local.conf is written there" 'grep -q "User tester" "$HOME/.ssh/config.d/local.conf"'
-check "perms.sh is a copy, mode 700" 'same "$REPO/.ssh/perms.sh" "$HOME/.ssh/perms.sh" && [ "$(mode_of "$HOME/.ssh/perms.sh")" = 700 ]'
-check "Claude settings are a copy" 'same "$REPO/claude/settings.json" "$HOME/.claude/settings.json"'
-check "the env-ssh skill is a copy" 'real_dir "$HOME/.claude/skills/env-ssh" && same "$REPO/claude/skills/env-ssh/SKILL.md" "$HOME/.claude/skills/env-ssh/SKILL.md"'
-check "with its script" 'same "$REPO/claude/skills/env-ssh/scripts/env-ssh.sh" "$HOME/.claude/skills/env-ssh/scripts/env-ssh.sh"'
+check "perms.sh is a copy, mode 700" 'same "$REPO/skel/ssh/perms.sh" "$HOME/.ssh/perms.sh" && [ "$(mode_of "$HOME/.ssh/perms.sh")" = 700 ]'
+check "Claude settings are a copy" 'same "$REPO/skel/claude/settings.json" "$HOME/.claude/settings.json"'
+check "the env-ssh skill is a copy" 'real_dir "$HOME/.claude/skills/env-ssh" && same "$REPO/skel/claude/skills/env-ssh/SKILL.md" "$HOME/.claude/skills/env-ssh/SKILL.md"'
+check "with its script" 'same "$REPO/skel/claude/skills/env-ssh/scripts/env-ssh.sh" "$HOME/.claude/skills/env-ssh/scripts/env-ssh.sh"'
 check "the routing rule stays off under -y" '[ ! -e "$HOME/.claude/rules/model-routing.md" ]'
 check "vimrc is not installed under -y" '[ ! -e "$HOME/.vimrc" ]'
 check "rc files are installed" 'real "$HOME/.zshrc" && real "$HOME/.bashrc" && real "$HOME/.cshrc"'
@@ -102,8 +102,8 @@ check "no backups of the copies" '[ -z "$(find "$HOME/.claude" "$HOME/.ssh" -nam
 
 echo "your edits are kept, the repo's changes arrive"
 echo '{ "mine": true }' > "$HOME/.claude/settings.json"
-echo "# newer" >> "$REPO/claude/skills/env-ssh/SKILL.md"
-echo "# newer" >> "$REPO/ssh/config"
+echo "# newer" >> "$REPO/skel/claude/skills/env-ssh/SKILL.md"
+echo "# newer" >> "$REPO/skel/ssh/config"
 commit_repo >/dev/null
 doctor="$(bash "$REPO/bin/env-doctor" 2>&1)"
 check "env-doctor: an older copy is named" 'contains "$doctor" "~/.ssh/config is older than the repo"'
@@ -112,23 +112,36 @@ check "env-doctor: an edited file is yours, not a warning" 'printf "%s\n" "$doct
 out="$(setup)"
 check "the edited settings.json is kept" 'grep -q mine "$HOME/.claude/settings.json"'
 check "and the run says so" 'contains "$out" "$HOME/.claude/settings.json left alone"'
-check "the unedited skill is updated" 'same "$REPO/claude/skills/env-ssh/SKILL.md" "$HOME/.claude/skills/env-ssh/SKILL.md"'
-check "the unedited ssh config is updated" 'same "$REPO/ssh/config" "$HOME/.ssh/config"'
+check "the unedited skill is updated" 'same "$REPO/skel/claude/skills/env-ssh/SKILL.md" "$HOME/.claude/skills/env-ssh/SKILL.md"'
+check "the unedited ssh config is updated" 'same "$REPO/skel/ssh/config" "$HOME/.ssh/config"'
 
 echo "a file that left the repo"
-echo gone > "$REPO/claude/skills/env-ssh/gone.md"; echo kept > "$REPO/claude/skills/env-ssh/kept.md"
+echo gone > "$REPO/skel/claude/skills/env-ssh/gone.md"; echo kept > "$REPO/skel/claude/skills/env-ssh/kept.md"
 commit_repo >/dev/null; setup claude >/dev/null
 echo "my edit" >> "$HOME/.claude/skills/env-ssh/kept.md"
-rm "$REPO/claude/skills/env-ssh/gone.md" "$REPO/claude/skills/env-ssh/kept.md"; commit_repo >/dev/null
+rm "$REPO/skel/claude/skills/env-ssh/gone.md" "$REPO/skel/claude/skills/env-ssh/kept.md"; commit_repo >/dev/null
 out="$(setup claude)"
 check "the unedited copy is removed" '[ ! -e "$HOME/.claude/skills/env-ssh/gone.md" ]'
 check "the edited copy is kept, and the run says so" '[ -f "$HOME/.claude/skills/env-ssh/kept.md" ] && contains "$out" "kept, because you changed it"'
+
+echo "a record from before skel/ names the same file"
+new_home records
+setup claude >/dev/null
+awk -F'\t' -v OFS='\t' '{ sub(/\/skel\/claude\//, "/claude/", $3); print }' "$STATE" > "$STATE.old" && mv "$STATE.old" "$STATE"
+check "the record now names the old path" 'grep -q "$REPO/claude/settings.json" "$STATE"'
+echo "# after the move" >> "$REPO/skel/claude/skills/env-ssh/SKILL.md"; commit_repo >/dev/null
+out="$(setup claude)"
+check "an unedited copy is updated, not called another repo's" 'same "$REPO/skel/claude/skills/env-ssh/SKILL.md" "$HOME/.claude/skills/env-ssh/SKILL.md" && ! contains "$out" "from another repo"'
+check "and the record names the new path" 'grep -q "$REPO/skel/claude/skills/env-ssh/SKILL.md" "$STATE" && ! grep -q "$REPO/claude/" "$STATE"'
 
 # ---- A machine with the old layout ---------------------------------------------
 echo "links from an older setup become copies"
 build_repo >/dev/null 2>&1
 new_home old
 mkdir -p "$HOME/.ssh" "$HOME/.claude/skills" "$HOME/.claude/rules"
+# After a pull the tracked files are under skel/, so the links below dangle, and
+# your own files are still where they were.
+mkdir -p "$REPO/ssh/config.d"
 printf 'Host *\n    User old-me\n' > "$REPO/ssh/config.d/local.conf"; chmod 600 "$REPO/ssh/config.d/local.conf"
 printf 'Host box\n    HostName box\n' > "$REPO/ssh/config.d/hosts.conf"
 ln -s "$REPO/ssh/config" "$HOME/.ssh/config"
@@ -143,16 +156,16 @@ echo "set nu" > "$T/theirs.vim"
 out="$(setup)"; rc=$?
 check "exits 0" '[ "$rc" -eq 0 ]'
 check "no link into the repo is left" '[ -z "$(repo_links)" ]'
-check "~/.ssh/config is a copy" 'same "$REPO/ssh/config" "$HOME/.ssh/config"'
+check "~/.ssh/config is a copy" 'same "$REPO/skel/ssh/config" "$HOME/.ssh/config"'
 check "config.d is a real folder" 'real_dir "$HOME/.ssh/config.d"'
 check "local.conf moved with its content and mode" 'grep -q old-me "$HOME/.ssh/config.d/local.conf" && [ "$(mode_of "$HOME/.ssh/config.d/local.conf")" = 600 ]'
 check "plaintext hosts moved too" 'grep -q "HostName box" "$HOME/.ssh/config.d/hosts.conf"'
 check "the originals are left in the checkout, and named" '[ -f "$REPO/ssh/config.d/hosts.conf" ] && contains "$out" "No longer read"'
-check "the dangling settings link is replaced" 'same "$REPO/claude/settings.json" "$HOME/.claude/settings.json"'
+check "the dangling settings link is replaced" 'same "$REPO/skel/claude/settings.json" "$HOME/.claude/settings.json"'
 check "the skill link is replaced" 'real_dir "$HOME/.claude/skills/env-ssh" && real "$HOME/.claude/skills/env-ssh/SKILL.md"'
 check "the retired skill link is gone" '[ ! -L "$HOME/.claude/skills/gu-push" ]'
-check "a rule that was on stays on, as a copy" 'same "$REPO/claude/rules-available/model-routing.md" "$HOME/.claude/rules/model-routing.md"'
-check "vimrc is a copy" 'same "$REPO/dotfiles/vimrc" "$HOME/.vimrc"'
+check "a rule that was on stays on, as a copy" 'same "$REPO/skel/claude/rules-available/model-routing.md" "$HOME/.claude/rules/model-routing.md"'
+check "vimrc is a copy" 'same "$REPO/skel/dotfiles/vimrc" "$HOME/.vimrc"'
 check "tracked files in the repo are untouched" 'repo_clean'
 
 echo "links of your own are left alone"
@@ -166,7 +179,7 @@ out="$(setup)"; rc=$?
 check "exits 0" '[ "$rc" -eq 0 ]'
 check "the ssh links stay" '[ "$(readlink "$HOME/.ssh/config")" = "$T/mine/config" ] && [ "$(readlink "$HOME/.ssh/config.d")" = "$T/mine/config.d" ]'
 check "what they point at is not written to" '[ "$(cat "$T/mine/config")" = "Host mine" ] && [ "$(cat "$T/mine/settings.json")" = "{}" ]'
-check "env's config is beside it, to Include" 'same "$REPO/ssh/config" "$HOME/.ssh/config.env"'
+check "env's config is beside it, to Include" 'same "$REPO/skel/ssh/config" "$HOME/.ssh/config.env"'
 check "the run warns" 'contains "$out" "not into env; left alone"'
 
 echo "an ssh config of your own"
@@ -176,7 +189,7 @@ printf 'Host mine\n    HostName mine\n' > "$HOME/.ssh/config"
 setup ssh >/dev/null
 check "it gets an Include of config.env at the top" '[ "$(head -1 "$HOME/.ssh/config")" = "Include config.env" ] && grep -q "Host mine" "$HOME/.ssh/config"'
 check "with a backup of what was there" 'ls "$HOME"/.ssh/config.bak-* >/dev/null 2>&1'
-check "config.env is a copy" 'same "$REPO/ssh/config" "$HOME/.ssh/config.env"'
+check "config.env is a copy" 'same "$REPO/skel/ssh/config" "$HOME/.ssh/config.env"'
 setup ssh >/dev/null
 check "a re-run adds it once" '[ "$(grep -c "Include config.env" "$HOME/.ssh/config")" = 1 ]'
 new_home oldinclude
@@ -230,14 +243,14 @@ out="$(env -u BU bash "$S" install-config 2>&1)"; rc=$?
 check "install-config is a dry run" '[ "$rc" -eq 0 ] && [ ! -e "$HOME/.ssh/config" ] && [ ! -e "$HOME/.ssh/config.d" ]'
 check "and does not say it installed anything" 'contains "$out" "would copy" && ! contains "$out" "Installed"'
 out="$(env -u BU bash "$S" link-config --apply 2>&1)"; rc=$?
-check "the old name link-config still works" '[ "$rc" -eq 0 ] && same "$REPO/ssh/config" "$HOME/.ssh/config"'
+check "the old name link-config still works" '[ "$rc" -eq 0 ] && same "$REPO/skel/ssh/config" "$HOME/.ssh/config"'
 echo "# mine" >> "$HOME/.ssh/config"
 env -u BU bash "$S" install-config --apply >/dev/null 2>&1
 check "an edited config is kept" 'grep -q "# mine" "$HOME/.ssh/config"'
 out="$(env -u BU bash "$S" status 2>&1)"
 check "status says it was edited" 'contains "$out" "edited here"'
 env -u BU bash "$S" install-config --force --apply >/dev/null 2>&1
-check "--force replaces it, keeping a backup" 'same "$REPO/ssh/config" "$HOME/.ssh/config" && ls "$HOME"/.ssh/config.bak-* >/dev/null 2>&1'
+check "--force replaces it, keeping a backup" 'same "$REPO/skel/ssh/config" "$HOME/.ssh/config" && ls "$HOME"/.ssh/config.bak-* >/dev/null 2>&1'
 
 echo "cursor-sync copies"
 new_home cursor
@@ -247,16 +260,16 @@ cs() { bash "$REPO/bin/cursor-sync" "$@" --no-extensions </dev/null 2>&1; }
 out="$(cs status)"
 check "status names the old link" 'contains "$out" "linked to the repo (old layout)"'
 cs apply >/dev/null; rc=$?
-check "apply turns it into a copy" 'same "$REPO/cursor/settings.json" "$CURSOR_USER_DIR/settings.json"'
-echo '// repo change' >> "$REPO/cursor/settings.json"; commit_repo >/dev/null
+check "apply turns it into a copy" 'same "$REPO/skel/cursor/settings.json" "$CURSOR_USER_DIR/settings.json"'
+echo '// repo change' >> "$REPO/skel/cursor/settings.json"; commit_repo >/dev/null
 check "an older copy is reported" 'contains "$(cs status)" "older than the repo"'
 cs apply >/dev/null
-check "and updated without asking" 'same "$REPO/cursor/settings.json" "$CURSOR_USER_DIR/settings.json"'
+check "and updated without asking" 'same "$REPO/skel/cursor/settings.json" "$CURSOR_USER_DIR/settings.json"'
 echo '// my change' >> "$CURSOR_USER_DIR/settings.json"
 out="$(cs apply)"; rc=$?
 check "your change is kept" '[ "$rc" -eq 1 ] && grep -q "my change" "$CURSOR_USER_DIR/settings.json"'
 cs export >/dev/null
-check "export brings it into the repo" 'grep -q "my change" "$REPO/cursor/settings.json"'
+check "export brings it into the repo" 'grep -q "my change" "$REPO/skel/cursor/settings.json"'
 unset CURSOR_USER_DIR
 
 echo "export-ssh-config reads ~/.ssh/config.d"
@@ -270,9 +283,9 @@ echo "secret" > "$HOME/.ssh/config.d/local.conf"
 echo "private" > "$HOME/.ssh/config.d/unlisted.conf"
 out="$(PATH="$T/fakebin:$PATH" bash "$REPO/scripts/export-ssh-config.sh" 2>&1)"; rc=$?
 check "exits 0" '[ "$rc" -eq 0 ]'
-check "the Included host is encrypted into the repo" '[ "$(cat "$REPO/ssh/config.d/hosts.conf.gpg")" = "host file" ]'
-check "local.conf is never published" '[ ! -e "$REPO/ssh/config.d/local.conf.gpg" ]'
-check "nor a file ssh/config does not list" '[ ! -e "$REPO/ssh/config.d/unlisted.conf.gpg" ]'
+check "the Included host is encrypted into the repo" '[ "$(cat "$REPO/skel/ssh/config.d/hosts.conf.gpg")" = "host file" ]'
+check "local.conf is never published" '[ ! -e "$REPO/skel/ssh/config.d/local.conf.gpg" ]'
+check "nor a file ssh/config does not list" '[ ! -e "$REPO/skel/ssh/config.d/unlisted.conf.gpg" ]'
 
 echo
 echo "passed $pass, failed $fail"

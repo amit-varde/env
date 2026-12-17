@@ -26,7 +26,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # developer running the tests from their own shell would test ANOTHER checkout.
 export BU="$REPO"
 
-ALIAS="$REPO/alias"
+ALIAS="$REPO/lib/aliases.bash"
 ERRF="$(mktemp)"
 trap 'rm -f "$ERRF"' EXIT
 pass=0; fail=0
@@ -115,8 +115,8 @@ probe "bash" bash
 
 # --- 4. no rc template aliases a name the alias file defines as a function ----
 for rc in zshrc bashrc; do
-    f="$REPO/dotfiles/$rc"
-    [ -f "$f" ] || { echo "  skip dotfiles/$rc not present"; continue; }
+    f="$REPO/skel/dotfiles/$rc"
+    [ -f "$f" ] || { echo "  skip skel/dotfiles/$rc not present"; continue; }
     clash=""
     while IFS= read -r fn; do
         [ -n "$fn" ] || continue
@@ -124,11 +124,11 @@ for rc in zshrc bashrc; do
     done <<EOF
 $FNS
 EOF
-    check "dotfiles/$rc does not alias a name alias defines as a function" \
+    check "skel/dotfiles/$rc does not alias a name alias defines as a function" \
         "$([ -z "$clash" ] && echo 0 || echo 1)" "(clashes:$clash)"
 done
 
-# dotfiles/cshrc is deliberately exempt: csh has no functions and never sources
+# skel/dotfiles/cshrc is deliberately exempt: csh has no functions and never sources
 # the alias file (env.sh refuses any shell but bash and zsh), so its own
 # `alias so 'source ~/.cshrc'` is csh's implementation, not drift.
 

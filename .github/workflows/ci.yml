@@ -47,7 +47,7 @@ jobs:
           fi
 
       # env holds no copy of gu: the scanners are the released package named
-      # in gu.yaml.
+      # in config/gu.yaml.
       - name: get the published gu package
         run: ./scripts/fetch-gu.sh "${RUNNER_TEMP:-/tmp}/good-utils"
 
@@ -90,7 +90,7 @@ jobs:
             exit 0
           fi
           echo "range: $RANGE"
-          env-scan-commits --repo "$PWD" --range "$RANGE"
+          env-scan-commits --repo "$PWD" --conf "$PWD/config/identities.yaml" --range "$RANGE"
 
   lint:
     name: shell syntax and shellcheck
@@ -104,9 +104,9 @@ jobs:
       # scripts/shell-files.sh is the one definition of what a shell file
       # is (shebang, .sh/.bash name, or a `# shellcheck shell=` directive) and
       # holds the only exclusion list, with a reason beside each entry:
-      # dotfiles/cshrc (tcsh), dotfiles/vimrc (vim), dotfiles/zshrc (zsh, which
+      # skel/dotfiles/cshrc (tcsh), skel/dotfiles/vimrc (vim), skel/dotfiles/zshrc (zsh, which
       # shellcheck cannot be told about -- tests/test-env-load.sh parses it with
-      # `zsh -n` instead), env.conf (parsed as KEY=value, never sourced) and
+      # `zsh -n` instead), config/env.conf (parsed as KEY=value, never sourced) and
       # *.awk. There is no include list to keep up to date: a new shell file
       # carries its own marker and --lint picks it up.
       # Run `./scripts/shell-files.sh` locally to see what CI will check.
@@ -167,7 +167,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y expect zsh
 
       # env holds no copy of gu: the hook, the scanners and the ruleset tool
-      # are the released package named in gu.yaml.
+      # are the released package named in config/gu.yaml.
       - name: get the published gu package
         run: ./scripts/fetch-gu.sh "${RUNNER_TEMP:-/tmp}/good-utils"
 
@@ -178,7 +178,7 @@ jobs:
         run: ./tests/test-gu-pkg.sh
 
       # tools/install_gu.sh installs the package and its Claude Code plugin,
-      # both from gu.yaml. brew, claude and curl are fakes, so nothing is
+      # both from config/gu.yaml. brew, claude and curl are fakes, so nothing is
       # installed or downloaded.
       - name: install_gu.sh installs, updates and finishes a half-done install
         run: ./tests/test-install-gu.sh
@@ -220,7 +220,7 @@ jobs:
       - name: the yaml subset is read exactly, with and without lists
         run: ./tests/test-yaml-subset.sh
 
-      # gh/branchset_rules.yaml protects this repo. The package's gh_ruleset.sh
+      # config/branchset_rules.yaml protects this repo. The package's gh_ruleset.sh
       # applies it, so what that tool would SEND is what is checked.
       - name: the rulesets protect the branch and the tags
         run: ./tests/test-ruleset.sh
@@ -279,7 +279,7 @@ jobs:
       # Exported public keys used to live in two places with two naming schemes,
       # so a key could be exported and still never reach authorized_keys. One
       # destination now, and the name says which machine holds the private half.
-      - name: ssh public keys export to ssh/pubkeys
+      - name: ssh public keys export to skel/ssh/pubkeys
         run: ./tests/test-export-ssh-pub.sh
 
       # The env-ssh skill used to MOVE ~/.ssh/*.pub into the git-ignored

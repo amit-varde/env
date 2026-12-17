@@ -10,7 +10,7 @@
 # first on PATH, and the "no claude" case runs with a PATH that holds neither.
 #
 # It also checks that the two places that name the plugin agree:
-# claude/settings.json and gu.yaml.
+# skel/claude/settings.json and config/gu.yaml.
 #
 # Usage: tests/test-install-gu.sh
 # Needs: python3 (to read settings.json)
@@ -177,11 +177,11 @@ source "$REPO/tools/lib.sh"
 setting_json() { python3 -c 'import json, sys
 d = json.load(open(sys.argv[1]))
 for k in sys.argv[2:]: d = d[k]
-print(str(d).lower() if isinstance(d, bool) else d)' "$REPO/claude/settings.json" "$@"; }
+print(str(d).lower() if isinstance(d, bool) else d)' "$REPO/skel/claude/settings.json" "$@"; }
 id="$(gu_pkg_conf package.plugin)"; name="${id#*@}"
-check "settings.json has the marketplace of gu.yaml" \
+check "settings.json has the marketplace of config/gu.yaml" \
       '[ "$(setting_json extraKnownMarketplaces "$name" source repo)" = "$(gu_pkg_conf package.marketplace)" ]'
-check "settings.json enables the plugin of gu.yaml" '[ "$(setting_json enabledPlugins "$id")" = true ]'
+check "settings.json enables the plugin of config/gu.yaml" '[ "$(setting_json enabledPlugins "$id")" = true ]'
 check "CI is pinned to a release tag"      'case "$(gu_pkg_conf ci.ref)" in v[0-9]*.[0-9]*.[0-9]*) true ;; *) false ;; esac'
 check "gu is installed after claude"       'printf "%s\n" "${INSTALL_ORDER[@]}" | awk "\$0 == \"claude\" { c = 1 } \$0 == \"gu\" { exit !c } END { if (!c) exit 1 }"'
 

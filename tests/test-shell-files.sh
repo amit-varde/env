@@ -56,17 +56,17 @@ check() {
 # The exclusions scripts/shell-files.sh documents. Named here too on purpose:
 # this test is what fails the build if one is added or dropped without the
 # decision being made deliberately in both places.
-EXCLUDED='dotfiles/cshrc
-dotfiles/vimrc
-dotfiles/zshrc
-env.conf'
+EXCLUDED='skel/dotfiles/cshrc
+skel/dotfiles/vimrc
+skel/dotfiles/zshrc
+config/env.conf'
 
 # The files that used to be parsed by `bash -n` but never shellchecked, plus
 # dotfiles/bashrc, which neither gate saw at all until it was given a
 # `# shellcheck shell=bash` directive.
 GAP='alias
-.ssh/perms.sh
-dotfiles/bashrc'
+skel/ssh/perms.sh
+skel/dotfiles/bashrc'
 
 # --- 1. it runs, and names a plausible number of files -----------------------
 "$SCRIPT" > "$T/plain" 2> "$T/err"

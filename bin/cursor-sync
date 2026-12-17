@@ -5,9 +5,9 @@
 #
 # DESCRIPTION: Keep Cursor's user settings in step with the repo's cursor/ folder
 #   The repo's cursor/ folder holds the shared baseline:
-#     cursor/settings.json      -> Cursor User/settings.json
+#     skel/cursor/settings.json      -> Cursor User/settings.json
 #     cursor/keybindings.json   -> Cursor User/keybindings.json (optional)
-#     cursor/extensions.txt     -> extensions to install (one id per line)
+#     skel/cursor/extensions.txt     -> extensions to install (one id per line)
 #   "apply" copies the two JSON files into Cursor's User folder and installs
 #   missing extensions. "export" goes the other way: it copies your current
 #   Cursor files and extension list back into cursor/ so you can commit them.
@@ -63,7 +63,7 @@ ENV_LINK_DIR="$(main_checkout "$BU")"
 # shellcheck source=../lib/install-files.bash
 source "$BU/lib/install-files.bash"
 
-SRC="$BU/cursor"
+SRC="$BU/skel/cursor"
 FILES=(settings.json keybindings.json)
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
@@ -207,14 +207,14 @@ cmd_export() {
     if [ "$EXT" -eq 1 ]; then
         local have
         if have="$(installed_extensions)"; then
-            if [ "$DRY" -eq 1 ]; then echo "  [dry-run] write $(printf '%s\n' "$have" | sed '/^$/d' | wc -l | tr -d ' ') extensions to cursor/extensions.txt"
+            if [ "$DRY" -eq 1 ]; then echo "  [dry-run] write $(printf '%s\n' "$have" | sed '/^$/d' | wc -l | tr -d ' ') extensions to skel/cursor/extensions.txt"
             else
                 {
                     echo '# Cursor extensions, one id per line. `cursor-sync apply` installs the missing ones;'
                     echo '# `cursor-sync export` rewrites this list from what is installed.'
                     printf '%s\n' "$have" | sed '/^$/d'
                 } > "$SRC/extensions.txt"
-                ok_line "Exported extension list -> cursor/extensions.txt"
+                ok_line "Exported extension list -> skel/cursor/extensions.txt"
             fi
         else
             warn "No cursor command found; extension list not exported."

@@ -89,7 +89,7 @@ done
 unset _env_module
 
 # Aliases last, so they can use everything above.
-[[ -f "$BU/alias" ]] && source "$BU/alias"
+[[ -f "$BU/lib/aliases.bash" ]] && source "$BU/lib/aliases.bash"
 
 # ssh ignores a config it cannot read without saying why, so say it here. Setup
 # copies these now; a link left by an older setup dangles if the checkout moves.

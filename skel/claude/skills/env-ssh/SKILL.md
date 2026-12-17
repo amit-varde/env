@@ -1,6 +1,6 @@
 ---
 name: env-ssh
-description: Interactively manage SSH config through the env repo - always checks and fixes ~/.ssh permissions first, then can check status, clean up old config backups and known_hosts.old files, copy <env>/ssh/config to ~/.ssh/config (or ~/.ssh/config.env beside your own) and turn an old ~/.ssh/config.d link into a real folder, copy public keys (*.pub) to <env>/ssh/pubkeys/ with the repo's one exporter (and undo an old adopt-keys that moved them into <env>/ssh/ and linked them back), write per-machine user/key settings to ~/.ssh/config.d/local.conf, add or edit a host (one ~/.ssh/config.d/<host>.conf per host, each Included by name), verify what ssh will actually use, and test a login. Asks before every change and backs up whatever it replaces. Use when the user says "/env-ssh", "fix my ssh config", "my ~/.ssh/config link is broken", "export my ssh public keys", "put my pub keys in the repo", "my ~/.ssh/id_rsa.pub is a broken link", "add an ssh host", "which key/user will ssh use for X", "ssh to my host uses the wrong key", or wants to undo or audit how ~/.ssh is set up from the repo.
+description: Interactively manage SSH config through the env repo - always checks and fixes ~/.ssh permissions first, then can check status, clean up old config backups and known_hosts.old files, copy <env>/skel/ssh/config to ~/.ssh/config (or ~/.ssh/config.env beside your own) and turn an old ~/.ssh/config.d link into a real folder, copy public keys (*.pub) to <env>/skel/ssh/pubkeys/ with the repo's one exporter (and undo an old adopt-keys that moved them into <env>/ssh/ and linked them back), write per-machine user/key settings to ~/.ssh/config.d/local.conf, add or edit a host (one ~/.ssh/config.d/<host>.conf per host, each Included by name), verify what ssh will actually use, and test a login. Asks before every change and backs up whatever it replaces. Use when the user says "/env-ssh", "fix my ssh config", "my ~/.ssh/config link is broken", "export my ssh public keys", "put my pub keys in the repo", "my ~/.ssh/id_rsa.pub is a broken link", "add an ssh host", "which key/user will ssh use for X", "ssh to my host uses the wrong key", or wants to undo or audit how ~/.ssh is set up from the repo.
 argument-hint: "[status | install | keys | unkeys | user | host <name> | cleanup | verify [host] | test <host>]"
 ---
 
@@ -14,17 +14,17 @@ repo. Every change is shown first, confirmed, and reversible.
 
 | Path | In git | Role |
 |---|---|---|
-| `<env>/ssh/config` | yes | Index; copied to `~/.ssh/config`, or to `~/.ssh/config.env` beside a config of the user's own. Lists every file by name, then `Host *` |
-| `<env>/ssh/config.d/*.conf.gpg` | yes | Published host files, encrypted |
-| `<env>/ssh/config.d/host.conf.template` | yes | Starting point for a host file |
-| `<env>/ssh/pubkeys/*.pub` | yes | The one place exported public keys live, named `<user>.<host>.<label>.pub`. Written **only** by `scripts/export-ssh-pub.sh` |
+| `<env>/skel/ssh/config` | yes | Index; copied to `~/.ssh/config`, or to `~/.ssh/config.env` beside a config of the user's own. Lists every file by name, then `Host *` |
+| `<env>/skel/ssh/config.d/*.conf.gpg` | yes | Published host files, encrypted |
+| `<env>/skel/ssh/config.d/host.conf.template` | yes | Starting point for a host file |
+| `<env>/skel/ssh/pubkeys/*.pub` | yes | The one place exported public keys live, named `<user>.<host>.<label>.pub`. Written **only** by `scripts/export-ssh-pub.sh` |
 | `<env>/ssh/*.pub` | no | Leftovers from the removed `adopt-keys`. Nothing reads these; `release-keys` puts them back |
 | `~/.ssh/config.d/` | - | A real folder: what the Includes read |
 | `~/.ssh/config.d/local.conf` | - | The user's `User` / `IdentityFile`; Included **first**, so it wins |
 | `~/.ssh/config.d/<host>.conf` | - | One file per host: `Host`, `HostName`, shared options only |
 
 Rules to keep in mind:
-- `ssh/config` uses one explicit `Include config.d/<file>` line per file, never
+- `skel/ssh/config` uses one explicit `Include config.d/<file>` line per file, never
   a wildcard. A file without an Include line is ignored; `status` flags it.
 - Relative Includes resolve under `~/.ssh`, so they read `~/.ssh/config.d/`.
 - ssh uses the **first** value per option. Never put `IdentityFile` under
@@ -44,7 +44,7 @@ bash "$S" paths
 | Name | Resolved from (first that applies) |
 |---|---|
 | `ENV_DIR` | `$ENV_SSH_ENV_DIR` · `$BU` (set by `env.sh`) · the repo holding this skill, if it has `env.sh` · the repo setup copied this skill from · `~/work/env` |
-| `REPO_SSH` | `$ENV_DIR/ssh` (shared config is `$REPO_SSH/config`) |
+| `REPO_SSH` | `$ENV_DIR/skel/ssh`, or `$ENV_DIR/ssh` for a repo that layers its own config over env (shared config is `$REPO_SSH/config`) |
 | `SSH_HOME` | `$ENV_SSH_SSH_HOME` · `~/.ssh` |
 | `CONF_D` | `$SSH_HOME/config.d` |
 | `USER_CONF` | `$CONF_D/local.conf` |
@@ -96,10 +96,10 @@ bash "$S" status
 Summarise it in a few lines: is `config` an up-to-date copy, older, edited,
 missing, still a link, or the user's own file (and does it Include
 `config.env`); is `config.d` a real folder or still a link; which Includes are present or `MISSING`, and any `NOT INCLUDED` file in
-`config.d/`; which keys are already exported to `ssh/pubkeys/`; any `.pub` in
+`config.d/`; which keys are already exported to `skel/ssh/pubkeys/`; any `.pub` in
 `SSH_HOME` still linking into `<env>/ssh/` (a leftover from the removed
 `adopt-keys`, and broken if that checkout has moved); whether every `.pub` has
-its private key; whether `ssh/pubkeys/*.pub` is tracked and `ssh/*.pub` ignored;
+its private key; whether `skel/ssh/pubkeys/*.pub` is tracked and `ssh/*.pub` ignored;
 whether the repo config parses. Name each problem you see.
 
 ## 2. Pick tasks
@@ -109,7 +109,7 @@ Ask (multiSelect) which to do, pre-recommending the ones status shows are needed
 | Task | Recommend when |
 |---|---|
 | Install the repo's config into `~/.ssh` | `config` is missing, older, or a link; `config.d` is a link; or the user's own config does not Include `config.env` |
-| Export public keys to `ssh/pubkeys/` | a `.pub` in `SSH_HOME` has no matching file in `ssh/pubkeys/` |
+| Export public keys to `skel/ssh/pubkeys/` | a `.pub` in `SSH_HOME` has no matching file in `skel/ssh/pubkeys/` |
 | Set my remote username and key (`local.conf`) | file missing, its key file missing, or it sets `IdentityFile` under `Host *` |
 | Add or edit a host (`config.d/<host>.conf`) | user mentioned a host, or status shows a `NOT INCLUDED` file |
 | Clean up old backups and `known_hosts.*` files | status reports any (do it after the other tasks, since they create backups) |
@@ -141,23 +141,23 @@ folder (a link from an older setup is copied whole, then swapped). If
 user has edited is kept; `--force` replaces it after a backup. Ask before
 `--force`, and show the difference first (`diff <REPO_CFG> ~/.ssh/config`).
 
-### Export public keys to `ssh/pubkeys/`
+### Export public keys to `skel/ssh/pubkeys/`
 
 ```bash
 bash "$S" export-keys [name.pub ...] [--apply]   # no names = every *.pub in SSH_HOME
 ```
 This forwards to the repo's `scripts/export-ssh-pub.sh`, which is the only thing
-that writes `ssh/pubkeys/`. It **copies**: `~/.ssh` is left exactly as it was,
+that writes `skel/ssh/pubkeys/`. It **copies**: `~/.ssh` is left exactly as it was,
 and no key is ever moved or replaced by a link. Each key lands at
-`ssh/pubkeys/<user>.<host>.<label>.pub`, and the comment inside the file is
+`skel/ssh/pubkeys/<user>.<host>.<label>.pub`, and the comment inside the file is
 replaced by that same stem, so an original `user@host` comment never reaches the
 repo. Pass `--user`/`--host` through if the defaults (`$USER`, `hostname -s`)
 are wrong.
 
-Ask which keys (multiSelect, keys with no file in `ssh/pubkeys/` preselected).
+Ask which keys (multiSelect, keys with no file in `skel/ssh/pubkeys/` preselected).
 Never touch private keys.
 
-Say this before applying, because it is the part people miss: **`ssh/pubkeys/`
+Say this before applying, because it is the part people miss: **`skel/ssh/pubkeys/`
 is tracked and this repo is public.** The script stages and commits nothing, so
 nothing is published until a pull request adds the file - but the file name
 itself carries the login name and the short hostname. If the user does not want
@@ -274,5 +274,5 @@ Show `user@hostname` and the keys per host and flag missing keys. Ask before
 Re-run `perms` (new files such as backups or a rewritten `local.conf`
 must be locked down too) and `status`, and report in a few lines what changed, where the backups are
 (`*.bak-<timestamp>`), and anything left for the user to do. If repo files
-changed (`ssh/config`, `ssh/config.d/<host>.conf`, `.gitignore`), say they are
+changed (`skel/ssh/config`, `skel/ssh/config.d/<host>.conf`, `.gitignore`), say they are
 uncommitted and offer the /gu:push skill. `local.conf` is never committed.

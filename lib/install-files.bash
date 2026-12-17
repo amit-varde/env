@@ -118,11 +118,20 @@ install_forget() { # dst
 
 _install_real() { realpath "$1" 2>/dev/null || printf '%s\n' "$1"; }
 
+# _install_old_rel REL -> where the repo kept REL before the skel/ folder, or
+# nothing. Links and install records from then still name the old path.
+_install_old_rel() {
+    case "$1" in
+        skel/ssh/perms.sh) printf '.ssh/perms.sh\n' ;;
+        skel/*)            printf '%s\n' "${1#skel/}" ;;
+    esac
+}
+
 # link_is_env LINK SRC -> 0 when LINK is a symlink an env setup made for SRC:
 # into this checkout or its worktrees, or to the same file of another env
 # checkout, or a dangling one that still spells that file.
 link_is_env() {
-    local target rel root d
+    local target rel root d r
     [ -L "$1" ] || return 1
     target="$(readlink "$1")"
     [ "$target" != "$2" ] || return 0
@@ -135,19 +144,27 @@ link_is_env() {
         case "$target" in "$d"/*|"$(_install_real "$d")"/*) return 0 ;; esac
     done
     [ "$rel" != "$2" ] || return 1
-    case "$target" in */"$rel") ;; *) return 1 ;; esac
-    [ -e "$1" ] || return 0
-    root="${target%/"$rel"}"
-    [ -f "$root/setup-env.sh" ] && [ -f "$root/env.sh" ] && [ -f "$root/lib/common.bash" ]
+    for r in "$rel" "$(_install_old_rel "$rel")"; do
+        [ -n "$r" ] || continue
+        case "$target" in */"$r") ;; *) continue ;; esac
+        [ -e "$1" ] || return 0
+        root="${target%/"$r"}"
+        [ -f "$root/setup-env.sh" ] && [ -f "$root/env.sh" ] && [ -f "$root/lib/common.bash" ] && return 0
+    done
+    return 1
 }
 
 # _install_same_source RECORDED SRC -> 0 when the record names the same file of
 # this repo, from whichever checkout of it.
 _install_same_source() {
     [ "$1" != "$2" ] || return 0
-    local rel="${2#"$ENV_DIR"/}"
+    local rel="${2#"$ENV_DIR"/}" r found=1
     [ "$rel" != "$2" ] || return 1
-    case "$1" in */"$rel") ;; *) return 1 ;; esac
+    for r in "$rel" "$(_install_old_rel "$rel")"; do
+        [ -n "$r" ] || continue
+        case "$1" in */"$r") found=0 ;; esac
+    done
+    [ "$found" -eq 0 ] || return 1
     [ ! -e "$1" ] || case "$1" in "${ENV_LINK_DIR:-$ENV_DIR}"/*|"$ENV_DIR"/*) true ;; *) false ;; esac
 }
 
@@ -291,12 +308,15 @@ install_tree() { # srcdir dstdir policy
 # you changed it. Only from the main checkout: a branch in a worktree that lacks
 # a file says nothing about whether the repo dropped it.
 install_prune() {
-    local f dst sha src dir
+    local f dst sha src dir was
     [ "${ENV_LINK_DIR:-$ENV_DIR}" = "$ENV_DIR" ] || return 0
+    was="$(_install_old_rel "${2#"$ENV_DIR"/}")"
     f="$(install_state_file)"
     [ -f "$f" ] || return 0
     while IFS=$'\t' read -r dst sha src _; do
         case "$dst" in "$1"/*) ;; *) continue ;; esac
+        # A record from before skel/ names the old folder; ask about the new one.
+        [ -z "$was" ] || case "$src" in "$ENV_DIR/$was"/*) src="$2/${src#"$ENV_DIR/$was"/}" ;; esac
         case "$src" in "$2"/*) ;; *) continue ;; esac
         [ ! -e "$src" ] || continue
         if [ -f "$dst" ] && [ "$(file_sha "$dst")" = "$sha" ]; then
@@ -452,12 +472,13 @@ _ssh_include_env() {
     setup_log "SSH added Include config.env to $cfg"
 }
 
-# ssh_conf_d REPO SSH_HOME: SSH_HOME/config.d is a real folder. ssh/config
+# ssh_conf_d REPO SSH_HOME: SSH_HOME/config.d is a real folder. skel/ssh/config
 # Includes config.d/<file> relative to SSH_HOME, and your user, key and
 # decrypted hosts live there, outside the repo.
 ssh_conf_d() {
-    local repo="$1" dir="$2/config.d"
-    if [ -L "$dir" ] && ! link_is_env "$dir" "$repo/ssh/config.d"; then
+    local repo="$1" dir="$2/config.d" src
+    src="$(env_ssh_src "$repo")/config.d"
+    if [ -L "$dir" ] && ! link_is_env "$dir" "$src"; then
         warn "$dir is a link to $(readlink "$dir"), not into env; left alone."
         return 0
     fi
@@ -467,10 +488,11 @@ ssh_conf_d() {
     [ "${DRY:-0}" -eq 1 ] || { mkdir -p "$dir" && chmod 700 "$dir"; }
 }
 
-# ssh_install REPO SSH_HOME: REPO/ssh/config becomes SSH_HOME/config, or
+# ssh_install REPO SSH_HOME: REPO's shared config becomes SSH_HOME/config, or
 # SSH_HOME/config.env beside a config of your own.
 ssh_install() {
-    local repo="$1" home="$2" src="$1/ssh/config" state
+    local repo="$1" home="$2" src state
+    src="$(env_ssh_src "$repo")/config"
     [ -f "$src" ] || { warn "$src not found; skipping SSH."; return 1; }
     if [ ! -d "$home" ] && [ "${DRY:-0}" -eq 0 ]; then mkdir -p "$home" && chmod 700 "$home"; fi
 
@@ -487,13 +509,17 @@ ssh_install() {
     esac
 }
 
-# Plaintext host files an older layout kept in the checkout. They are copied to
-# SSH_HOME/config.d and nothing reads the originals; deleting them is yours.
+# Plaintext host files left in the checkout, at the old path or the new one.
+# They are copied to SSH_HOME/config.d and nothing reads the originals;
+# deleting them is yours.
 ssh_list_leftovers() { # repo ssh_home
-    local f list=""
+    local d f list
     [ -d "$2/config.d" ] && [ ! -L "$2/config.d" ] || return 0
-    for f in "$1"/ssh/config.d/*.conf; do
-        [ -f "$f" ] && list="$list $(basename "$f")"
+    for d in "$1/ssh/config.d" "$1/skel/ssh/config.d"; do
+        list=""
+        for f in "$d"/*.conf; do
+            [ -f "$f" ] && list="$list $(basename "$f")"
+        done
+        [ -z "$list" ] || info "No longer read, delete when you like: $d/{${list# }} (the ones in use are in $2/config.d)"
     done
-    [ -z "$list" ] || info "No longer read, delete when you like: $1/ssh/config.d/{${list# }} (the ones in use are in $2/config.d)"
 }

@@ -12,15 +12,15 @@ out". This page is that answer.
 |---|---|
 | Private keys (`id_*`, `*.pem`, `*.key`) | 1Password; `scripts/install-ssh-keys.sh` writes them to `~/.ssh` |
 | Employer, project, customer or internal host names | `.blocklist.local`, and `~/.zshrc.local` for anything in your shell |
-| An employer's name or work address as a commit's author or committer | `identities.yaml` lists the identities allowed here; set `user.email` per machine |
-| Internal hostnames and addresses in SSH config | `ssh/config.d/*.conf` (git-ignored), published only as `*.conf.gpg` |
+| An employer's name or work address as a commit's author or committer | `config/identities.yaml` lists the identities allowed here; set `user.email` per machine |
+| Internal hostnames and addresses in SSH config | `skel/ssh/config.d/*.conf` (git-ignored), published only as `*.conf.gpg` |
 | Tokens, API keys, passwords | A secrets manager or the OS keychain, never an rc file or `settings.json` `env` |
 | Absolute home paths (`/Users/you`, `/home/you`) | `$HOME` |
 | Your email address | `git@`, `you@` or a `users.noreply.github.com` address |
 | `~/.claude.json`, `.credentials*`, `projects/`, `history`, `todos/`, `shell-snapshots/`, `statsig/`, MCP configs with tokens | Nothing: these are not portable, and the export scrubber refuses to copy them |
 
 `.gitignore` already excludes the obvious shapes (`_review/`, `*.local`,
-`ssh/config.d/*.conf`, `id_*` except `*.pub`, `*.pem`, `*.key`, `.env*`), but
+`skel/ssh/config.d/*.conf`, `id_*` except `*.pub`, `*.pem`, `*.key`, `.env*`), but
 `.gitignore` only stops a file being added by accident. The scan is what stops
 the content.
 
@@ -65,7 +65,7 @@ file.
 
 | Check | What it flags | Needs the blocklist? |
 |---|---|---|
-| `identity` | An author or committer not listed in `identities.yaml` | No |
+| `identity` | An author or committer not listed in `config/identities.yaml` | No |
 | `message` | A subject or body matching a term in `.blocklist.local` — a fork name in a merge subject, an employer address in a `Co-Authored-By` trailer | Yes |
 
 Four properties worth knowing, because each is a deliberate choice:
@@ -88,11 +88,11 @@ Four properties worth knowing, because each is a deliberate choice:
   available to a fork's pull request.
 
 ```bash
-env-scan-commits                            # origin/main..HEAD
-env-scan-commits --range HEAD~5..HEAD
+env-scan-commits --conf config/identities.yaml                      # origin/main..HEAD
+env-scan-commits --conf config/identities.yaml --range HEAD~5..HEAD
 ```
 
-`identities.yaml` is tracked, unlike `.blocklist.local`, because every identity
+`config/identities.yaml` is tracked, unlike `.blocklist.local`, because every identity
 it names is already public in this repo's history. There is nothing to hide,
 and a git-ignored policy file would not reach a fork's pull request.
 
@@ -169,7 +169,7 @@ moves.
 ```bash
 ./scripts/export-claude.sh                    # ~/.claude      -> _review/claude/
 ./scripts/export-dotfiles.sh                  # your rc files  -> _review/dotfiles/
-./scripts/export-ssh-pub.sh                   # ~/.ssh/*.pub   -> ssh/pubkeys/
+./scripts/export-ssh-pub.sh                   # ~/.ssh/*.pub   -> skel/ssh/pubkeys/
 ```
 
 - `export-claude.sh` copies an allowlist only (`CLAUDE.md`, `settings.json`,
@@ -182,30 +182,30 @@ moves.
   `<name>.removed.txt` as a line number and a category — never the text of the
   line, since that file would otherwise hold the secret it just removed.
 - `export-ssh-pub.sh` is the one scrubber that writes into the repo, into
-  `ssh/pubkeys/`. It renames each key's comment to the file name, so a key's
+  `skel/ssh/pubkeys/`. It renames each key's comment to the file name, so a key's
   `user@host` label does not leak, and never reads a private key. It writes the
   working tree only: it never stages or commits, so publishing a key is the
   deliberate act of opening a pull request that adds it.
 
-Then read `_review/`, move what you want into `claude/` and `dotfiles/`, and run
+Then read `_review/`, move what you want into `skel/claude/` and `dotfiles/`, and run
 the scan.
 
 ## SSH host config
 
 Host files are per-host, under `~/.ssh/config.d/`, outside the repo. The
-published form is `ssh/config.d/*.conf.gpg`.
+published form is `skel/ssh/config.d/*.conf.gpg`.
 
 ```bash
 cp ~/.ssh/config.d/host.conf.template ~/.ssh/config.d/myhost.conf
 $EDITOR ~/.ssh/config.d/myhost.conf
-# add:  Include config.d/myhost.conf   to the repo's ssh/config
-./scripts/export-ssh-config.sh        # -> ssh/config.d/myhost.conf.gpg
+# add:  Include config.d/myhost.conf   to the repo's skel/ssh/config
+./scripts/export-ssh-config.sh        # -> skel/ssh/config.d/myhost.conf.gpg
 ./setup-env.sh --only ssh
 ```
 
-`ssh/config` is an explicit index: a file in `config.d/` does nothing until
-`ssh/config` lists it. `setup-env.sh`'s ssh step decrypts every `*.conf.gpg`
-into `~/.ssh/config.d/` and warns when `ssh/config` has no `Include`
+`skel/ssh/config` is an explicit index: a file in `config.d/` does nothing until
+`skel/ssh/config` lists it. `setup-env.sh`'s ssh step decrypts every `*.conf.gpg`
+into `~/.ssh/config.d/` and warns when `skel/ssh/config` has no `Include`
 line for the result.
 
 Keep the passphrase in a password manager, never in this repo. For a run with no
@@ -213,7 +213,7 @@ terminal, point `SSH_CONFIG_PASS_FILE` at a file holding it; without a terminal
 and without that variable, the ssh step skips decryption rather than hanging.
 
 Host files hold shared settings only. `User` and `IdentityFile` are yours and go
-in `~/.ssh/config.d/local.conf`, which is never published and which `ssh/config`
+in `~/.ssh/config.d/local.conf`, which is never published and which `skel/ssh/config`
 includes first, so it wins.
 
 ## SSH keys
@@ -226,7 +226,7 @@ Private keys stay in 1Password.
 ~/.ssh/perms.sh --verify              # add --fix to correct the modes
 ```
 
-It matches each `ssh/pubkeys/*.pub` to a 1Password SSH Key item **by fingerprint**,
+It matches each `skel/ssh/pubkeys/*.pub` to a 1Password SSH Key item **by fingerprint**,
 writes the private half to `~/.ssh/<label>` at mode 600, re-checks the
 fingerprint afterwards and refuses on a mismatch, overwrites its temporary file
 before deleting it, and leaves an existing key alone when the fingerprint
@@ -234,21 +234,21 @@ already matches.
 
 Prefer a separate key per employer or account. One public key reused everywhere
 is a stable identifier that lets anyone correlate your accounts, and
-`ssh/pubkeys/` is public.
+`skel/ssh/pubkeys/` is public.
 
 **The file names carry your login name and machine name on purpose.**
-`ssh/pubkeys/<user>.<host>.<label>.pub` is what tells you which machine holds the
+`skel/ssh/pubkeys/<user>.<host>.<label>.pub` is what tells you which machine holds the
 matching private key, and that is the whole point of the layout — but it also
 publishes `$USER` and the short hostname to anyone who clones the repo, which the
 older `<label>-<alg>` names did not. `env-scan` will not flag it: these are
 file names, not absolute paths. Pass `--user` and `--host` if you want different
 values, and read the diff before you merge the pull request that adds a key.
 
-`setup-env.sh --authorize-keys` appends `ssh/pubkeys/*.pub` to
+`setup-env.sh --authorize-keys` appends `skel/ssh/pubkeys/*.pub` to
 `~/.ssh/authorized_keys`. It is off by default because it grants login to
 whoever holds the matching private keys.
 
-`ssh/pubkeys/` is the only path into that list, and `scripts/export-ssh-pub.sh`
+`skel/ssh/pubkeys/` is the only path into that list, and `scripts/export-ssh-pub.sh`
 (or `/env-ssh export-keys`, which runs it) is the only thing that writes there.
 The skill's old `adopt-keys` wrote the git-ignored `ssh/*.pub` instead, so a key
 could be "in the repo" and never be published or authorized; that command is
@@ -262,7 +262,7 @@ the file in a later commit does not unpublish it.
 1. Rotate first: revoke the key or token, change the password. That is the only
    step that actually helps.
 2. Add the term to `.blocklist.local` (and to the `ENV_BLOCKLIST` secret), or
-   the identity to `identities.yaml`, so it cannot come back.
+   the identity to `config/identities.yaml`, so it cannot come back.
 3. Only then worry about history.
 
 Step 3 is last because it rarely achieves what people expect. Rewriting a

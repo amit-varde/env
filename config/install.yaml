@@ -21,35 +21,35 @@
 #   kept_note said when a file of yours was left as it is
 #
 # Not listed here, because where they go depends on the machine:
-#   ssh/config  ~/.ssh/config, or ~/.ssh/config.env beside your own (ssh_install)
-#   cursor/     Cursor's User folder differs by OS (bin/cursor-sync)
+#   skel/ssh/config  ~/.ssh/config, or ~/.ssh/config.env beside your own (ssh_install)
+#   skel/cursor/     Cursor's User folder differs by OS (bin/cursor-sync)
 # -----------------------------------------------------------------------------
 zshrc:
-  source: dotfiles/zshrc
+  source: skel/dotfiles/zshrc
   dest: ~/.zshrc
   mode: "644"
   step: dotfiles
   policy: offer
-  question: Install ~/.zshrc from the repo's dotfiles/zshrc?
+  question: Install ~/.zshrc from the repo's skel/dotfiles/zshrc?
   kept_note: "Machine-specific settings belong in ~/.zshrc.local, which the repo's zshrc sources."
 bashrc:
-  source: dotfiles/bashrc
+  source: skel/dotfiles/bashrc
   dest: ~/.bashrc
   mode: "644"
   step: dotfiles
   policy: offer
-  question: Install ~/.bashrc from the repo's dotfiles/bashrc?
+  question: Install ~/.bashrc from the repo's skel/dotfiles/bashrc?
   kept_note: "Machine-specific settings belong in ~/.bashrc.local, which the repo's bashrc sources."
 cshrc:
-  source: dotfiles/cshrc
+  source: skel/dotfiles/cshrc
   dest: ~/.cshrc
   mode: "644"
   step: dotfiles
   policy: offer
-  question: Install ~/.cshrc (tcsh) from the repo's dotfiles/cshrc?
+  question: Install ~/.cshrc (tcsh) from the repo's skel/dotfiles/cshrc?
   kept_note: "Machine-specific settings belong in ~/.cshrc.local, which the repo's cshrc sources."
 vimrc:
-  source: dotfiles/vimrc
+  source: skel/dotfiles/vimrc
   dest: ~/.vimrc
   mode: "644"
   step: dotfiles
@@ -57,34 +57,34 @@ vimrc:
   question: Install ~/.vimrc from the repo (line numbers, 4-space tabs, search highlighting)?
 
 ssh-perms:
-  source: .ssh/perms.sh
+  source: skel/ssh/perms.sh
   dest: ~/.ssh/perms.sh
   mode: "700"
   step: ssh
   policy: managed
   note: "Check modes any time: ~/.ssh/perms.sh --verify  (add --fix to correct them)"
 ssh-host-template:
-  source: ssh/config.d/host.conf.template
+  source: skel/ssh/config.d/host.conf.template
   dest: ~/.ssh/config.d/host.conf.template
   mode: "644"
   step: ssh
   policy: managed
 
 claude-settings:
-  source: claude/settings.json
+  source: skel/claude/settings.json
   dest: ~/.claude/settings.json
   mode: "644"
   step: claude
   policy: managed
   note: Code Mode is on in these settings (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1); use settings.local.json to opt out on this machine.
 claude-skills:
-  source: claude/skills
+  source: skel/claude/skills
   dest: ~/.claude/skills
   each: SKILL.md CONVENTIONS.md bin/
   step: claude
   policy: managed
 claude-model-routing:
-  source: claude/rules-available/model-routing.md
+  source: skel/claude/rules-available/model-routing.md
   dest: ~/.claude/rules/model-routing.md
   mode: "644"
   step: claude

@@ -8,7 +8,7 @@ nobody can diff.
 
 | Path | What it is |
 |---|---|
-| `gh/branchset_rules.yaml` | env's rulesets: what is protected and how |
+| `config/branchset_rules.yaml` | env's rulesets: what is protected and how |
 | `tests/test-ruleset.sh` | What that file must say: checked in CI |
 | `tools/gh_ruleset.sh` in the gu package | Applies a rulesets file to a repo |
 
@@ -29,15 +29,15 @@ name. Run these from env's checkout; `--conf` points the script at env's file
 instead of its own:
 
 ```bash
-"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --list
+"$tools/gh_ruleset.sh" --conf config/branchset_rules.yaml --list
 ```
 
 ```bash
-"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --enable-all --dry-run
+"$tools/gh_ruleset.sh" --conf config/branchset_rules.yaml --enable-all --dry-run
 ```
 
 ```bash
-"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --enable default_branch release_tags
+"$tools/gh_ruleset.sh" --conf config/branchset_rules.yaml --enable default_branch release_tags
 ```
 
 | Flag | Action |
@@ -179,7 +179,7 @@ repositories only**. On a user-owned repo the API refuses them, whatever their
 `enforcement: disabled` does not make a push ruleset installable here.
 
 `amit-varde/env` is user-owned, so **`repo_hygiene` ships commented out** in
-[`gh/branchset_rules.yaml`](../gh/branchset_rules.yaml) rather than active. The
+[`config/branchset_rules.yaml`](../config/branchset_rules.yaml) rather than active. The
 alternative — shipping it active and letting it fail — would mean every
 `--enable-all` on this repo ends in a reported failure and a non-zero exit,
 which teaches the reader to ignore the exit code of a governance tool. The
@@ -187,7 +187,7 @@ block is kept in full as comments because the intent is part of the policy; an
 organization fork uncomments it and runs:
 
 ```bash
-"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --repo <org>/<name> --enable repo_hygiene
+"$tools/gh_ruleset.sh" --conf config/branchset_rules.yaml --repo <org>/<name> --enable repo_hygiene
 ```
 
 `tests/test-ruleset.sh` fails if a push ruleset is ever uncommented back into
@@ -242,7 +242,7 @@ to one and invents no vocabulary. Nested API parameters are flattened with a
 prefix, because the config subset is two key levels: `pr_*` become the
 `pull_request` rule's parameters, `status_checks*` the
 `required_status_checks` rule's. The full key list is in
-`gh/branchset_rules.yaml`'s own header, and `--show` prints exactly what a
+`config/branchset_rules.yaml`'s own header, and `--show` prints exactly what a
 given config produces.
 
 An **unknown key is an error**, not a key that is ignored. A ruleset that
@@ -260,7 +260,7 @@ skipped. `lib/yaml-subset.bash` reads the same subset for env's own settings.
 
 ## The repo slug is not in the file
 
-`env.conf` is this repo's one source of truth for it (`ENV_REPO`).
+`config/env.conf` is this repo's one source of truth for it (`ENV_REPO`).
 `gh_ruleset.sh` takes its target from `--repo` or from the repo holding `$PWD`.
 A slug in the config would be a second copy to disagree with the first, and a
 governance change applied to the wrong repo.
@@ -280,7 +280,7 @@ changes nothing.
 1. Read what you are about to apply:
 
 ```bash
-"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --repo OWNER/NAME --enable-all --dry-run
+"$tools/gh_ruleset.sh" --conf config/branchset_rules.yaml --repo OWNER/NAME --enable-all --dry-run
 ```
 
 2. Check your token can do it. Rulesets need admin rights on the repo:
@@ -292,7 +292,7 @@ gh auth refresh -s repo
 3. Apply, then confirm from GitHub's side rather than from the script's output:
 
 ```bash
-"$tools/gh_ruleset.sh" --conf gh/branchset_rules.yaml --repo OWNER/NAME --enable-all
+"$tools/gh_ruleset.sh" --conf config/branchset_rules.yaml --repo OWNER/NAME --enable-all
 ```
 
 ```bash

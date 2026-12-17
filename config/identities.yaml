@@ -1,5 +1,5 @@
 # -----------------------------------------------------------------------------
-# File: env/identities.yaml
+# File: env/config/identities.yaml
 # Description: The commit identities allowed to appear in this repo's history.
 # -----------------------------------------------------------------------------
 # Read by env-scan-commits through lib/yaml-subset.bash with lists on. It
@@ -35,7 +35,7 @@
 #   identity through, which is the failure this file exists to prevent.
 #
 # ADDING AN IDENTITY
-#   Add the line, then run: env-scan-commits --range origin/main..HEAD
+#   Add the line, then run: env-scan-commits --conf config/identities.yaml --range origin/main..HEAD
 #   Prefer a GitHub noreply address. An employer-issued address belongs in an
 #   employer's repo, never here.
 # -----------------------------------------------------------------------------
