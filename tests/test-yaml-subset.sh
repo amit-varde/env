@@ -4,24 +4,14 @@
 # Description: lib/yaml-subset.bash reads its two subsets exactly, and refuses
 #              every line outside them instead of skipping it.
 # -----------------------------------------------------------------------------
-# One awk program serves both config readers, with ALLOW_LISTS as the only
-# difference between them: lib/release-conf.bash passes 0 and
-# lib/gh-conf.bash passes 1. So this checks both halves of that switch.
+# The parser has one switch, ALLOW_LISTS. Off, it refuses lists; on, it reads
+# them. Both halves are checked, and in each every line outside the subset is a
+# refusal, not an empty value: a setting read as empty because of a typo is the
+# failure it exists to prevent.
 #
-# The ALLOW_LISTS=0 half is a REGRESSION GUARD on the switch. release.yaml had no
-# lists until release_backend, and lib/release-conf.bash now reads it with
-# lists on; the switch itself must still refuse them when it is off, so a
-# caller that asks for the narrow subset gets it: a list, a third nesting level and an indented
-# valueless key are all still refused with lists off.
-#
-# The ALLOW_LISTS=1 half is the new form, and is checked the same way the rest
-# of the subset is - every line outside it is a refusal, not an empty value. A
-# ruleset built from a mistyped key would leave a public repo looking protected
-# while it is not.
-#
-# The real gh/*.yaml and release.yaml are parsed too, so a change to one of
-# them that leaves its subset fails here rather than at the next release or the
-# next governance change.
+# env's own settings files are parsed too, so a change to one of them that
+# leaves the subset fails here. What gh/branchset_rules.yaml must SAY is
+# tests/test-ruleset.sh's job.
 #
 # Runs in a throwaway folder with no network.
 #
@@ -42,8 +32,6 @@ mkdir -p "$HOME"
 source "$REPO/lib/common.bash"
 # shellcheck source=lib/yaml-subset.bash
 source "$REPO/lib/yaml-subset.bash"
-# shellcheck source=lib/gh-conf.bash
-source "$REPO/lib/gh-conf.bash"
 
 pass=0
 fail=0
@@ -72,11 +60,13 @@ refused() { yaml_subset_parse "$1" "${2:-1}" >/dev/null 2>&1; [ $? -ne 0 ]; }
 # flat KEY FILE -> the values of KEY, newline separated (a list gives several)
 flat() { with_lists "$2" | awk -F'\t' -v k="$1" '$1 == k { print $2 }'; }
 
-echo "lists off: the subset release.yaml had before release_backend"
-# release.yaml reads with lists ON since release_backend (lib/release-conf.bash),
-# so the real file is no longer expected to parse with them off. The lists-off
-# half stays as the regression guard on the switch itself, over fixtures.
-check "release.yaml parses with lists on" 'with_lists "$REPO/release.yaml" >/dev/null'
+echo "env's own settings files"
+check "gu.yaml parses with lists on"             'with_lists "$REPO/gu.yaml" >/dev/null'
+check "config/install.yaml parses with lists off" 'no_lists "$REPO/config/install.yaml" >/dev/null'
+check "gh/branchset_rules.yaml parses with lists on" 'with_lists "$REPO/gh/branchset_rules.yaml" >/dev/null'
+check "tests/common-drift.yaml parses with lists on" 'with_lists "$REPO/tests/common-drift.yaml" >/dev/null'
+
+echo "lists off"
 check "a file with no list parses with lists off" '[ "$(no_lists "$(conf "s:
   a: 1")" | cut -f2)" = 1 ]'
 check "a list is still refused"         'refused "$(conf "s:
@@ -190,105 +180,6 @@ bad:
     - too far')"
 msg="$(with_lists "$f" 2>&1 >/dev/null)"
 check "the message carries the file and line 3" 'case "$msg" in *"$f:3:"*) true ;; *) false ;; esac'
-
-echo "the repo's own gh/ configs, through lib/gh-conf.bash"
-for g in branchset_rules pr_templates; do
-  f="$REPO/gh/$g.yaml"
-  check "gh/$g.yaml parses"              'gh_conf_flat "$f" >/dev/null 2>&1'
-done
-
-f="$REPO/gh/branchset_rules.yaml"
-check "it names at least one ruleset"    '[ -n "$(gh_conf_sections "$f")" ]'
-check "default_branch covers the default branch" \
-      '[ "$(gh_conf_list default_branch.include "$f")" = "~DEFAULT_BRANCH" ]'
-# The pull_request rule must stay ON - that is what forces every change to the
-# trunk through a PR with CI green. The approval COUNT is deliberately 0: this
-# repo has one maintainer, and GitHub does not let an author approve their own
-# pull request, so requiring 1 would lock the trunk rather than buy review.
-# Both halves are pinned, because dropping the key entirely would silently
-# remove PR enforcement and still leave "no approvals required" true.
-check "default_branch declares the pull request rule" \
-      '[ -n "$(gh_conf_get default_branch.pr_required_approvals "$f")" ]'
-
-# The required status checks are locked through the ruleset payload
-# (tests/test-gh-ruleset.sh, --show), not through these dotted keys. A payload
-# that dropped a check would still pass a test of the yaml.
-check "default_branch requires no approvals, on purpose" \
-      '[ "$(gh_conf_get default_branch.pr_required_approvals "$f")" -eq 0 ]'
-check "every ruleset names a target"     'for r in $(gh_conf_sections "$f"); do [ -n "$(gh_conf_get "$r.target" "$f")" ] || exit 1; done'
-check "every ruleset names an enforcement" 'for r in $(gh_conf_sections "$f"); do [ -n "$(gh_conf_get "$r.enforcement" "$f")" ] || exit 1; done'
-# "status_checks names a real workflow" used to live here. It grepped the
-# workflow files for "name: <value>" and passed - because the value was "ci"
-# and ci.yml's first line is "name: ci". It was not checking what it claimed:
-# a required status check names a JOB, never a workflow, so the check confirmed
-# the very mistake that left PR #21 permanently BLOCKED. It is replaced by
-# "every required status check is a real ci.yml job" above, which expands the
-# matrix and compares the whole set. A check that can only pass is worse than
-# no check, because it reads like cover.
-#
-# A bypass list is the hole in the fence. It starts shut, and a change that
-# opens one should have to come past this line.
-check "no ruleset ships with a bypass actor" \
-      'for r in $(gh_conf_sections "$f"); do [ -z "$(gh_conf_list "$r.bypass_actors" "$f")" ] || exit 1; done'
-
-# The metadata patterns once rejected every branch and every commit the repo
-# actually had: branches are named by the tool that made them (claude/*,
-# send/*), and pull requests land as merge commits whose subject no
-# conventional prefix can match. A pattern that fights the tooling is a rule
-# that gets switched off, so the shapes it has to accept are pinned here
-# rather than left to a reading of the regex.
-#
-# naming_conventions ships COMMENTED OUT: GitHub refuses metadata rules on
-# this repo (422, they need an organization or a paid plan). The patterns are
-# still read and still pinned, by stripping the comment prefix back into a
-# config - which also proves the commented block is real config and not text
-# that rotted the moment it was commented out.
-nc="$T/naming-conventions.yaml"
-sed -n '/^# naming_conventions:/,/^#   bypass_actors:/p' "$f" | sed 's/^# \{0,1\}//' > "$nc"
-check "the commented naming_conventions block is still valid config" \
-      'gh_conf_flat "$nc" >/dev/null 2>&1'
-bp="$(gh_conf_get naming_conventions.branch_name_pattern "$nc")"
-cp="$(gh_conf_get naming_conventions.commit_message_pattern "$nc")"
-accepts()  { printf '%s' "$2" | grep -qE "$1"; }
-check "the branch pattern is set"        '[ -n "$bp" ]'
-check "it accepts a Claude Code branch"  'accepts "$bp" claude/blissful-ishizaka-d08e9f'
-check "it accepts a Cursor branch"       'accepts "$bp" cursor/some-change'
-check "it accepts a gu-fork-sync branch" 'accepts "$bp" send/upstream-fix'
-check "it accepts a conventional branch" 'accepts "$bp" feat/add-a-thing'
-# The one thing this rule is actually for.
-check "it rejects a bare branch name"    '! accepts "$bp" worktree-ci-gate-waits'
-check "it rejects a trailing slash"      '! accepts "$bp" claude/'
-
-check "the commit pattern is set"        '[ -n "$cp" ]'
-check "it accepts a conventional subject" 'accepts "$cp" "feat: add a thing"'
-check "it accepts a scoped subject"      'accepts "$cp" "fix(parser): handle lists"'
-# Without this arm the rule flags every merge GitHub itself creates.
-check "it accepts a PR merge commit"     'accepts "$cp" "Merge pull request #18 from owner/claude/x"'
-check "it accepts a branch merge commit" 'accepts "$cp" "Merge remote-tracking branch origin/main into x"'
-check "it rejects a bare wip subject"    '! accepts "$cp" wip'
-# The commit message this repo's own PR-template installer writes has to pass
-# the rule that same change installs.
-check "the pr_templates commit message passes it" \
-      'accepts "$cp" "$(gh_conf_require commit_message "$REPO/gh/pr_templates.yaml")"'
-
-f="$REPO/gh/pr_templates.yaml"
-check "every template source exists"     'for t in $(gh_conf_sections "$f"); do [ -f "$REPO/gh/$(gh_conf_get "$t.source" "$f")" ] || exit 1; done'
-check "every template dest is inside .github" \
-      'for t in $(gh_conf_sections "$f"); do case "$(gh_conf_get "$t.dest" "$f")" in .github/*) ;; *) exit 1 ;; esac; done'
-# GitHub only applies a template automatically from this exact path; a config
-# with only a chooser directory means no template is ever filled in.
-check "one template installs as the repo default" \
-      'gh_conf_flat "$f" | grep -qx "default.dest'"$(printf '\t')"'.github/pull_request_template.md"'
-
-echo "gh-conf refusals"
-check "a non-boolean is refused, not read as off" \
-      '( gh_conf_bool default_branch.target "$REPO/gh/branchset_rules.yaml" ) >/dev/null 2>&1; [ $? -ne 0 ]'
-check "require dies on a missing key"    '( gh_conf_require nope.nope "$REPO/gh/branchset_rules.yaml" ) >/dev/null 2>&1; [ $? -ne 0 ]'
-check "a missing file is refused"        '( gh_conf_flat "$T/no-such-file.yaml" ) >/dev/null 2>&1; [ $? -ne 0 ]'
-check "an absent key is empty, not an error" \
-      '[ -z "$(gh_conf_get default_branch.nope "$REPO/gh/branchset_rules.yaml")" ]'
-check "gh_conf_keys strips the [] of a list" \
-      'gh_conf_keys default_branch "$REPO/gh/branchset_rules.yaml" | grep -qx include'
 
 echo
 echo "$pass passed, $fail failed"

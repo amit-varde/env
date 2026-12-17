@@ -40,7 +40,7 @@ front doors — see [Setup → Tools](setup.md#tools) and [Shell](shell.md).
 | `claude/settings.json` | Shared user settings: permissions, sandbox, **Code Mode on**, theme |
 | `claude/settings.local.json` | Per-machine overrides (git-ignored). Not committed; create from the example |
 | `claude/settings.local.json.example` | Shows how to turn Code Mode off locally |
-| `claude/skills/` | Skills exposed as `/commands`. The `/gu:<name>` skills come from the `gu` plugin, enabled in `settings.json` ([gu](gu.md)) |
+| `claude/skills/` | Skills exposed as `/commands`. The `/gu:<name>` skills come from the `gu` plugin, enabled in `settings.json` ([gu](setup.md#gu)) |
 | `claude/CLAUDE.md.example` | Optional starter for `~/.claude/CLAUDE.md` (your working preferences) |
 | `claude/rules-available/` | Optional rules, **off** until copied into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
@@ -190,7 +190,7 @@ In the **Claude Code settings and skills** section, `env-doctor` reports:
 - Skill front matter and broken skill links
 - Whether each helper kit a skill calls is installed (`FAIL` when missing)
 - In its own **gu** section: whether `gu` and `env-scan` are installed, whether
-  the `gu@gu` plugin is, and whether the pre-commit hook is current ([gu](gu.md))
+  the `gu@gu` plugin is, and whether the pre-commit hook is current ([gu](setup.md#gu))
 - **Code Mode** on/off and which layer set it
 - The optional **model routing rule** and **subagent default model** — off reads as `info`, not a
   warning ([Model routing](claude-model-routing.md))

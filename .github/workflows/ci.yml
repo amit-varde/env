@@ -46,8 +46,8 @@ jobs:
             echo "Add it as a repository secret to have CI check your own terms."
           fi
 
-      # env holds no copy of gu: the scanners and the release tests run the
-      # released package named in gu.yaml.
+      # env holds no copy of gu: the scanners are the released package named
+      # in gu.yaml.
       - name: get the published gu package
         run: ./scripts/fetch-gu.sh "${RUNNER_TEMP:-/tmp}/good-utils"
 
@@ -130,8 +130,7 @@ jobs:
       # --severity=error only, for now: the tree still has older style warnings,
       # and a gate that is red from day one gets ignored. Raising this to
       # "warning" is a deliberate follow-up, not a silent default.
-      # The flags live in scripts/shell-files.sh --lint, which create_release.sh
-      # calls too.
+      # The flags live in scripts/shell-files.sh --lint.
       - name: bash -n and shellcheck
         run: ./scripts/shell-files.sh --lint
 
@@ -145,14 +144,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # create_release.sh carries its own lint gate, and that gate REFUSES to
-      # run when shellcheck is absent rather than half-running on `bash -n`
-      # alone. shellcheck ships in the Ubuntu runner image but not the macOS
-      # one, and this job installed it for neither -- so the check in
-      # tests/test-create-release.sh that asserts the gate names the offending
-      # file passed on Ubuntu and failed on macOS, where the gate had bowed out
-      # before ever reading it. The lint job above installs shellcheck for its
-      # own gates; this job needs it for the gate it runs INSIDE the script.
+      # tests/test-shell-files.sh runs the lint gate, and needs shellcheck to
+      # see it refuse a bad file. It ships in the Ubuntu runner image but not
+      # the macOS one.
       - name: Install shellcheck
         run: |
           command -v shellcheck >/dev/null && exit 0
@@ -172,16 +166,22 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y expect zsh
 
-      # env holds no copy of gu: the hook, the scanners and the release tests
-      # run the released package named in gu.yaml.
+      # env holds no copy of gu: the hook, the scanners and the ruleset tool
+      # are the released package named in gu.yaml.
       - name: get the published gu package
         run: ./scripts/fetch-gu.sh "${RUNNER_TEMP:-/tmp}/good-utils"
 
-      # The hook, setup-env.sh, env-doctor and gu-push / gu-update all find gu
-      # through lib/gu-pkg.bash. A missing scanner must refuse a commit, not
-      # pass it, and the dead gu-* skill links must be the only ones removed.
+      # The hook, setup-env.sh and env-doctor all find gu through
+      # lib/gu-pkg.bash. A missing scanner must refuse a commit, not pass it,
+      # and the dead gu-* skill links must be the only ones removed.
       - name: the published gu is found, and a missing one stops things
         run: ./tests/test-gu-pkg.sh
+
+      # tools/install_gu.sh installs the package and its Claude Code plugin,
+      # both from gu.yaml. brew, claude and curl are fakes, so nothing is
+      # installed or downloaded.
+      - name: install_gu.sh installs, updates and finishes a half-done install
+        run: ./tests/test-install-gu.sh
 
       # bootstrap.sh carries its own copies of the helpers in lib/common.bash and
       # its own ENV_REPO default, because it runs before any clone exists. This
@@ -195,8 +195,8 @@ jobs:
       - name: shared functions match the good-utils copy of lib/common.bash
         run: ./tests/check-common-drift.sh
 
-      # The check above also runs inside create_release.sh --local-tests,
-      # where neither CI nor GOOD_UTILS_DIR is set.
+      # The check above is also run by hand, where neither CI nor
+      # GOOD_UTILS_DIR is set.
       - name: the drift check finds good-utils on its own
         run: ./tests/test-check-common-drift.sh
 
@@ -214,39 +214,16 @@ jobs:
       - name: every shell file is covered by the lint gates
         run: ./tests/test-shell-files.sh
 
-      # lib/yaml-subset.bash is the one yaml parser here, shared by the
-      # release.yaml reader (ALLOW_LISTS=0) and the gh/ reader
-      # (ALLOW_LISTS=1). The lists-off half of this test is a regression guard
-      # on that switch: extracting the parser out of lib/release-conf.bash must
-      # not have widened release.yaml's subset by accident.
+      # lib/yaml-subset.bash is the one yaml parser here. A setting read as
+      # empty because of a typo is the failure it exists to prevent, so every
+      # line outside the subset is checked as a refusal.
       - name: the yaml subset is read exactly, with and without lists
         run: ./tests/test-yaml-subset.sh
 
-      # release.yaml drives create_release.sh and bin/pin-env-repo.sh, and this
-      # repo ships no yaml parser: lib/release-conf.bash reads a restricted
-      # subset. It is strict on purpose - a release that read a key from a typo
-      # as empty is the failure it exists to prevent - so every line outside
-      # the subset is checked as a refusal, not as an empty value.
-      - name: release.yaml is read exactly, and bad lines are refused
-        run: ./tests/test-release-conf.sh
-
-      # gh_ruleset.sh edits the protection of a repo, so what it SENDS is what
-      # is checked: the JSON parsed back field by field (a regex carrying
-      # backslashes and quotes included), POST to create against PUT to the
-      # existing id, nothing at all under --dry-run, and a config with a
-      # mistyped rule key refused rather than applied half way. gh is a fake on
-      # PATH, so no repo and no network are touched.
-      - name: gh_ruleset.sh payloads, endpoints and refusals
-        run: ./tests/test-gh-ruleset.sh
-
-      # gh_pr_template.sh writes into another repo, commits and pushes, so
-      # every refusal is checked twice: that it says no, and that the repo did
-      # not change. Origin is a local bare repo, so the push is real without
-      # the network. GitHub fills a template in automatically from
-      # .github/pull_request_template.md and nowhere else, so the paths are
-      # checked as closely as the content.
-      - name: gh_pr_template.sh installs, refuses and re-runs clean
-        run: ./tests/test-gh-pr-template.sh
+      # gh/branchset_rules.yaml protects this repo. The package's gh_ruleset.sh
+      # applies it, so what that tool would SEND is what is checked.
+      - name: the rulesets protect the branch and the tags
+        run: ./tests/test-ruleset.sh
 
       # setup copies files into HOME and links nothing into the repo; the links
       # an older setup made become copies; a copy you edited is never replaced
@@ -270,55 +247,11 @@ jobs:
       - name: install_git.sh installs Homebrew's git, not the Xcode stub
         run: ./tests/test-install-git.sh
 
-      # A pushed tag cannot be taken back: other repos pin it. This drives
-      # create_release.sh against a local bare origin with a fake gh - every
-      # gate refuses what it should, a -y run stops before the push without
-      # --allow-push, and a re-run after a half-finished release creates only
-      # the missing piece instead of a second release.
-      - name: create_release.sh gates, refusals and resume
-        run: ./tests/test-create-release.sh
-
-      # The same release under each backend (Homebrew git, the system git, and
-      # gh with no git at all), one check per row of the fallback table in
-      # docs/release.md, and one backend finishing another's release. Stub
-      # programs stand in for the git of each backend; a fake gh stands in for
-      # GitHub.
-      - name: create_release.sh backends and fallback
-        run: ./tests/test-release-backends.sh
-
-      # gu release and create_release.sh both source release-notes.bash, so a
-      # suggestion and the notes on the tag are one answer: the bump, the
-      # grouping, the first version and the tag prefix. This runs that module
-      # and checks neither caller grew a private copy back.
-      - name: release notes come from one module
-        run: ./tests/test-release-notes.sh
-
-      # create_release.sh and pin-env-repo.sh both ask release-tag.bash what a
-      # published tag is, so the annotated-tag peel and the X.Y.Z filter are
-      # not two awks.
-      - name: release tags peel and filter in one module
-        run: ./tests/test-release-tag.sh
-
-      # release_utility_create_release.yaml lists the files that would form
-      # create_release.sh as a package. Nothing reads it at run time yet, so
-      # this is what notices a new library the list forgot, or a listed file
-      # that is gone or untracked, and checks the tarball built from the list.
-      - name: the create_release package manifest is complete and tracked
-        run: ./tests/test-release-manifest.sh
-
       # setup and env-doctor share one answer to "is this the main
       # checkout?", so a link into a linked worktree is caught whatever its
       # path looks like.
       - name: one main-checkout module
         run: ./tests/test-main-checkout.sh
-
-      # An overlay repo pins this one as a submodule at a release tag.
-      # `pin-env-repo.sh verify` is the audit that the committed gitlink really
-      # is that tag's commit, so it is checked against a pin moved off a
-      # release, a forged gitlink, and a lightweight tag - not only against a
-      # correct pin.
-      - name: pin-env-repo.sh add, status, move and verify
-        run: ./tests/test-pin-env-repo.sh
 
       # Each test builds a throwaway HOME, WORK and git repos under its own temp
       # directory and puts fakes for gh/ssh/curl on PATH, so none of this touches
@@ -419,16 +352,6 @@ jobs:
           echo "--- change log ---"
           cat "$SETUP_ENV_LOG"
 
-      # .blocklist.local is git-ignored, so it does not travel into a linked
-      # worktree - and the working rules say to do all work in a worktree. The
-      # blocklist category was therefore skipped in the normal case while the
-      # scan still reported clean. blocklist_file now falls back to the main
-      # working tree's list; this proves the fallback reaches the scanner, that
-      # a worktree's own list still wins, and that a skipped category is
-      # announced on the findings path and not only on the clean one.
-      - name: one blocklist per repo, reachable from every worktree
-        run: ./tests/test-blocklist-worktree.sh
-
       # The hook is the local gate. Prove it actually refuses a bad commit, in a
       # throwaway repo, so a change that quietly disables it fails the build.
       - name: the pre-commit hook refuses a leaking commit
@@ -442,9 +365,8 @@ jobs:
           git init -q .
           git config user.email ci@example.invalid  # env-scan:ignore - .invalid is reserved and unroutable
           git config user.name CI
-          # A probe term, not a placeholder from blocklist.example: the README
-          # tells people to copy that file, so a term from it appearing here
-          # would make their very first scan flag this workflow.
+          # A probe term: a real one from anybody's blocklist would make their
+          # first scan flag this workflow.
           printf 'zzz-blocklist-probe\n' > .blocklist.local
           # Write the hook exactly as setup-env.sh's hooks step writes it.
           SRC="$repo" bash -c 'source "$SRC/lib/common.bash"; hook_body' > .git/hooks/pre-commit

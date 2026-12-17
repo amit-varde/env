@@ -994,7 +994,7 @@ do_hooks() {
     printf '%s\n' "$want" > "$hook" && chmod 755 "$hook" \
         && { ok "Installed $hook"; setup_log "HOOKS installed $hook (env-scan --staged)"; }
     [ -f "$ENV_DIR/.blocklist.local" ] \
-        || info "No .blocklist.local yet, so your own terms are not checked. Start from blocklist.example."
+        || info "No .blocklist.local yet, so your own terms are not checked. Format: docs/privacy.md, "Your own terms"."
 }
 
 # The pre-commit hook's text. A function so do_hooks can compare what is on

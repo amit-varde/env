@@ -2,17 +2,19 @@
 # File: env/gh/branchset_rules.yaml
 # Description: GitHub repository rulesets for a public repo, as config.
 # -----------------------------------------------------------------------------
-# Read by tools/gh_ruleset.sh through lib/gh-conf.bash. It is PARSED, not
-# sourced, so it cannot run commands.
+# Read by gh_ruleset.sh from the gu package (good-utils), which is told to use
+# this file with --conf. It is PARSED, not sourced, so it cannot run commands.
+# tests/test-ruleset.sh says what it must protect.
 #
 # Rulesets replace legacy branch protection: they are layered, and one repo can
 # carry several targeting branches, tags and pushes at once. Each left-margin
 # name below is one ruleset, applied by name:
 #
-#   tools/gh_ruleset.sh --list
-#   tools/gh_ruleset.sh --enable default_branch release_tags
-#   tools/gh_ruleset.sh --enable-all --dry-run
-#   tools/gh_ruleset.sh --disable naming_conventions
+#   gh_ruleset.sh --conf gh/branchset_rules.yaml --list
+#   gh_ruleset.sh --conf gh/branchset_rules.yaml --enable default_branch release_tags
+#   gh_ruleset.sh --conf gh/branchset_rules.yaml --enable-all --dry-run
+#   gh_ruleset.sh --conf gh/branchset_rules.yaml --disable naming_conventions
+# docs/github.md says where the script is.
 #
 # Accepted subset, and nothing else:
 #   * "name:" at the left margin opens a ruleset
@@ -33,7 +35,7 @@
 # the safe spelling for a regex.
 #
 # The repo slug is deliberately NOT here. env.conf is this repo's one source of
-# truth for it (ENV_REPO), and tools/gh_ruleset.sh takes its target from --repo
+# truth for it (ENV_REPO), and gh_ruleset.sh takes its target from --repo
 # or from the repo holding $PWD. A slug in this file would be a second copy to
 # disagree with the first, and a governance change applied to the wrong repo.
 #
@@ -88,7 +90,7 @@
 # NOT EVERY RULE IS AVAILABLE ON EVERY REPO. Push rulesets (the three push keys
 # above) are organization-owned repositories only; on a user-owned repo the API
 # refuses them. "evaluate" enforcement and some metadata rules need a paid
-# plan. tools/gh_ruleset.sh reports GitHub's own refusal with the ruleset name
+# plan. gh_ruleset.sh reports GitHub's own refusal with the ruleset name
 # and carries on with the rest, rather than hiding it or stopping the run.
 #
 # bypass_actors is EMPTY ON PURPOSE in every ruleset below. A bypass list is
@@ -146,14 +148,9 @@ default_branch:
   # named "ci" is ever produced, so the rule could never be satisfied and every
   # pull request stayed BLOCKED with all four jobs green.
   #
-  # Not to be confused with release.yaml's `release.workflow: ci`, which is
-  # correct as it stands: create_release.sh looks a workflow up through the
-  # Actions API, which does key on the workflow name. Two different lookups,
-  # two different names - do NOT "keep them in step".
-  #
   # These are the `name:` of each job in ci.yml, with the test matrix expanded.
   # Renaming a job, or changing the matrix os list, renames its check and
-  # breaks this rule until the name here follows. tests/test-yaml-subset.sh
+  # breaks this rule until the name here follows. tests/test-ruleset.sh
   # expands ci.yml's job names and compares, so the drift fails there rather
   # than on a pull request that can never merge.
   status_checks:
@@ -169,8 +166,8 @@ default_branch:
   bypass_actors:
 
 # 2. Release tag immutability.
-# A published tag is what another repo pins as a submodule (see release.yaml
-# and bin/pin-env-repo.sh). Moving or deleting one breaks every consumer and is
+# A published tag is what another repo pins as a submodule (`gu pins` audits
+# it). Moving or deleting one breaks every consumer and is
 # the shape a supply-chain attack takes, so a tag is write-once.
 release_tags:
   description: 'Published release tags cannot be moved or deleted'
@@ -180,7 +177,7 @@ release_tags:
     - refs/tags/v*
   update: true
   deletion: true
-  # Creation stays open: create_release.sh pushes the tag as the author, and
+  # Creation stays open: a release pushes the tag as the author, and
   # closing this would need a bypass actor for it - a bigger hole than the one
   # it shuts.
   creation: false
@@ -201,7 +198,7 @@ release_tags:
 # whoever moves this repo into an organization should not have to rediscover
 # it. To turn it on there, uncomment the block below and run:
 #
-#   tools/gh_ruleset.sh --repo <org>/<name> --enable repo_hygiene
+#   gh_ruleset.sh --conf gh/branchset_rules.yaml --repo <org>/<name> --enable repo_hygiene
 #
 # `enforcement: disabled` is NOT the mechanism used here: GitHub refuses a push
 # ruleset on a user-owned repo at creation, whatever its enforcement, so a
@@ -241,7 +238,7 @@ release_tags:
 # Kept in full because the patterns are the hard-won part. To turn it on where
 # the plan allows it, uncomment the block and run:
 #
-#   tools/gh_ruleset.sh --repo <org>/<name> --enable naming_conventions
+#   gh_ruleset.sh --conf gh/branchset_rules.yaml --repo <org>/<name> --enable naming_conventions
 #
 # enforcement: evaluate - it reports what it WOULD have blocked without
 # blocking anything. Read the rule insights in the GitHub UI for a few days,

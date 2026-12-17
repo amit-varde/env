@@ -4,7 +4,7 @@
 # Description: env finds the published gu package, and stops when it is missing
 # -----------------------------------------------------------------------------
 # env holds no copy of gu or env-scan. lib/gu-pkg.bash finds them, and the
-# pre-commit hook, gu-push and gu-update depend on that answer. The one failure
+# pre-commit hook and the export scripts depend on that answer. The one failure
 # that must not happen: a missing scanner that lets a commit through.
 #
 # Fake tools in a throwaway folder stand in for the package, so nothing here
@@ -91,12 +91,6 @@ check "off PATH it is found in a bin_dir" '[ "$rc" -eq 0 ] && grep "\.local/bin/
 printf '#!/bin/sh\nexit 1\n' > "$HOME/.local/bin/env-scan"
 out="$(commit "$BASE_PATH" d)"; rc=$?
 check "a finding refuses the commit" '[ "$rc" -ne 0 ]'
-
-echo "gu-push and gu-update"
-for t in gu-push gu-update; do
-    out="$(GU_PKG_DIR="$T/empty" bash "$REPO/bin/$t" --dry-run </dev/null 2>&1)"; rc=$?
-    check "$t stops when gu is not installed" '[ "$rc" -eq 1 ] && contains "$out" "gu is not installed"'
-done
 
 echo "dead skill links"
 SKILLS="$HOME/.claude/skills"

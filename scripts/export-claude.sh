@@ -2,6 +2,7 @@
 # Produce a scrubbed COPY of your global Claude Code config in _review/claude/ (allowlist only).
 # Usage: ./scripts/export-claude.sh [~/.claude]
 set -u; . "$(dirname "$0")/lib.sh"
+load_scan_patterns
 SRC="${1:-$HOME/.claude}"; OUT="$ROOT/_review/claude"; mkdir -p "$OUT"; BL="$(blocklist_pattern)"
 [ -d "$SRC" ] || { echo "no $SRC"; exit 1; }
 # allowlist: only these are ever copied
@@ -29,4 +30,4 @@ fi
 echo "--- files with secret patterns / blocklist hits (review or delete these) ---"
 grep -rIlE "$SECRET_RE" "$OUT" 2>/dev/null | sed "s#$ROOT/##" | sed 's/^/[SECRET] /'
 [ -n "$BL" ] && grep -rIliE "$BL" "$OUT" 2>/dev/null | sed "s#$ROOT/##" | sed 's/^/[BLOCKLIST] /'
-echo "NEXT: review _review/claude/, move generic items into claude/, then scripts/scan.sh"
+echo "NEXT: review _review/claude/, move generic items into claude/, then env-scan"

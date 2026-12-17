@@ -17,9 +17,12 @@
 #   gu_pkg_find NAME       path of the published NAME (gu, env-scan, ...);
 #                          exit 1, printing nothing, when it is not installed
 #   gu_pkg_need NAME       gu_pkg_find, or print how to install it and exit 1
-#   gu_pkg_release_notes   path of the package's release-notes.bash
-#   gu_pkg_install         install what is missing: the command line (Homebrew,
-#                          else install.sh) and the Claude Code plugin
+#   gu_pkg_path REL        path of a file inside the installed package
+#                          (lib/scan-patterns.bash, tools/gh_ruleset.sh)
+#   gu_pkg_present         exit 0 when both halves are there: the command line
+#                          and, where there is a claude, the plugin
+#   gu_pkg_install         setup-env.sh's gu step: ask, then run
+#                          tools/install_gu.sh, the one installer
 #
 # ENVIRONMENT:
 #   GU_PKG_DIR   A good-utils checkout to run instead of an installed package
@@ -32,7 +35,7 @@
 #   - Not installed: gu_pkg_find fails. Callers stop and name the fix,
 #     ./setup-env.sh --only gu. None of them falls back to skipping a check.
 #   - An install that fails or is interrupted leaves what brew, claude or
-#     install.sh leave; each is safe to run again, and gu_pkg_install only
+#     install.sh leave; each is safe to run again, and tools/install_gu.sh only
 #     installs what is still missing.
 # =============================================================================
 
@@ -86,77 +89,33 @@ gu_pkg_need() {
     return 1
 }
 
-gu_pkg_release_notes() {
+gu_pkg_path() {
     local gu prefix
     gu="$(gu_pkg_need gu)" || return 1
     prefix="$("$gu" --prefix)" || { err "$gu --prefix failed"; return 1; }
-    [ -f "$prefix/libexec/release-notes.bash" ] \
-        || { err "$prefix/libexec/release-notes.bash is missing: upgrade gu (brew upgrade gu)"; return 1; }
-    printf '%s\n' "$prefix/libexec/release-notes.bash"
+    # gu --prefix is <package>/plugins/gu.
+    [ -f "$prefix/../../$1" ] \
+        || { err "the gu package has no $1: upgrade it (env-update gu)"; return 1; }
+    printf '%s\n' "$(cd "$prefix/../.." && pwd)/$1"
 }
 
-# The command line: gu and the tools in bin/.
-_gu_pkg_install_cli() {
-    local formula url script found
-    if found="$(gu_pkg_find env-scan)" && gu_pkg_find gu >/dev/null; then
-        ok "gu command line is installed (${found%/env-scan})"
-        return 0
-    fi
-    formula="$(gu_pkg_conf package.formula)"
-    url="$(gu_pkg_conf package.installer_url)"
-    if have brew; then
-        confirm "Install the gu command line with Homebrew (brew install $formula)?" Y || {
-            warn "Skipped gu. The pre-commit hook refuses commits until env-scan is installed."
-            return 0; }
-        if brew install "$formula"; then
-            ok "Installed $formula"
-            setup_log "GU brew install $formula"
-        else
-            warn "brew install $formula failed. Fix the cause above and re-run: ./setup-env.sh --only gu"
-        fi
-        return 0
-    fi
-    confirm "No Homebrew. Install the gu command line into ~/.local with its installer ($url)?" Y || {
-        warn "Skipped gu. The pre-commit hook refuses commits until env-scan is installed."
-        return 0; }
-    script="$(mktemp "${TMPDIR:-/tmp}/gu-install.XXXXXX")" || { warn "cannot create a temp file"; return 0; }
-    # Downloaded to a file first: a cut-off download must not run half a script.
-    if curl -fsSL "$url" -o "$script" && bash "$script"; then
-        ok "Installed gu into ~/.local"
-        setup_log "GU installed with $url"
-    else
-        warn "The gu installer failed. Fix the cause above and re-run: ./setup-env.sh --only gu"
-    fi
-    rm -f "$script"
-}
-
-# The /gu:* skills, a Claude Code plugin.
-_gu_pkg_install_plugin() {
-    local market plugin listed
-    plugin="$(gu_pkg_conf package.plugin)"
-    market="$(gu_pkg_conf package.marketplace)"
-    if ! have claude; then
-        info "Claude Code is not installed, so the gu plugin is skipped. Later: ./setup-env.sh --only gu"
-        return 0
-    fi
-    listed="$(claude plugin list 2>/dev/null)" || listed=""
-    case "$listed" in
-        *"$plugin"*) ok "Claude Code plugin $plugin is installed"; return 0 ;;
-    esac
-    confirm "Install the gu Claude Code plugin ($plugin, the /gu:* skills)?" Y || {
-        ok "Skipped the gu plugin."
-        return 0; }
-    # Adding a marketplace that is already added can fail; the install decides.
-    claude plugin marketplace add "$market" || true
-    if claude plugin install "$plugin"; then
-        ok "Installed the Claude Code plugin $plugin"
-        setup_log "GU claude plugin install $plugin from $market"
-    else
-        warn "Could not install $plugin. Run: claude plugin marketplace add $market && claude plugin install $plugin"
-    fi
+gu_pkg_present() {
+    gu_pkg_find gu >/dev/null && gu_pkg_find env-scan >/dev/null || return 1
+    command -v claude >/dev/null 2>&1 || return 0
+    claude plugin list 2>/dev/null | grep -qF "$(gu_pkg_conf package.plugin)"
 }
 
 gu_pkg_install() {
-    _gu_pkg_install_cli
-    _gu_pkg_install_plugin
+    if gu_pkg_present; then
+        ok "gu and its Claude Code plugin are installed"
+        return 0
+    fi
+    confirm "Install what is missing of gu ($(gu_pkg_conf package.formula) and the Claude Code plugin $(gu_pkg_conf package.plugin))?" Y || {
+        warn "Skipped gu. The pre-commit hook refuses commits until env-scan is installed."
+        return 0; }
+    if bash "$_GU_PKG_ROOT/tools/install_gu.sh"; then
+        setup_log "GU installed with tools/install_gu.sh"
+    else
+        warn "gu did not install completely. Fix the cause above and re-run: ./setup-env.sh --only gu"
+    fi
 }
