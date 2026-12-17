@@ -25,6 +25,7 @@
 
 ### Fixes
 - fix(alias): `clean-temp-files` removes what matches under zsh when another of its patterns matches nothing; it used to delete nothing. It now skips directories silently and no longer deletes extra file names given to it
+- fix: zsh no longer prints `no matches found` at every login when `$WORK` has no directories in it
 
 ## v0.3.0
 

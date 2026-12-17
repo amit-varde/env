@@ -25,7 +25,7 @@
 #      holds on machines that have no nvm at all -- the real one is present on
 #      GitHub's Linux runner and absent from macOS, which is how the bug got
 #      through the first CI run;
-#   6. `set -u` (nounset) and a HOME whose path contains a space;
+#   6. `set -u` (nounset), a HOME whose path contains a space, and an empty WORK;
 #   7. zsh -n AND bash -n over every file a login sources. Neither parser is a
 #      superset of the other, so one alone is not enough: `echo ${x^^}` and
 #      `echo ${!x}` are valid bash that zsh -n rejects, while `repeat 3 do :;
@@ -318,6 +318,22 @@ SPACEHOME="$T/a home with spaces"; mkdir -p "$SPACEHOME"
 for sh in $SHELLS; do
     run "$sh" "$T/spacehome" "$SPACEHOME"
     verdict "$sh: loads with a HOME whose path contains a space"
+done
+
+# --- 6b. a WORK directory with no projects in it -----------------------------
+# zsh aborts on a glob that matches nothing. The module is sourced directly, as
+# env.sh would let a developer's .env.host replace the WORK set here.
+for sh in $SHELLS; do
+    mkdir -p "$T/work-$sh"
+    { printf "export WORK='%s'\n" "$T/work-$sh"
+      printf "source '%s/lib/init-project-aliases.bash' 2>'%s'\n" "$REPO" "$T/err"
+      echo 'echo "RC=$?"'
+      echo '[ -z "${ZSH_VERSION:-}" ] || [[ ! -o null_glob ]] || echo "MISSING the restore (null_glob left on)"'
+      echo 'mkdir "$WORK/demo"; gen_project_aliases'
+      echo 'alias go-demo >/dev/null 2>&1 || echo "MISSING the alias for a project"'
+    } > "$T/emptywork"
+    run "$sh" "$T/emptywork" "$HOMEDIR"
+    verdict "$sh: an empty \$WORK is silent, and a project still gets its alias"
 done
 
 # --- 7. both parsers over every file a login sources -------------------------
