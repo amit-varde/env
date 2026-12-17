@@ -310,6 +310,11 @@ jobs:
       - name: gu aliases match the gu release, and load from the right file
         run: ./tests/test-gu-aliases.sh
 
+      # Runs env-install under zsh and bash against a fake installer: a tool
+      # name given with an option must still become --tool <name>.
+      - name: env-install turns shorthands into installer options
+        run: ./tests/test-env-install.sh
+
       # A colour escape that the shell does not know is non-printing never fails
       # loudly: the shell starts, then mis-counts the cursor column, and the
       # first command line long enough to wrap overwrites itself. This asserts
