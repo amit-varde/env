@@ -2,8 +2,8 @@
 
 [← README](../README.md)
 
-`~/.claude/skills` links here, so each folder is a `/command` in Claude Code. Cursor
-also reads `~/.claude/skills`, so the same skills show up there. Every skill is
+Setup copies each folder into `~/.claude/skills`, where it is a `/command` in Claude
+Code. Cursor also reads `~/.claude/skills`, so the same skills show up there. Every skill is
 interactive: it asks before changing anything.
 
 The git and GitHub skills, `/gu:<name>`, are **not in this repo**. They are the `gu`
@@ -15,13 +15,6 @@ Shared **user** settings (permissions, sandbox, [Code Mode](claude-code.md) defa
 live in `claude/settings.json`, not in individual skills. That file also enables the
 `gu@gu` plugin.
 
-`setup-env.sh` links every folder that contains a `SKILL.md`, and `env-doctor`
-checks that each one has `name` and `description` front matter. It also links
-**helper kits**: folders without a `SKILL.md` that skills run by path, marked by a
-`CONVENTIONS.md` or a `bin/` folder. The repo ships none today. A link left behind
-by a skill that was removed from the repo is deleted by the `claude` step.
-`claude/skills/synced/` is managed by your Claude account, not by this repo, so it
-is left alone.
 
 | Skill | Use it to | Example |
 |---|---|---|
@@ -39,6 +32,16 @@ The `gu` plugin's skills, grouped by the job they do:
 
 The plugin's own list is in
 [good-utils](https://github.com/amit-varde/good-utils/tree/main/plugins/gu/skills).
+
+`setup-env.sh` copies every folder of `claude/skills/` that contains a
+`SKILL.md`, and every **helper kit**: a folder without one that skills run by
+path, marked by a `CONVENTIONS.md` or a `bin/` folder (the repo ships none
+today). `env-doctor` checks that each skill has `name` and `description` front
+matter and that the copies are not older than the repo's. Re-run
+`./setup-env.sh --only claude` after changing a skill. A file that leaves the
+repo leaves `~/.claude` too, unless you edited it, and dead links to skills the
+repo no longer has are removed. `claude/skills/synced/` is managed by your
+Claude account, not by this repo, so it is left alone.
 
 To add one: create `claude/skills/<name>/SKILL.md` with `name` and
 `description` front matter. It appears as `/<name>` in new sessions.

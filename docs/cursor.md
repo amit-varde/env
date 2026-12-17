@@ -63,21 +63,23 @@ On Linux the User folder is `~/.config/Cursor/User`.
 
 ```bash
 cursor-sync                 # status of each file and the extensions
-cursor-sync apply           # link the files, install missing extensions
-cursor-sync apply --copy    # copy instead of link
+cursor-sync apply           # copy the files, install missing extensions
 cursor-sync export          # copy your current settings and extensions into cursor/
 ```
 
-- `apply` links the files, so a change in Cursor's settings screen lands in the
-  repo and shows in `git diff`. If a file already exists and differs, it asks
-  first (or, without a terminal, leaves it alone); anything it replaces is saved
-  as `<file>.bak-<time>`. `--force` replaces without asking.
-- If Cursor ever swaps the link for a regular file, `status` shows `DIFFERS`.
-  Run `export` to keep your version, or `apply --force` to take the repo's.
+- `apply` copies the files; nothing is linked. A copy you have not changed is
+  updated when the repo's file changes. If yours differs, it asks first (or,
+  without a terminal, leaves it alone); anything it replaces is saved as
+  `<file>.bak-<time>`. `--force` replaces without asking. A link an older version
+  made is turned into a copy.
+- Settings you change in Cursor's screen stay in Cursor's copy, and `status`
+  shows `DIFFERS`. Run `export` to bring them into the repo, or `apply --force`
+  to take the repo's.
 - `setup-env.sh` runs `cursor-sync apply` in its Cursor step.
 
 To change the shared baseline, edit `cursor/settings.json` (it is plain JSON
-that Cursor reads), or change a setting in Cursor and commit the diff.
+that Cursor reads), or change a setting in Cursor, run `cursor-sync export` and
+commit the diff.
 
 `workbench.externalBrowser` is `default`, so links open in the system browser
 rather than one named here. Two switches that live in Cursor's own storage, not

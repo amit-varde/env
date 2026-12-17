@@ -3,14 +3,14 @@
 - `CLAUDE.md.example` -> `~/.claude/CLAUDE.md` (user-level instructions). Shipped as
   `.example` so setup never overwrites a real one; `setup-env.sh` offers to copy it
   and defaults to no.
-- `settings.json` -> linked as `~/.claude/settings.json` by `setup-env.sh`
+- `settings.json` -> copied to `~/.claude/settings.json` by `setup-env.sh`
   (permission baseline, sandbox, and Code Mode on by default; see
   [Claude Code](../docs/claude-code.md)). Opt out per machine with
   `settings.local.json.example`.
-- `skills/` -> each folder holding a `SKILL.md` is linked into `~/.claude/skills/`
+- `skills/` -> each folder holding a `SKILL.md` is copied into `~/.claude/skills/`
   (see [Claude Code skills](../docs/claude-skills.md)).
 - `rules-available/model-routing.md` -> `~/.claude/rules/model-routing.md`, but only if you say
-  yes (default no). Claude Code auto-loads every `.md` under `~/.claude/rules/`, so the link is
+  yes (default no). Claude Code auto-loads every `.md` under `~/.claude/rules/`, so the copy is
   the on/off switch and `rules/` itself stays git-ignored: a tracked rule would be on for everyone
   who pulls. See [Model routing](../docs/claude-model-routing.md).
 

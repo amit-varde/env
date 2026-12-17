@@ -26,7 +26,7 @@ When the Code Mode work merged, these paths changed:
 | `claude/settings.local.json.example` | Template to set `"0"` on one machine (copy to `settings.local.json`) |
 | `.gitignore` | Track `settings.local.json.example`; real `settings.local.json` stays ignored under `claude/*` |
 | `bin/env-doctor` | Reports effective Code Mode flag and whether `claude` is ≥ 2.1.323 |
-| `lib/common.bash` (`do_claude`) | Notes Code Mode when linking settings or when `~/.claude` is already the repo folder |
+| `lib/common.bash` (`do_claude`) | Copies the settings and skills into `~/.claude` (`config/install.yaml`) |
 | `docs/customize.md`, `docs/setup.md` | Short pointers; this page is the full reference |
 
 Related work on the same branch train (not Code Mode itself): dev tools moved to
@@ -42,7 +42,7 @@ front doors — see [Setup → Tools](setup.md#tools) and [Shell](shell.md).
 | `claude/settings.local.json.example` | Shows how to turn Code Mode off locally |
 | `claude/skills/` | Skills exposed as `/commands`. The `/gu:<name>` skills come from the `gu` plugin, enabled in `settings.json` ([gu](gu.md)) |
 | `claude/CLAUDE.md.example` | Optional starter for `~/.claude/CLAUDE.md` (your working preferences) |
-| `claude/rules-available/` | Optional rules, **off** until linked into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
+| `claude/rules-available/` | Optional rules, **off** until copied into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
 Claude Code reads **`~/.claude/settings.json` as user settings**. It does **not**
 honour `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` in a **project** `.claude/settings.json`
@@ -50,16 +50,14 @@ inside a repo you are working in — only user-level config counts.
 
 ### How `~/.claude` is wired
 
-`setup-env.sh` step `claude` does one of two things:
+`setup-env.sh` step `claude` copies `settings.json` and each skill folder into
+`~/.claude`, which stays an ordinary folder of yours. Re-run it after a `git pull`
+to get the repo's changes; a copy you edited is kept
+([how copies are updated](setup.md)).
 
-1. **Recommended:** `~/.claude` is a symlink to `<env-repo>/claude/`. Settings,
-   skills, and a local `settings.local.json` all live in the repo working tree
-   (local file stays untracked).
-2. **Alternative:** `~/.claude` is a normal directory; `settings.json`, each
-   skill folder and each helper kit a skill calls are **links**
-   into the repo.
-
-`env-doctor` reports which layout you have and whether settings match the repo.
+An older layout made `~/.claude` a symlink to `<env-repo>/claude/`. With Claude
+Code closed, the step offers to turn it into a real folder holding the same
+files.
 
 ## Code Mode default
 
@@ -174,7 +172,8 @@ you approve each code blob before it runs — see
 [Anthropic: approve each piece of code](https://code.claude.com/docs/en/code-mode#approve-each-piece-of-code-first).
 
 To tighten or loosen behaviour, edit `claude/settings.json` and commit, or use
-Claude Code's settings UI on a linked file and commit the diff.
+Claude Code's settings UI, copy the change from `~/.claude/settings.json` into
+the repo's file and commit it.
 
 ## Setup and health checks
 
@@ -186,9 +185,10 @@ Claude Code's settings UI on a linked file and commit the diff.
 
 In the **Claude Code settings and skills** section, `env-doctor` reports:
 
-- Whether `~/.claude` is the repo's `claude/` folder or linked files
+- Whether `~/.claude/settings.json` and the skills match the repo, are older, or
+  are your own
 - Skill front matter and broken skill links
-- Whether each helper kit a skill calls is linked (`FAIL` when missing)
+- Whether each helper kit a skill calls is installed (`FAIL` when missing)
 - In its own **gu** section: whether `gu` and `env-scan` are installed, whether
   the `gu@gu` plugin is, and whether the pre-commit hook is current ([gu](gu.md))
 - **Code Mode** on/off and which layer set it
@@ -226,7 +226,7 @@ Anthropic's table for banner reasons:
 | Git/gh permission policy | `claude/settings.json` → `permissions` |
 | New skill | `claude/skills/<name>/SKILL.md` ([skills doc](claude-skills.md)) |
 | Personal instructions file | `~/.claude/CLAUDE.md` (from `CLAUDE.md.example` via setup) |
-| Model routing rule (optional) | link `claude/rules-available/model-routing.md` into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
+| Model routing rule (optional) | copy `claude/rules-available/model-routing.md` into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
 After doc or path changes, update [Customize](customize.md) and the index in
 [README](../README.md).

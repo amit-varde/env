@@ -1,0 +1,94 @@
+# -----------------------------------------------------------------------------
+# File: env/config/install.yaml
+# Description: Which files setup-env.sh copies into your home directory
+# -----------------------------------------------------------------------------
+# Read by lib/install-files.bash (install_step) with lib/yaml-subset.bash. It is
+# PARSED, not sourced, so it cannot run commands. One section per entry:
+#
+#   source    path in this repo
+#   dest      where the copy goes; a leading ~ is your home directory
+#   mode      the copy's permissions
+#   each      instead of mode: source is a folder, and every folder in it that
+#             holds one of these names is copied whole (a name ending in / must
+#             be a folder)
+#   step      the setup-env.sh step that installs it
+#   policy    managed  install it, and update it while you have not edited it
+#             offer    ask first (default yes), then as managed
+#             optin    ask first (default no); never replaces a file of yours
+#   question  what to ask (offer, optin)
+#   note      said after a first install
+#   off_note  said when an optin is left off
+#   kept_note said when a file of yours was left as it is
+#
+# Not listed here, because where they go depends on the machine:
+#   ssh/config  ~/.ssh/config, or ~/.ssh/config.env beside your own (ssh_install)
+#   cursor/     Cursor's User folder differs by OS (bin/cursor-sync)
+# -----------------------------------------------------------------------------
+zshrc:
+  source: dotfiles/zshrc
+  dest: ~/.zshrc
+  mode: "644"
+  step: dotfiles
+  policy: offer
+  question: Install ~/.zshrc from the repo's dotfiles/zshrc?
+  kept_note: "Machine-specific settings belong in ~/.zshrc.local, which the repo's zshrc sources."
+bashrc:
+  source: dotfiles/bashrc
+  dest: ~/.bashrc
+  mode: "644"
+  step: dotfiles
+  policy: offer
+  question: Install ~/.bashrc from the repo's dotfiles/bashrc?
+  kept_note: "Machine-specific settings belong in ~/.bashrc.local, which the repo's bashrc sources."
+cshrc:
+  source: dotfiles/cshrc
+  dest: ~/.cshrc
+  mode: "644"
+  step: dotfiles
+  policy: offer
+  question: Install ~/.cshrc (tcsh) from the repo's dotfiles/cshrc?
+  kept_note: "Machine-specific settings belong in ~/.cshrc.local, which the repo's cshrc sources."
+vimrc:
+  source: dotfiles/vimrc
+  dest: ~/.vimrc
+  mode: "644"
+  step: dotfiles
+  policy: optin
+  question: Install ~/.vimrc from the repo (line numbers, 4-space tabs, search highlighting)?
+
+ssh-perms:
+  source: .ssh/perms.sh
+  dest: ~/.ssh/perms.sh
+  mode: "700"
+  step: ssh
+  policy: managed
+  note: "Check modes any time: ~/.ssh/perms.sh --verify  (add --fix to correct them)"
+ssh-host-template:
+  source: ssh/config.d/host.conf.template
+  dest: ~/.ssh/config.d/host.conf.template
+  mode: "644"
+  step: ssh
+  policy: managed
+
+claude-settings:
+  source: claude/settings.json
+  dest: ~/.claude/settings.json
+  mode: "644"
+  step: claude
+  policy: managed
+  note: Code Mode is on in these settings (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1); use settings.local.json to opt out on this machine.
+claude-skills:
+  source: claude/skills
+  dest: ~/.claude/skills
+  each: SKILL.md CONVENTIONS.md bin/
+  step: claude
+  policy: managed
+claude-model-routing:
+  source: claude/rules-available/model-routing.md
+  dest: ~/.claude/rules/model-routing.md
+  mode: "644"
+  step: claude
+  policy: optin
+  question: Turn on the optional model routing rule for Claude (cheaper models for simple subagent work; off by default)?
+  note: "Rule on for every session. Turn it off with: rm ~/.claude/rules/model-routing.md - see docs/claude-model-routing.md"
+  off_note: "Model routing rule left off. Turn it on: ./setup-env.sh --only claude - see docs/claude-model-routing.md"

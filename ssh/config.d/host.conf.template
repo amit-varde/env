@@ -2,17 +2,18 @@
 # File: env/ssh/config.d/host.conf.template
 # Template for one host. Copy it, do not edit it in place:
 #
-#   cp ssh/config.d/host.conf.template ssh/config.d/<alias>.conf
+#   cp ~/.ssh/config.d/host.conf.template ~/.ssh/config.d/<alias>.conf
 #
-# Then add a line to ssh/config, which is an explicit index - a file in this
-# directory is inert until it is listed there:
+# Then add a line to the repo's ssh/config (and run setup-env.sh --only ssh),
+# which is an explicit index - a file in this directory is inert until it is
+# listed there:
 #
 #   # <alias>   <one-line description>
 #   Include config.d/<alias>.conf
 #
-# Plaintext *.conf here is git-ignored. To publish a host, encrypt it:
+# The plaintext stays on your machine. To publish a host, encrypt it:
 #
-#   ./scripts/export-ssh-config.sh      # writes <alias>.conf.gpg
+#   ./scripts/export-ssh-config.sh      # writes ssh/config.d/<alias>.conf.gpg
 #
 # Shared settings only. User and IdentityFile are yours and belong in
 # config.d/local.conf, which ssh/config includes first, so they win.

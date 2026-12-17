@@ -9,7 +9,7 @@
 #   prerequisites, ~/.claude settings and skills (each SKILL.md must have a
 #   name and description) and any helper kits they call,
 #   Claude Code Mode (see docs/claude-code.md),
-#   the ~/.ssh links and permissions, Cursor settings and
+#   the copies under ~/.ssh and their permissions, Cursor settings and
 #   IDE mode, the Desktop shortcuts for WORK, and which dev tools are installed.
 #   It changes nothing. Every problem line says how to fix it.
 #
@@ -54,20 +54,37 @@ fail() { N_FAIL=$((N_FAIL + 1)); printf '  %sFAIL%s  %s\n' "$R" "$Z" "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 # phys DIR -> physical absolute path ("" when missing)
 phys() { ( cd -P "$1" 2>/dev/null && pwd -P ); }
-# same_file A B -> true when both resolve to the same file
-same_file() { [ -e "$1" ] && [ -e "$2" ] && [ "$(phys "$(dirname "$1")")/$(basename "$1")" = "$(phys "$(dirname "$2")")/$(basename "$2")" ] \
-    || { [ -e "$1" ] && [ -e "$2" ] && [ "$(realpath "$1" 2>/dev/null)" = "$(realpath "$2" 2>/dev/null)" ]; }; }
 
 OS="$(uname -s)"
-# Links in $HOME must name the repo's MAIN worktree, not a linked one: this repo's
-# flow works in <repo>/.claude/worktrees/<name> and `gu worktree --cleanup` deletes
-# those once their PR merges (main_checkout in lib/common.bash says more). So the
-# ~/.claude and ~/.ssh links are judged against BU_MAIN, while everything that
-# reads a repo file is judged against the checkout this report was run from.
+# The rc file's source line names the repo's MAIN worktree, not a linked one
+# (main_checkout in lib/common.bash says why), and what setup copied into $HOME
+# is compared with that checkout. Everything else that reads a repo file is
+# judged against the checkout this report was run from.
 BU_MAIN="$(main_checkout "$BU")"
+ENV_DIR="$BU_MAIN"
+ENV_LINK_DIR="$BU_MAIN"
+# The copy engine knows how to compare; a main checkout from before it does not
+# have the file, and then this checkout's is used.
+[ -f "$BU_MAIN/lib/install-files.bash" ] || ENV_DIR="$BU"
+# shellcheck source=../lib/install-files.bash
+source "$BU/lib/install-files.bash"
+
+# check_copy SRC DST LABEL FIX -> one line on how an installed copy compares.
+check_copy() {
+    case "$(install_state "$1" "$2")" in
+        current)      good "$3 is up to date" ;;
+        stale)        warn "$3 is older than the repo's. Fix: $4" ;;
+        missing)      warn "$3 missing. Fix: $4" ;;
+        link)         warn "$3 is a link into the env checkout. Fix: $4" ;;
+        edited|own|foreign) good "$3 is your own (differs from the repo's; setup keeps it)" ;;
+        foreign-link) good "$3 is a link of your own" ;;
+        folder)       warn "$3 is a folder, not a file" ;;
+    esac
+}
+
 [ "$QUIET" -eq 1 ] || printf '%senv-doctor%s  (%s, repo %s)\n' "$B" "$Z" "$OS" "$BU"
 [ "$QUIET" -eq 1 ] || [ "$BU_MAIN" = "$BU" ] \
-    || printf '            linked worktree; home-directory links are checked against %s\n' "$BU_MAIN"
+    || printf '            linked worktree; home-directory copies are checked against %s\n' "$BU_MAIN"
 
 # ---- Repo and shell ------------------------------------------------------------
 section "Repo and shell"
@@ -175,53 +192,74 @@ fi
 # ---- Claude Code -----------------------------------------------------------------
 section "Claude Code settings and skills"
 CH="$HOME/.claude"
-if [ -L "$CH" ] && [ "$(phys "$CH")" = "$(phys "$BU_MAIN/claude")" ]; then
-    good "~/.claude is the repo's claude/ folder"
+CLAUDE_FIX="./setup-env.sh --only claude"
+if [ -L "$CH" ] && link_is_env "$CH" "$ENV_DIR/claude"; then
+    warn "~/.claude is a link into the env checkout. Fix (with Claude Code closed): $CLAUDE_FIX"
     CLAUDE_VIA_DIR=1
 else
     CLAUDE_VIA_DIR=0
-    if same_file "$CH/settings.json" "$BU_MAIN/claude/settings.json"; then good "~/.claude/settings.json is the repo's"
-    elif [ -f "$CH/settings.json" ]; then warn "~/.claude/settings.json is a separate file. Fix: ./setup-env.sh --only claude"
-    else warn "~/.claude/settings.json missing. Fix: ./setup-env.sh --only claude"; fi
+    check_copy "$ENV_DIR/claude/settings.json" "$CH/settings.json" "~/.claude/settings.json" "$CLAUDE_FIX"
 fi
 
-n_skills=0; n_bad=0; n_unlinked=0; unlinked=""
+n_skills=0; n_bad=0; unlinked=""; stale=""; linked=""
 for d in "$BU"/claude/skills/*/; do
     [ -d "$d" ] || continue
     d="${d%/}"; name="$(basename "$d")"
     kind="$(claude_skill_kind "$d")"
-    if [ "$kind" = helper ]; then
-        # A shared kit the skills run by path: without its link every
-        # skill that uses it fails with "No such file or directory".
-        if [ "$CLAUDE_VIA_DIR" -eq 1 ] || [ "$(phys "$CH/skills/$name")" = "$(phys "$BU_MAIN/claude/skills/$name")" ]; then
-            good "skill helper $name reachable from ~/.claude/skills"
-        elif [ ! -e "$CH/skills/$name" ]; then
-            fail "skill helper $name not linked into ~/.claude/skills (the skills that call ~/.claude/skills/$name fail). Fix: ./setup-env.sh --only claude"
-        else
-            warn "~/.claude/skills/$name is not the repo's $name (a copy goes stale). Fix: ./setup-env.sh --only claude"
+    [ -n "$kind" ] || continue                        # synced/ and other app folders are not skills
+    if [ "$kind" = skill ]; then
+        n_skills=$((n_skills + 1))
+        # Front matter: first line ---, then name: and description: before the closing ---
+        if ! awk 'NR==1 && $0!="---"{exit} NR>1 && /^---$/{done=1; exit} /^name:/{n=1} /^description:/{d=1} END{exit !(done && n && d)}' "$d/SKILL.md"; then
+            n_bad=$((n_bad + 1)); fail "skill $name: SKILL.md needs front matter with name: and description:"
         fi
+    fi
+    if [ "$kind" = helper ] && [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ -d "$ENV_DIR/claude/skills/$name" ]; then
+        # A shared kit the skills run by path: without it every skill that uses
+        # it fails with "No such file or directory", so missing is a FAIL.
+        state=ok
+        while IFS= read -r -d '' rel; do
+            rel="${rel#./}"
+            [ -f "$ENV_DIR/claude/skills/$name/$rel" ] || continue
+            case "$(install_state "$ENV_DIR/claude/skills/$name/$rel" "$CH/skills/$name/$rel")" in
+                missing)                 state=missing; break ;;
+                stale|link|foreign-link) state=stale ;;
+            esac
+        done < <(_install_tree_files "$ENV_DIR/claude/skills/$name")
+        if [ -L "$CH/skills/$name" ]; then state=stale; fi
+        case "$state" in
+            ok)      good "skill helper $name reachable from ~/.claude/skills" ;;
+            missing) fail "skill helper $name not installed in ~/.claude/skills (the skills that call ~/.claude/skills/$name fail). Fix: $CLAUDE_FIX" ;;
+            stale)   warn "skill helper $name is older than the repo's, or a link. Fix: $CLAUDE_FIX" ;;
+        esac
         continue
     fi
-    [ "$kind" = skill ] || continue                   # synced/ and other app folders are not skills
-    n_skills=$((n_skills + 1))
-    # Front matter: first line ---, then name: and description: before the closing ---
-    if ! awk 'NR==1 && $0!="---"{exit} NR>1 && /^---$/{done=1; exit} /^name:/{n=1} /^description:/{d=1} END{exit !(done && n && d)}' "$d/SKILL.md"; then
-        n_bad=$((n_bad + 1)); fail "skill $name: SKILL.md needs front matter with name: and description:"
-    fi
+    [ "$kind" = skill ] || continue
     # Judged in BU_MAIN: a skill that exists only in this worktree has nothing to
-    # link yet, and reporting it unlinked would point at a fix that cannot work.
-    if [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ -d "$BU_MAIN/claude/skills/$name" ] \
-       && [ ! -e "$CH/skills/$name/SKILL.md" ]; then
-        n_unlinked=$((n_unlinked + 1)); unlinked="$unlinked $name"
+    # install from yet, and reporting it missing would point at a fix that cannot work.
+    { [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ -d "$ENV_DIR/claude/skills/$name" ]; } || continue
+    if [ -L "$CH/skills/$name" ] && link_is_env "$CH/skills/$name" "$ENV_DIR/claude/skills/$name"; then
+        linked="$linked $name"
+        continue
     fi
+    while IFS= read -r -d '' rel; do
+        rel="${rel#./}"
+        [ -f "$ENV_DIR/claude/skills/$name/$rel" ] || continue
+        case "$(install_state "$ENV_DIR/claude/skills/$name/$rel" "$CH/skills/$name/$rel")" in
+            missing) unlinked="$unlinked $name"; break ;;
+            stale)   stale="$stale $name"; break ;;
+        esac
+    done < <(_install_tree_files "$ENV_DIR/claude/skills/$name")
 done
-[ "$n_unlinked" -eq 0 ] || warn "$n_unlinked skill(s) not linked into ~/.claude/skills:$unlinked. Fix: ./setup-env.sh --only claude"
+[ -z "$unlinked" ] || warn "skill(s) not installed in ~/.claude/skills:$unlinked. Fix: $CLAUDE_FIX"
+[ -z "$stale" ] || warn "skill(s) older than the repo's:$stale. Fix: $CLAUDE_FIX"
+[ -z "$linked" ] || warn "skill(s) still linked into the env checkout:$linked. Fix: $CLAUDE_FIX"
 if [ "$n_skills" -eq 0 ]; then warn "No skills found under $BU/claude/skills"
-elif [ "$n_bad" -eq 0 ] && [ "$n_unlinked" -eq 0 ]; then good "$n_skills skills with valid front matter, all reachable from ~/.claude/skills (Cursor reads them there too)"; fi
+elif [ "$n_bad" -eq 0 ] && [ -z "$unlinked$stale$linked" ]; then good "$n_skills skills with valid front matter, all in ~/.claude/skills (Cursor reads them there too)"; fi
 # Dangling links in ~/.claude/skills
 if [ -d "$CH/skills" ]; then
     for l in "$CH"/skills/*; do
-        [ -L "$l" ] && [ ! -e "$l" ] && warn "dangling skill link: $l. Fix: rm \"$l\" then ./setup-env.sh --only claude"
+        [ -L "$l" ] && [ ! -e "$l" ] && warn "dangling skill link: $l. Fix: rm \"$l\" then $CLAUDE_FIX"
     done
     # Backups left in skills/ by older setup runs load as duplicate skills.
     n_bak=0
@@ -230,20 +268,22 @@ if [ -d "$CH/skills" ]; then
 fi
 
 # The optional model routing rule. Claude Code auto-loads every .md in
-# ~/.claude/rules, so the link is the on/off switch. Off is the default, so "not
-# linked" is information and never a warning; a link that dangles, points
-# elsewhere, or is a stale copy is worth one.
-rule_src="$BU_MAIN/claude/rules-available/model-routing.md"
-rule_link="$CH/rules/model-routing.md"
-if [ -L "$rule_link" ] && [ ! -e "$rule_link" ]; then
-    warn "dangling model routing rule link: $rule_link. Fix: rm \"$rule_link\" then ./setup-env.sh --only claude"
-elif [ -L "$rule_link" ]; then
-    if same_file "$rule_link" "$rule_src"; then good "model routing rule on (~/.claude/rules/model-routing.md -> the repo's)"
-    else warn "~/.claude/rules/model-routing.md does not point at the repo's rule. Fix: rm \"$rule_link\" then ./setup-env.sh --only claude"; fi
-elif [ -e "$rule_link" ]; then
-    warn "~/.claude/rules/model-routing.md is a real file, so it will not follow the repo. Fix: rm \"$rule_link\" then ./setup-env.sh --only claude"
-elif [ -f "$rule_src" ]; then
-    good "model routing rule off (optional, the default). Turn it on: ./setup-env.sh --only claude"
+# ~/.claude/rules, so the file being there is the on/off switch. Off is the
+# default, so "not there" is information and never a warning.
+rule_src="$ENV_DIR/claude/rules-available/model-routing.md"
+rule_dst="$CH/rules/model-routing.md"
+if [ -f "$rule_src" ]; then
+    case "$(install_state "$rule_src" "$rule_dst")" in
+        missing)      good "model routing rule off (optional, the default). Turn it on: $CLAUDE_FIX" ;;
+        current)      good "model routing rule on (~/.claude/rules/model-routing.md, a copy of the repo's)" ;;
+        stale)        warn "model routing rule is older than the repo's. Fix: $CLAUDE_FIX" ;;
+        edited|own|foreign) good "model routing rule on (your own ~/.claude/rules/model-routing.md)" ;;
+        link)         if [ -e "$rule_dst" ]; then warn "model routing rule is a link into the env checkout. Fix: $CLAUDE_FIX"
+                      else warn "dangling model routing rule link: $rule_dst. Fix: rm \"$rule_dst\" then $CLAUDE_FIX"; fi ;;
+        foreign-link) if [ -e "$rule_dst" ]; then warn "~/.claude/rules/model-routing.md links somewhere else. Fix: rm \"$rule_dst\" then $CLAUDE_FIX"
+                      else warn "dangling model routing rule link: $rule_dst. Fix: rm \"$rule_dst\" then $CLAUDE_FIX"; fi ;;
+        folder)       warn "~/.claude/rules/model-routing.md is a folder. Fix: remove it" ;;
+    esac
 fi
 
 # Links into a temporary worktree. These still resolve today, so no other check
@@ -314,7 +354,7 @@ PY
             warn "Could not read env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE from $CLAUDE_SETTINGS"
             ;;
         *)
-            if same_file "$CLAUDE_SETTINGS" "$BU_MAIN/claude/settings.json" 2>/dev/null || [ "$CLAUDE_VIA_DIR" -eq 1 ]; then
+            if cmp -s "$CLAUDE_SETTINGS" "$ENV_DIR/claude/settings.json" || [ "$CLAUDE_VIA_DIR" -eq 1 ]; then
                 warn "Code Mode flag missing in shared settings.json. Fix: pull env repo or set env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE to \"1\""
             else
                 warn "Code Mode not enabled in $CLAUDE_SETTINGS. Fix: merge claude/settings.json from the env repo or set env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE to \"1\""
@@ -421,12 +461,24 @@ section "SSH"
 # config out of env; check against that repo's ssh/, as /env-ssh does.
 SSH_REPO="${ENV_SSH_ENV_DIR:-$BU_MAIN}"
 if [ -d "$SSH_REPO/ssh" ]; then
-    if same_file "$HOME/.ssh/config" "$SSH_REPO/ssh/config"; then good "~/.ssh/config is the repo's ssh/config"
-    else warn "~/.ssh/config is not the repo's. Fix: ./setup-env.sh --only ssh (or the /env-ssh skill)"; fi
-    if [ -L "$HOME/.ssh/config.d" ] && [ "$(phys "$HOME/.ssh/config.d")" = "$(phys "$SSH_REPO/ssh/config.d")" ]; then good "~/.ssh/config.d is the repo's ssh/config.d"
-    else warn "~/.ssh/config.d is not the repo's. Fix: ./setup-env.sh --only ssh"; fi
-    [ -f "$SSH_REPO/ssh/config.d/local.conf" ] && good "local.conf (your user/key) present" \
-        || warn "ssh/config.d/local.conf missing: ssh will use your login name. Fix: ./setup-env.sh --only ssh"
+    SSH_FIX="./setup-env.sh --only ssh (or the /env-ssh skill)"
+    SSH_SRC="$SSH_REPO/ssh/config"
+    case "$(install_state "$SSH_SRC" "$HOME/.ssh/config")" in
+        own|foreign|foreign-link)
+            # A config of your own has to Include env's copy of the shared one.
+            if grep -qsE '^[[:space:]]*Include[[:space:]]+(~/\.ssh/)?config\.env([[:space:]]|$)' "$HOME/.ssh/config"; then
+                good "~/.ssh/config is your own and includes config.env"
+                check_copy "$SSH_SRC" "$HOME/.ssh/config.env" "~/.ssh/config.env" "$SSH_FIX"
+            else
+                warn "~/.ssh/config does not use env's SSH config (no 'Include config.env'). Fix: $SSH_FIX"
+            fi ;;
+        *) check_copy "$SSH_SRC" "$HOME/.ssh/config" "~/.ssh/config" "$SSH_FIX" ;;
+    esac
+    if [ -L "$HOME/.ssh/config.d" ]; then warn "~/.ssh/config.d is a link, not a folder of its own. Fix: $SSH_FIX"
+    elif [ -d "$HOME/.ssh/config.d" ]; then good "~/.ssh/config.d is a folder of its own"
+    else warn "~/.ssh/config.d missing. Fix: $SSH_FIX"; fi
+    [ -f "$HOME/.ssh/config.d/local.conf" ] && good "local.conf (your user/key) present" \
+        || warn "~/.ssh/config.d/local.conf missing: ssh will use your login name. Fix: $SSH_FIX"
 fi
 if [ -d "$HOME/.ssh" ]; then
     m="$(file_mode "$HOME/.ssh")"
@@ -449,8 +501,9 @@ if [ "$rc" -eq 2 ] || { [ ! -d "$HOME/Library/Application Support/Cursor" ] && [
     good "Cursor is not installed here; Cursor checks skipped"
 else
     out="$("$BU/bin/cursor-sync" status 2>&1 | sed 's/\x1b\[[0-9;]*m//g')"
-    if   printf '%s\n' "$out" | grep -qE 'settings\.json +linked'; then good "Cursor settings.json is linked to the repo"
-    elif printf '%s\n' "$out" | grep -qE 'settings\.json +identical'; then warn "Cursor settings.json matches the repo but is a copy. Fix: cursor-sync apply"
+    if   printf '%s\n' "$out" | grep -qE 'settings\.json +up to date'; then good "Cursor settings.json is up to date"
+    elif printf '%s\n' "$out" | grep -qE 'settings\.json +linked'; then warn "Cursor settings.json is a link into the repo. Fix: cursor-sync apply"
+    elif printf '%s\n' "$out" | grep -qE 'settings\.json +older'; then warn "Cursor settings.json is older than the repo's. Fix: cursor-sync apply"
     elif printf '%s\n' "$out" | grep -qE 'settings\.json +missing'; then warn "Cursor settings.json is not applied. Fix: cursor-sync apply"
     elif printf '%s\n' "$out" | grep -qE 'settings\.json'; then warn "Cursor settings.json differs from the repo. Fix: cursor-sync status, then cursor-sync apply (or export)"
     fi

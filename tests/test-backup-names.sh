@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env/tests/test-backup-names.sh
-# Description: backup(), move_aside() and link_to() never overwrite an earlier
+# Description: backup(), move_aside() and install_file() never overwrite an earlier
 #              backup made in the same second.
 # -----------------------------------------------------------------------------
 # An overlay repo runs setup-env.sh (which replaces ~/.zshrc and backs it up to
@@ -53,14 +53,18 @@ ln -s "$T/nowhere" "$HOME/link.bak-$STAMP"
 backup "$HOME/link" >/dev/null
 check "dangling .bak is not overwritten" '[ -L "$HOME/link.bak-$STAMP" ] && [ -L "$HOME/link.bak-$STAMP-1" ]'
 
-echo "link_to(): moving a real folder aside next to an existing backup"
-mkdir -p "$HOME/skills/demo" "$HOME/skills-backup/demo.bak-$STAMP" "$T/target"
-echo keep > "$HOME/skills-backup/demo.bak-$STAMP/marker"
-echo new > "$HOME/skills/demo/marker"
-link_to "$T/target" "$HOME/skills/demo" "$HOME/skills-backup" >/dev/null
-check "earlier backup untouched"         '[ "$(cat "$HOME/skills-backup/demo.bak-$STAMP/marker")" = keep ]'
-check "new backup gets -1"               '[ "$(cat "$HOME/skills-backup/demo.bak-$STAMP-1/marker")" = new ]'
-check "link points at the target"        '[ "$(readlink "$HOME/skills/demo")" = "$T/target" ]'
+echo "install_file(): replacing your file twice in one second"
+# shellcheck source=../lib/install-files.bash
+ENV_DIR="$T" source "$REPO/lib/install-files.bash"
+ENV_DIR="$T"
+echo ours > "$T/shipped"
+echo mine-1 > "$HOME/conf"
+INSTALL_FORCE=1 install_file "$T/shipped" "$HOME/conf" 644 managed >/dev/null
+echo mine-2 > "$HOME/conf"
+INSTALL_FORCE=1 install_file "$T/shipped" "$HOME/conf" 644 managed >/dev/null
+check "first backup keeps your first version" '[ "$(cat "$HOME/conf.bak-$STAMP")" = mine-1 ]'
+check "second backup gets -1"                 '[ "$(cat "$HOME/conf.bak-$STAMP-1")" = mine-2 ]'
+check "the file is the shipped one"           '[ "$(cat "$HOME/conf")" = ours ] && [ ! -L "$HOME/conf" ]'
 
 echo "move_aside(): a folder is moved, not copied, and the first one is kept"
 mkdir -p "$HOME/.pyenv/versions/3.11.8"

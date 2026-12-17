@@ -1,31 +1,32 @@
 ---
 name: env-ssh
-description: Interactively manage SSH config through the env repo - always checks and fixes ~/.ssh permissions first, then can check status, clean up old config backups and known_hosts.old files, link ~/.ssh/config to <env>/ssh/config and ~/.ssh/config.d to <env>/ssh/config.d (migrating an old real config.d folder), copy public keys (*.pub) to <env>/ssh/pubkeys/ with the repo's one exporter (and undo an old adopt-keys that moved them into <env>/ssh/ and linked them back), write per-machine user/key settings to the git-ignored <env>/ssh/config.d/local.conf, add or edit a host (one config.d/<host>.conf per host, each Included by name from ssh/config), verify what ssh will actually use, and test a login. Asks before every change and backs up whatever it replaces. Use when the user says "/env-ssh", "fix my ssh config", "my ~/.ssh/config link is broken", "export my ssh public keys", "put my pub keys in the repo", "my ~/.ssh/id_rsa.pub is a broken link", "add an ssh host", "which key/user will ssh use for X", "ssh to my host uses the wrong key", or wants to undo or audit how ~/.ssh is wired to the repo.
-argument-hint: "[status | link | keys | unkeys | user | host <name> | cleanup | verify [host] | test <host>]"
+description: Interactively manage SSH config through the env repo - always checks and fixes ~/.ssh permissions first, then can check status, clean up old config backups and known_hosts.old files, copy <env>/ssh/config to ~/.ssh/config (or ~/.ssh/config.env beside your own) and turn an old ~/.ssh/config.d link into a real folder, copy public keys (*.pub) to <env>/ssh/pubkeys/ with the repo's one exporter (and undo an old adopt-keys that moved them into <env>/ssh/ and linked them back), write per-machine user/key settings to ~/.ssh/config.d/local.conf, add or edit a host (one ~/.ssh/config.d/<host>.conf per host, each Included by name), verify what ssh will actually use, and test a login. Asks before every change and backs up whatever it replaces. Use when the user says "/env-ssh", "fix my ssh config", "my ~/.ssh/config link is broken", "export my ssh public keys", "put my pub keys in the repo", "my ~/.ssh/id_rsa.pub is a broken link", "add an ssh host", "which key/user will ssh use for X", "ssh to my host uses the wrong key", or wants to undo or audit how ~/.ssh is set up from the repo.
+argument-hint: "[status | install | keys | unkeys | user | host <name> | cleanup | verify [host] | test <host>]"
 ---
 
 # Manage SSH config through the env repo
 
-Goal: `~/.ssh` stays wired to the env repo the way the user wants, and `ssh`
-resolves each host to the right user and key. Every change is shown first,
-confirmed, and reversible.
+Goal: `~/.ssh` holds up-to-date copies of the env repo's SSH config, and `ssh`
+resolves each host to the right user and key. Nothing in `~/.ssh` links into the
+repo. Every change is shown first, confirmed, and reversible.
 
 ## Layout
 
 | Path | In git | Role |
 |---|---|---|
-| `<env>/ssh/config` | yes | Index; `~/.ssh/config` links here. Lists every file by name, then `Host *` |
-| `<env>/ssh/config.d/` | - | `~/.ssh/config.d` links here |
-| `<env>/ssh/config.d/local.conf` | no | The user's `User` / `IdentityFile`; Included **first**, so it wins |
-| `<env>/ssh/config.d/<host>.conf` | yes | One file per host: `Host`, `HostName`, shared options only |
+| `<env>/ssh/config` | yes | Index; copied to `~/.ssh/config`, or to `~/.ssh/config.env` beside a config of the user's own. Lists every file by name, then `Host *` |
+| `<env>/ssh/config.d/*.conf.gpg` | yes | Published host files, encrypted |
+| `<env>/ssh/config.d/host.conf.template` | yes | Starting point for a host file |
 | `<env>/ssh/pubkeys/*.pub` | yes | The one place exported public keys live, named `<user>.<host>.<label>.pub`. Written **only** by `scripts/export-ssh-pub.sh` |
 | `<env>/ssh/*.pub` | no | Leftovers from the removed `adopt-keys`. Nothing reads these; `release-keys` puts them back |
+| `~/.ssh/config.d/` | - | A real folder: what the Includes read |
+| `~/.ssh/config.d/local.conf` | - | The user's `User` / `IdentityFile`; Included **first**, so it wins |
+| `~/.ssh/config.d/<host>.conf` | - | One file per host: `Host`, `HostName`, shared options only |
 
 Rules to keep in mind:
 - `ssh/config` uses one explicit `Include config.d/<file>` line per file, never
   a wildcard. A file without an Include line is ignored; `status` flags it.
-- Relative Includes resolve under `~/.ssh`, so they only reach the repo when
-  `~/.ssh/config.d` is a link to `<env>/ssh/config.d`.
+- Relative Includes resolve under `~/.ssh`, so they read `~/.ssh/config.d/`.
 - ssh uses the **first** value per option. Never put `IdentityFile` under
   `Host *` in `local.conf`: with an explicit IdentityFile ssh stops trying its
   default keys, so every host gets only that key (that is the classic break: the
@@ -42,11 +43,11 @@ bash "$S" paths
 
 | Name | Resolved from (first that applies) |
 |---|---|
-| `ENV_DIR` | `$ENV_SSH_ENV_DIR` · `$BU` (set by `env.sh`) · the repo holding this skill, if it has `env.sh` · `~/work/env` |
+| `ENV_DIR` | `$ENV_SSH_ENV_DIR` · `$BU` (set by `env.sh`) · the repo holding this skill, if it has `env.sh` · the repo setup copied this skill from · `~/work/env` |
 | `REPO_SSH` | `$ENV_DIR/ssh` (shared config is `$REPO_SSH/config`) |
-| `CONF_D` | `$REPO_SSH/config.d` (`$SSH_HOME/config.d` links here) |
 | `SSH_HOME` | `$ENV_SSH_SSH_HOME` · `~/.ssh` |
-| `USER_CONF` | `$CONF_D/local.conf` (git-ignored) |
+| `CONF_D` | `$SSH_HOME/config.d` |
+| `USER_CONF` | `$CONF_D/local.conf` |
 
 Use the paths `paths` prints in everything you show the user; don't assume
 `/Users/<name>` or `~/work/env`. If `ENV_DIR` looks wrong (no `env.sh`, not a git
@@ -64,7 +65,7 @@ This skill is interactive. Ask with **AskUserQuestion** at each decision point:
 - If AskUserQuestion is unavailable, print a numbered list, mark the
   recommendation, and wait.
 - An argument picks the task directly (`keys` = export-keys, `unkeys` =
-  release-keys, `user` = user-conf, `link` = link-config, `cleanup` = cleanup);
+  release-keys, `user` = user-conf, `install` = install-config, `cleanup` = cleanup);
   skip the task menu then.
 
 ## 0. Permissions check (mandatory - every run, before anything else)
@@ -92,9 +93,9 @@ issues again in the wrap-up.
 bash "$S" status
 ```
 
-Summarise it in a few lines: is `config` linked to the repo, missing, broken, or
-the user's own file; is `config.d` linked to the repo or still an old real
-folder; which Includes are present or `MISSING`, and any `NOT INCLUDED` file in
+Summarise it in a few lines: is `config` an up-to-date copy, older, edited,
+missing, still a link, or the user's own file (and does it Include
+`config.env`); is `config.d` a real folder or still a link; which Includes are present or `MISSING`, and any `NOT INCLUDED` file in
 `config.d/`; which keys are already exported to `ssh/pubkeys/`; any `.pub` in
 `SSH_HOME` still linking into `<env>/ssh/` (a leftover from the removed
 `adopt-keys`, and broken if that checkout has moved); whether every `.pub` has
@@ -107,7 +108,7 @@ Ask (multiSelect) which to do, pre-recommending the ones status shows are needed
 
 | Task | Recommend when |
 |---|---|
-| Link `~/.ssh/config` and `~/.ssh/config.d` to the repo | either is missing, broken, a real folder/file, or a link to an old repo path |
+| Install the repo's config into `~/.ssh` | `config` is missing, older, or a link; `config.d` is a link; or the user's own config does not Include `config.env` |
 | Export public keys to `ssh/pubkeys/` | a `.pub` in `SSH_HOME` has no matching file in `ssh/pubkeys/` |
 | Set my remote username and key (`local.conf`) | file missing, its key file missing, or it sets `IdentityFile` under `Host *` |
 | Add or edit a host (`config.d/<host>.conf`) | user mentioned a host, or status shows a `NOT INCLUDED` file |
@@ -127,22 +128,18 @@ Every change command is a **dry run by default**. For each task:
    in a `bash` block, e.g. `bash "<S>" export-keys --apply`, wait for them to run
    it, then re-run `status` to confirm.
 
-### Link config
+### Install the config
 
 ```bash
-bash "$S" link-config [--apply]
+bash "$S" install-config [--force] [--apply]
 ```
-This links both `~/.ssh/config` and `~/.ssh/config.d`. If `~/.ssh/config.d` is
-an old real folder (e.g. holding `00-env-user.conf`), the dry run lists what it
-holds and the `User`/`IdentityFile` lines in it; `--apply` moves the folder to
-`config.d.bak-<stamp>` (nothing is deleted). Carry those settings into
-`local.conf` with the user-conf task next.
-
-If `~/.ssh/config` is the user's **own regular file** with real content, don't
-replace it by default. Offer `Add 'Include <REPO_CFG>' at the top (Recommended)` ·
-`Replace it with a link (backup kept)` · `Skip`. For the Include option, edit the
-file yourself (backup first): `Include` must be the first line, because an
-`Include` after a `Host` block only applies inside that block.
+This copies `<REPO_CFG>` to `~/.ssh/config` and makes `~/.ssh/config.d` a real
+folder (a link from an older setup is copied whole, then swapped). If
+`~/.ssh/config` is the user's **own file**, it stays: env's goes to
+`~/.ssh/config.env` and `--apply` adds `Include config.env` as the first line
+(an `Include` after a `Host` block only applies inside that block). A copy the
+user has edited is kept; `--force` replaces it after a backup. Ask before
+`--force`, and show the difference first (`diff <REPO_CFG> ~/.ssh/config`).
 
 ### Export public keys to `ssh/pubkeys/`
 
@@ -209,22 +206,24 @@ bash "$S" user-conf --user <u> --key <path> [--hosts "<patterns>"] [--force] [--
 family in mind. The file sets `User` and
 `IdentityFile` under that pattern only - never under `Host *`. Use `--force`
 only after the user agreed to replace an existing file (a backup is kept). The
-file is in the repo folder but git-ignored; confirm with `status`.
+file is only on this machine; confirm with `status`.
 
 ### Add or edit a host
 
 Each host has its own file, `<CONF_D>/<alias>.conf`, Included by name. Edit the
-repo files yourself (normal file edits work):
+files yourself (normal file edits work):
 1. Ask for alias, HostName, and anything non-default (port, ProxyJump, X11).
 2. Copy `<CONF_D>/host.conf.template` to `<CONF_D>/<alias>.conf`.
    Keep its header block and fill it in: file path, one-line description of the
-   host, `Included by: env/ssh/config  (Include config.d/<alias>.conf)`.
+   host, `Included by: ~/.ssh/config  (Include config.d/<alias>.conf)`.
    `Host <alias> <fqdn>` and `HostName <fqdn>`.
 3. Put **no** personal `User`/`IdentityFile` in it - those go in `local.conf`
    (widen its `Host` pattern with user-conf `--hosts` if needed) - because the
    repo is shared.
-4. In `<REPO_CFG>`, under "2. Hosts", add a comment line describing the host
-   and `Include config.d/<alias>.conf`. Without this line ssh ignores the file.
+4. Add a comment line describing the host and `Include config.d/<alias>.conf`;
+   without it ssh ignores the file. Ask where: in `<REPO_CFG>` under "2. Hosts"
+   for a host to publish (then `install-config --apply`, and encrypt it with
+   `scripts/export-ssh-config.sh`), or in `~/.ssh/config` for this machine only.
 5. Check: `bash "$S" status` (no `NOT INCLUDED`/`MISSING`) and
    `bash "$S" verify <alias>`.
 6. Offer to commit it with the gu-push skill if the user wants.
@@ -237,7 +236,7 @@ Run this after the other tasks (they make fresh backups), and before the wrap-up
 bash "$S" cleanup [--keep N] [--delete] [--apply]
 ```
 Covers `*.bak`, `*.bak-*`, `*.bak.*`, `*.old` and `known_hosts.*` in `SSH_HOME`
-and `CONF_D`, including a `config.d.bak-*` folder left by link-config. It never touches `known_hosts` itself, keys, or
+and `CONF_D`, including a `config.d.bak-*` folder an older setup left. It never touches `known_hosts` itself, keys, or
 `google_compute_known_hosts` (gcloud's live file).
 
 1. Run it as a dry run and show the list (each file with its date).

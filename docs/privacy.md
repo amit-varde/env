@@ -198,19 +198,20 @@ the scan.
 
 ## SSH host config
 
-Host files are per-host, under `ssh/config.d/`. Plaintext `*.conf` is
-git-ignored; the published form is `*.conf.gpg`.
+Host files are per-host, under `~/.ssh/config.d/`, outside the repo. The
+published form is `ssh/config.d/*.conf.gpg`.
 
 ```bash
-cp ssh/config.d/host.conf.template ssh/config.d/myhost.conf
-$EDITOR ssh/config.d/myhost.conf
-# add:  Include config.d/myhost.conf   to ssh/config
-./scripts/export-ssh-config.sh        # -> myhost.conf.gpg
+cp ~/.ssh/config.d/host.conf.template ~/.ssh/config.d/myhost.conf
+$EDITOR ~/.ssh/config.d/myhost.conf
+# add:  Include config.d/myhost.conf   to the repo's ssh/config
+./scripts/export-ssh-config.sh        # -> ssh/config.d/myhost.conf.gpg
+./setup-env.sh --only ssh
 ```
 
 `ssh/config` is an explicit index: a file in `config.d/` does nothing until
 `ssh/config` lists it. `setup-env.sh`'s ssh step decrypts every `*.conf.gpg`
-back to its git-ignored plaintext and warns when `ssh/config` has no `Include`
+into `~/.ssh/config.d/` and warns when `ssh/config` has no `Include`
 line for the result.
 
 Keep the passphrase in a password manager, never in this repo. For a run with no
@@ -218,7 +219,7 @@ terminal, point `SSH_CONFIG_PASS_FILE` at a file holding it; without a terminal
 and without that variable, the ssh step skips decryption rather than hanging.
 
 Host files hold shared settings only. `User` and `IdentityFile` are yours and go
-in `ssh/config.d/local.conf`, which is git-ignored and which `ssh/config`
+in `~/.ssh/config.d/local.conf`, which is never published and which `ssh/config`
 includes first, so it wins.
 
 ## SSH keys

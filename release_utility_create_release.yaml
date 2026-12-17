@@ -20,6 +20,9 @@
 #                   ENV_BRANCH, which can come from the environment.
 #   the gu package  gu, env-scan, env-scan-commits and release-notes.bash are
 #                   installed from good-utils (gu.yaml), not packaged here.
+#   lib/install-files.bash
+#                   Only the setup steps in lib/common.bash load it; the
+#                   release script runs none of them.
 #   tests/check-helper-drift.sh, tests/test-shell-files.sh
 #                   Guards for this repo only. A packaged run passes the tests
 #                   gate with nothing run, because the gate skips missing files.

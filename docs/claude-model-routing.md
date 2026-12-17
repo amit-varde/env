@@ -8,7 +8,7 @@ also a preference: nobody should inherit it by installing this repo. So everythi
 
 | Switch | What it changes | Where it lives | Default |
 |---|---|---|---|
-| The routing rule | Guidance Claude reads every session: which model to delegate at, which `/model` to suggest | `claude/rules-available/model-routing.md`, linked into `~/.claude/rules/` | off |
+| The routing rule | Guidance Claude reads every session: which model to delegate at, which `/model` to suggest | `claude/rules-available/model-routing.md`, copied into `~/.claude/rules/` | off |
 | Subagent default model | What a subagent actually costs when nothing names a model | `env.CLAUDE_CODE_SUBAGENT_MODEL` in your own `settings.local.json` | off |
 | Fable deny | Refuses an Agent call whose `model` argument is literally `fable` | `permissions.deny` in your own `settings.local.json` | off |
 
@@ -25,9 +25,9 @@ asks for that suggestion to be stated once and not blocked on.
 
 Claude Code auto-loads **every `.md` under `~/.claude/rules/`**, always-on, at the same priority
 as `CLAUDE.md`. That is why the rule ships under `rules-available/` instead: `rules-available` is
-a name Claude Code knows nothing about, so the file sits inert until you link it. It matters here
-because `~/.claude` is normally a symlink to this repo's `claude/` folder — a rule committed under
-`claude/rules/` would be live for everyone who pulls.
+a name Claude Code knows nothing about, so the file sits inert until you copy it. It matters here
+for anyone whose `~/.claude` is still a link to this repo's `claude/` folder — a rule committed
+under `claude/rules/` would be live for everyone who pulls.
 
 ### Turn it on
 
@@ -37,14 +37,14 @@ because `~/.claude` is normally a symlink to this repo's `claude/` folder — a 
 
 It asks, and defaults to **no**. A run that cannot ask — `-y`, or no terminal — leaves it off.
 
-By hand, from the repo root, in either `~/.claude` layout:
+By hand, from the repo root:
 
 ```bash
-mkdir -p ~/.claude/rules && ln -s "$PWD/claude/rules-available/model-routing.md" ~/.claude/rules/model-routing.md
+mkdir -p ~/.claude/rules && cp claude/rules-available/model-routing.md ~/.claude/rules/
 ```
 
-Link the **main checkout**, never a worktree: a link into a worktree dies with it, and
-`env-doctor` fails any it finds.
+A copy made by hand counts as your own: setup leaves it alone. Let setup make it
+and it is updated when the repo's rule changes.
 
 ### Turn it off
 
@@ -52,12 +52,9 @@ Link the **main checkout**, never a worktree: a link into a worktree dies with i
 rm ~/.claude/rules/model-routing.md
 ```
 
-Deleting the link is the documented way to retire a user-level rule; there is no frontmatter flag
-and no settings key that disables one. To keep the link but exclude it on one machine, use
+Deleting the file is the documented way to retire a user-level rule; there is no frontmatter flag
+and no settings key that disables one. To keep the file but exclude it on one machine, use
 `claudeMdExcludes` in `settings.local.json`.
-
-`claude/rules/` is git-ignored on purpose, so the link you create inside the repo tree (the normal
-layout) never shows up in `git status` and never reaches a commit.
 
 ## Subagent default model
 
@@ -137,9 +134,9 @@ With both switches off, it still reports `ok` — off is the default, not a prob
   ok    no subagent default model (optional; subagents inherit the session model). Set env.CLAUDE_CODE_SUBAGENT_MODEL in settings.local.json
 ```
 
-It warns only when something is actually broken: a link that dangles, one that points somewhere
-other than the repo's rule, or a real file where the link belongs (which silently stops following
-the repo).
+It warns only when something wants doing: the copy is older than the repo's
+rule, or there is a link where the file belongs (an older setup, or a dangling
+one). A rule file of your own reads as on.
 
 ## What none of this can do
 
