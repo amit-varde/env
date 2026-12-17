@@ -23,6 +23,10 @@
 gen_project_aliases() {
     # Process WORK directory if it exists
     local dir project_name
+    # zsh aborts on a glob that matches nothing (a WORK with no directories);
+    # bash passes the pattern through, which the -d test below skips.
+    # local_options puts null_glob back as it was when the function returns.
+    [[ -z "${ZSH_VERSION:-}" ]] || setopt local_options null_glob
     if [[ -n "${WORK:-}" ]] && [[ -d "$WORK" ]]; then
         for dir in "$WORK"/*/; do
             [[ -d "$dir" ]] || continue
