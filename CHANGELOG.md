@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.0
 
 ### Breaking
 - feat!: `gu` and the shell tools come from the published gu package; env no longer carries copies of them (#56)
@@ -23,11 +23,15 @@
 ### Features
 - feat(shell): the aliases are a file under `skel/` that setup copies into your home directory
 - feat(tools): `env-install gu` installs, updates or reinstalls gu and its Claude Code plugin; setup's `gu` step runs the same installer
+- feat(tools): `tools/install_git.sh` installs Homebrew's git in place of the Xcode stub (#46)
 
 ### Fixes
+- fix(ruleset): `config/branchset_rules.yaml` names the app a required status check must come from, so a check of the same name from anyone else no longer satisfies it (#54)
 - fix(alias): `env-install` accepts a tool name or shorthand together with options, so `env-install gu --mode update` works; it used to fail with `Unknown option or argument`
 - fix(alias): `clean-temp-files` removes what matches under zsh when another of its patterns matches nothing; it used to delete nothing. It now skips directories silently and no longer deletes extra file names given to it
 - fix: zsh no longer prints `no matches found` at every login when `$WORK` has no directories in it
+
+The release tooling changes made after v0.3.0 (#47 to #50 and #53) are not listed: #59 removed that tooling from env. Release with `/gu:release`.
 
 ## v0.3.0
 
