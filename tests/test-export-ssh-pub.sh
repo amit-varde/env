@@ -38,7 +38,8 @@ FAKE="$T/repo"
 mkdir -p "$FAKE/scripts" "$FAKE/lib"
 cp "$REPO/scripts/export-ssh-pub.sh" "$FAKE/scripts/export-ssh-pub.sh"
 cp "$REPO/scripts/lib.sh" "$FAKE/scripts/lib.sh"
-cp "$REPO/lib/scan-patterns.bash" "$FAKE/lib/scan-patterns.bash"
+# scripts/lib.sh finds the installed gu package through env's libraries.
+cp "$REPO"/lib/*.bash                "$FAKE/lib/"
 S="$FAKE/scripts/export-ssh-pub.sh"
 OUTDIR="$FAKE/ssh/pubkeys"
 

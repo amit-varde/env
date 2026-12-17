@@ -52,5 +52,16 @@
     "allowUnsandboxedCommands": false,
     "enableWeakerNetworkIsolation": true
   },
-  "theme": "auto"
+  "theme": "auto",
+  "extraKnownMarketplaces": {
+    "gu": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/amit-varde/good-utils.git"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "gu@gu": true
+  }
 }

@@ -6,8 +6,8 @@
 # DESCRIPTION: Read-only health report for this machine's env setup
 #   Checks that everything setup-env.sh wires up is still in place: the shell
 #   startup line and PATH, .env.host and WORK, the git/curl/gh/sqlite3
-#   prerequisites, ~/.claude settings and skills (each SKILL.md must have a
-#   name and description) and the helper kits they call such as gu-common,
+#   prerequisites, gu (good-utils) and its Claude Code plugin, ~/.claude
+#   settings and skills (each SKILL.md must have a name and description),
 #   Claude Code Mode (see docs/claude-code.md),
 #   the ~/.ssh links and permissions, Cursor settings and
 #   IDE mode, the Desktop shortcuts for WORK, and which dev tools are installed.
@@ -82,15 +82,15 @@ if [ -e "$BU/.git" ] && [ -n "$top" ] && [ "$(phys "$top")" = "$(phys "$BU")" ] 
 elif [ -e "$BU/.git" ] && [ -n "$top" ] && [ "$(phys "$top")" = "$(phys "$BU")" ]; then
     br="$(git -C "$BU" rev-parse --abbrev-ref HEAD 2>/dev/null)"
     good "git clone on branch ${br:-?}"
-    # A fork: the original is the `upstream` remote (bootstrap.sh --fork, /gu-fork-sync). No network here:
+    # A fork: the original is the `upstream` remote (bootstrap.sh --fork, /gu:fork-sync). No network here:
     # behind is counted from the last fetch.
     if up="$(git -C "$BU" remote get-url upstream 2>/dev/null)"; then
         case "$(git -C "$BU" remote get-url --push upstream 2>/dev/null)" in
-            *no_push*) good "fork of $up; pushing to it is disabled (send changes with /gu-fork-sync)" ;;
+            *no_push*) good "fork of $up; pushing to it is disabled (send changes with /gu:fork-sync)" ;;
             *) warn "fork of $up, but pushing to it is enabled. Fix: gu fork wire $BU" ;;
         esac
         n="$(git -C "$BU" rev-list --count origin/HEAD..upstream/HEAD 2>/dev/null || true)"
-        [ -n "$n" ] && [ "$n" -gt 0 ] && warn "$n commit(s) in the original not in your fork (as of the last fetch). Pull them with /gu-fork-sync"
+        [ -n "$n" ] && [ "$n" -gt 0 ] && warn "$n commit(s) in the original not in your fork (as of the last fetch). Pull them with /gu:fork-sync"
     fi
 else
     warn "$BU is not a git clone: updates need a real clone (re-run bootstrap.sh into an empty folder)"
@@ -172,6 +172,26 @@ else
     warn "gh missing. Fix: env-install gh"
 fi
 
+# ---- gu ----------------------------------------------------------------------
+# git utils and the standalone tools, from amit-varde/good-utils. The
+# pre-commit hook needs its env-scan.
+section "gu (good-utils)"
+# shellcheck source=../lib/gu.bash
+if [ ! -f "$BU/lib/gu.bash" ]; then
+    warn "$BU/lib/gu.bash missing: this checkout predates the gu package. Fix: git pull"
+elif source "$BU/lib/gu.bash" && gu_present; then
+    good "$("$(gu_tool gu)" --version 2>/dev/null) ($(gu_tool gu))"
+    plugin_id="$(gu_conf plugin)"
+    if ! have claude; then good "claude not installed; no plugin to check"
+    elif claude plugin list 2>/dev/null | grep -qF "$plugin_id"; then good "Claude Code plugin $plugin_id installed (skills run as /gu:<name>)"
+    else warn "Claude Code plugin $plugin_id not installed. Fix: env-install gu"; fi
+else
+    warn "gu not installed: no env-scan, so the pre-commit hook refuses commits. Fix: env-install gu"
+fi
+if grep -qs 'root/bin/env-scan' "$BU_MAIN/.git/hooks/pre-commit"; then
+    fail "the pre-commit hook looks for bin/env-scan, which is gone, so it passes every commit. Fix: ./setup-env.sh --only hooks"
+fi
+
 # ---- Claude Code -----------------------------------------------------------------
 section "Claude Code settings and skills"
 CH="$HOME/.claude"
@@ -189,20 +209,7 @@ n_skills=0; n_bad=0; n_unlinked=0; unlinked=""
 for d in "$BU"/claude/skills/*/; do
     [ -d "$d" ] || continue
     d="${d%/}"; name="$(basename "$d")"
-    kind="$(claude_skill_kind "$d")"
-    if [ "$kind" = helper ]; then
-        # A shared kit the skills run by path (gu-common): without its link every
-        # skill that uses it fails with "No such file or directory".
-        if [ "$CLAUDE_VIA_DIR" -eq 1 ] || [ "$(phys "$CH/skills/$name")" = "$(phys "$BU_MAIN/claude/skills/$name")" ]; then
-            good "skill helper $name reachable from ~/.claude/skills"
-        elif [ ! -e "$CH/skills/$name" ]; then
-            fail "skill helper $name not linked into ~/.claude/skills (the skills that call ~/.claude/skills/$name fail). Fix: ./setup-env.sh --only claude"
-        else
-            warn "~/.claude/skills/$name is not the repo's $name (a copy goes stale). Fix: ./setup-env.sh --only claude"
-        fi
-        continue
-    fi
-    [ "$kind" = skill ] || continue                   # synced/ and other app folders are not skills
+    [ -f "$d/SKILL.md" ] || continue                  # synced/ and other app folders are not skills
     n_skills=$((n_skills + 1))
     # Front matter: first line ---, then name: and description: before the closing ---
     if ! awk 'NR==1 && $0!="---"{exit} NR>1 && /^---$/{done=1; exit} /^name:/{n=1} /^description:/{d=1} END{exit !(done && n && d)}' "$d/SKILL.md"; then
@@ -248,8 +255,7 @@ fi
 
 # Links into a temporary worktree. These still resolve today, so no other check
 # here sees them, and they break the moment `gu worktree --cleanup` removes that
-# checkout - gu-common first, which every /gu-* skill runs by absolute path.
-# setup-env.sh links the main checkout; a link like this is from a run that did
+# checkout. setup-env.sh links the main checkout; a link like this is from a run that did
 # not. The targets it writes are absolute. Any linked worktree counts, not only
 # the .claude/worktrees spelling: Cursor's worktrees live somewhere else.
 wt_pointing=""

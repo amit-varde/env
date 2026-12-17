@@ -27,6 +27,8 @@
 _DETECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 . "$_DETECT_DIR/lib.sh"
+# shellcheck source=../lib/gu.bash
+. "$_DETECT_DIR/../lib/gu.bash"
 unset _DETECT_DIR
 
 # tool_present NAME: is it installed? (read-only)
@@ -51,6 +53,10 @@ tool_present() {
     cursor)    command -v cursor >/dev/null 2>&1 || [ -d /Applications/Cursor.app ] || [ -d "$HOME/Applications/Cursor.app" ] ;;
     vscode)    command -v code >/dev/null 2>&1 || [ -d "/Applications/Visual Studio Code.app" ] ;;
     claude)    command -v claude >/dev/null 2>&1 ;;
+    # Both halves: the package, and the plugin where there is a claude to hold
+    # it. A gu found anywhere else on PATH does not count (lib/gu.bash).
+    gu)        gu_present && { ! command -v claude >/dev/null 2>&1 \
+                 || claude plugin list 2>/dev/null | grep -qF "$(gu_conf plugin)"; } ;;
     *)         return 1 ;;
   esac
 }
@@ -85,6 +91,7 @@ tool_version() {
                [ -n "$v" ] || v="$(_app_version "$HOME/Applications/Cursor.app")" ;;
     vscode)    v="$(_app_version "/Applications/Visual Studio Code.app")" ;;
     claude)    v="$(claude --version 2>/dev/null | awk '{print $1}')" ;;
+    gu)        v="$("$(gu_tool gu)" --version 2>/dev/null | awk '{print $NF}')" ;;
   esac
   # The manifest is colon-separated, one line per tool: keep the version to one field.
   v="${v//:/_}"; v="${v// /}"

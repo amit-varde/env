@@ -16,6 +16,13 @@ allow_differ:
   # generic: no default app, so EDITOR_APP unset means open or xdg-open.
   - editor_open
 
+# Libraries env keeps a copy of because setup needs them before gu is installed.
+# Each must be byte for byte the same as good-utils' file of the same path.
+whole_files:
+  - lib/main-checkout.bash
+  - lib/term-colors.bash
+  - lib/yaml-subset.bash
+
 # The fewest functions that must be in both files. A rename or removal on either
 # side would otherwise drop a function from the comparison with nothing said.
 # Lower it only when a shared function is removed on purpose.

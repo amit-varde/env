@@ -91,6 +91,12 @@ unset _env_module
 # Aliases last, so they can use everything above.
 [[ -f "$BU/alias" ]] && source "$BU/alias"
 
+# A pre-commit hook from before env stopped carrying env-scan looks for a file
+# that is gone and so passes every commit. Say so until it is rewritten.
+if grep -qs 'root/bin/env-scan' "$BU/.git/hooks/pre-commit"; then
+    warn "The pre-commit hook in $BU scans nothing now. Fix: $BU/setup-env.sh --only hooks"
+fi
+
 # Restore alias expansion to exactly the state it was in on entry. Keep this
 # last: everything above is inside the window opened near the top of this file.
 case "$_bu_alias_opt" in

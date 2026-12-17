@@ -2,11 +2,11 @@
 # File: env/identities.yaml
 # Description: The commit identities allowed to appear in this repo's history.
 # -----------------------------------------------------------------------------
-# Read by bin/env-scan-commits through lib/yaml-subset.bash with lists on. It
+# Read by env-scan-commits through lib/yaml-subset.bash with lists on. It
 # is PARSED, not sourced, so it cannot run commands.
 #
 # WHY THIS FILE EXISTS
-#   bin/env-scan reads file CONTENT and never looks at who authored a commit.
+#   env-scan reads file CONTENT and never looks at who authored a commit.
 #   That blind spot let an employer's name and work email address into this
 #   public repo's history through the author and committer fields, where no
 #   content scan could see them. This file closes it: a commit whose author or
@@ -35,7 +35,7 @@
 #   identity through, which is the failure this file exists to prevent.
 #
 # ADDING AN IDENTITY
-#   Add the line, then run: bin/env-scan-commits --range origin/main..HEAD
+#   Add the line, then run: env-scan-commits --range origin/main..HEAD
 #   Prefer a GitHub noreply address. An employer-issued address belongs in an
 #   employer's repo, never here.
 # -----------------------------------------------------------------------------
@@ -59,7 +59,7 @@ allow:
   # and deleting this line - stays open, if you would rather no personal domain
   # appeared in this repo's history at all.
   #
-  # The address still matches the generic "email" category of bin/env-scan, as
+  # The address still matches the generic "email" category of env-scan, as
   # any real address in a tracked file does, so the marker stays. It suppresses
   # that one category on this one line and nothing else.
   - '^Amit Varde <amit@bazinga-labs\.com>$'  # env-scan:ignore - a real address is the point of this line

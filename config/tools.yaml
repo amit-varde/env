@@ -1,0 +1,28 @@
+# -----------------------------------------------------------------------------
+# File: env/config/tools.yaml
+# Description: Where env's installers get the tools env does not carry itself
+# -----------------------------------------------------------------------------
+# Read through lib/gu.bash (gu_conf) with lib/yaml-subset.bash. It is PARSED,
+# not sourced, so it cannot run commands.
+#
+# gu is the git/GitHub command and the standalone shell tools (env-scan,
+# env-check, fu-open, run-py ...) from amit-varde/good-utils. Its Claude Code
+# skills come from the same repo, as a plugin.
+#
+# claude/settings.json names marketplace_url and plugin too, so a fresh machine
+# that only copies the settings still knows them. tests/test-install-gu.sh
+# fails when the two disagree.
+# -----------------------------------------------------------------------------
+gu:
+  # Homebrew formula, by its full name so the tap is added and trusted for it.
+  formula: amit-varde/tap/gu
+  # The installer for machines without Homebrew. It puts gu under ~/.local.
+  installer_url: https://github.com/amit-varde/good-utils/releases/latest/download/install.sh
+  # Claude Code plugin.
+  marketplace_name: gu
+  marketplace_url: https://github.com/amit-varde/good-utils.git
+  plugin: gu@gu
+  # Where CI gets env-scan from. A tag, so a change there cannot turn this
+  # repo's gate off without a pull request here.
+  repo_url: https://github.com/amit-varde/good-utils.git
+  ci_ref: v0.1.0

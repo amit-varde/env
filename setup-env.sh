@@ -16,7 +16,8 @@
 #              the original as the `upstream` remote, with pushing disabled
 #   hooks      Installs a git pre-commit hook that runs `env-scan --staged`, so a
 #              commit carrying a secret, an absolute home path or a term from
-#              .blocklist.local is refused before it exists
+#              .blocklist.local is refused before it exists. env-scan comes with
+#              gu (tools/install_gu.sh); without it the hook refuses every commit
 #   host       Creates .env.host (per-machine paths: WORK, DL, DOCS, EDITOR_APP)
 #   dotfiles   Installs the portable ~/.zshrc, ~/.bashrc and ~/.cshrc as copies
 #              (each sources its own ~/.<name>.local last, which is where

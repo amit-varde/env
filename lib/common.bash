@@ -454,8 +454,7 @@ link_to() {
 # outlive the checkout that made it: this repo's own flow works in
 # <repo>/.claude/worktrees/<name> (docs/worktree-flow.md) and `gu worktree
 # --cleanup` deletes those once their PR merges, which would leave every link into
-# one dangling. lib/main-checkout.bash is the one reader of that fact;
-# claude/skills/gu-common/lib.sh's wt_main() uses it too.
+# one dangling. lib/main-checkout.bash is the one reader of that fact.
 main_checkout() {
     local dir="$1" main
     main="$(main_checkout_path "$dir")"
@@ -467,17 +466,6 @@ main_checkout() {
         printf '%s' "$dir"
     else
         printf '%s' "$main"
-    fi
-}
-
-# claude_skill_kind DIR -> "skill" when DIR has a SKILL.md; "helper" when it is a
-# shared kit that skills call by path under ~/.claude/skills (gu-common: every
-# /gu-* skill runs ~/.claude/skills/gu-common/bin/gu and reads its CONVENTIONS.md),
-# marked by a CONVENTIONS.md or a bin/ folder; nothing for anything else (synced/
-# and other app folders). setup-env.sh links both kinds; env-doctor checks both.
-claude_skill_kind() {
-    if [ -f "$1/SKILL.md" ]; then echo skill
-    elif [ -f "$1/CONVENTIONS.md" ] || [ -d "$1/bin" ]; then echo helper
     fi
 }
 
@@ -942,7 +930,7 @@ env_wire_upstream() {
         git -C "$dir" remote add upstream "$url" || { warn "Could not add the upstream remote."; return 0; }
     fi
     git -C "$dir" remote set-url --push upstream no_push--send-changes-with-a-PR || return 0
-    ok "upstream = $(git -C "$dir" remote get-url upstream); pushing to it is disabled (use /gu-fork-sync)"
+    ok "upstream = $(git -C "$dir" remote get-url upstream); pushing to it is disabled (use /gu:fork-sync)"
 }
 
 # env_wire_upstream_logged DIR [OWNER/NAME]: env_wire_upstream, logging it when it adds the remote.
@@ -1018,7 +1006,16 @@ do_hooks() {
         ok "pre-commit hook already installed"
         return 0
     fi
-    if [ -e "$hook" ] || [ -L "$hook" ]; then
+    # A hook this step wrote (it says so on a line of its own) is updated by
+    # default, -y included: an older one looks for bin/env-scan, which env no
+    # longer has, and passes every commit. Anyone else's hook defaults to No.
+    if [ -f "$hook" ] && [ ! -L "$hook" ] \
+       && grep -qxF '# Installed by setup-env.sh (hooks step). Do not edit: it is rewritten.' "$hook"; then
+        confirm "$hook is an older version of env's hook. Update it (a backup is kept)?" Y || {
+            warn "Left the old hook at $hook: it may scan nothing. Fix: $ENV_DIR/setup-env.sh --only hooks"
+            return 0; }
+        backup "$hook"
+    elif [ -e "$hook" ] || [ -L "$hook" ]; then
         confirm "$hook exists. Replace it with the env-scan hook (a backup is kept)?" N || {
             ok "Left $hook alone. Run the scan by hand with: env-scan --staged"
             return 0; }
@@ -1032,7 +1029,23 @@ do_hooks() {
     printf '%s\n' "$want" > "$hook" && chmod 755 "$hook" \
         && { ok "Installed $hook"; setup_log "HOOKS installed $hook (env-scan --staged)"; }
     [ -f "$ENV_DIR/.blocklist.local" ] \
-        || info "No .blocklist.local yet, so your own terms are not checked. Start from blocklist.example."
+        || info "No .blocklist.local yet, so your own terms are not checked. See docs/privacy.md."
+    need_env_scan
+}
+
+# The hook runs the env-scan of the installed gu package and refuses every
+# commit without it, so say so now rather than at the next commit. Installs
+# only when someone at a terminal agrees: -y installs no tools.
+need_env_scan() {
+    # shellcheck source=gu.bash
+    . "$ENV_DIR/lib/gu.bash" || return 0
+    gu_present && return 0
+    if [ "$HAVE_TTY" -eq 1 ] && [ "$ASSUME_YES" -eq 0 ] \
+       && confirm "gu (which provides env-scan) is not installed, so commits in $ENV_DIR would be refused. Install it now?" Y; then
+        "$ENV_DIR/tools/install.sh" --tool gu -y || warn "Installing gu failed (see above). Fix: env-install gu"
+        return 0
+    fi
+    warn "gu is not installed, so the pre-commit hook will refuse commits in this repo. Fix: env-install gu"
 }
 
 # The pre-commit hook's text. A function so do_hooks can compare what is on
@@ -1045,11 +1058,23 @@ hook_body() {
 # Refuses a commit whose staged content holds a private key, a token, an
 # absolute home path, an email address, or a term from .blocklist.local.
 # This repo is public; this hook is what keeps a local-only name out of it.
+# The scanner is env-scan from the installed gu package. Without it the commit
+# is refused: a gate that passes what it did not look at is no gate.
 #
 # Bypass for one commit (think first):  git commit --no-verify
-root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
-[ -f "$root/bin/env-scan" ] || exit 0
-exec env BU="$root" bash "$root/bin/env-scan" --staged
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 1
+if [ -n "${GU_BIN_DIR:-}" ]; then
+    set -- "$GU_BIN_DIR"
+else
+    set -- /opt/homebrew/bin /usr/local/bin /home/linuxbrew/.linuxbrew/bin "$HOME/.local/bin"  # env-scan:ignore - Homebrew's own install path, not a user's home
+    found="$(command -v env-scan 2>/dev/null)" && set -- "$@" "$(dirname "$found")"
+fi
+for dir in "$@"; do
+    [ -x "$dir/env-scan" ] && exec "$dir/env-scan" --repo "$root" --staged
+done
+echo "pre-commit: env-scan is not installed, so nothing was scanned and the commit is refused." >&2
+echo "Install it with: env-install gu     (to skip once: git commit --no-verify)" >&2
+exit 1
 HOOK
 }
 
@@ -1325,13 +1350,27 @@ claude_optional_rule() {
     fi
 }
 
+# remove_retired_skill_links SKILLS_DIR REPO_SKILLS: remove the links in
+# SKILLS_DIR to skills this repo no longer has (the gu-* skills, now the gu
+# plugin). Only a dangling link into REPO_SKILLS goes: it was made by this
+# script and there is nothing left behind it. Everything else is yours.
+remove_retired_skill_links() {
+    local l target
+    for l in "$1"/*; do
+        [ -L "$l" ] && [ ! -e "$l" ] || continue
+        target="$(readlink "$l")"
+        case "$target" in "$2"/*) ;; *) continue ;; esac
+        rm -f "$l" && { ok "Removed $l (the repo no longer has that skill)"; setup_log "UNLINK $l -> $target (retired)"; }
+    done
+}
+
 do_claude() {
     step "Claude Code settings and skills"
     need_checkout || return 0
     # Skills live in the repo's claude/skills/. When ~/.claude is a symlink to the
     # repo's claude/ folder (the normal setup), settings and skills are already in
-    # place. Otherwise link settings.json, each skill and each helper kit (gu-common)
-    # individually.
+    # place. Otherwise link settings.json and each skill individually. The gu
+    # skills are not here: they come from the gu plugin (tools/install_gu.sh).
     local CLAUDE_HOME="$HOME/.claude" skill CH_PHYS
     CH_PHYS="$(cd "$CLAUDE_HOME" 2>/dev/null && pwd -P)"
     if [ -L "$CLAUDE_HOME" ] && [ -n "$CH_PHYS" ] && [ "$CH_PHYS" = "$(cd "$ENV_LINK_DIR/claude" 2>/dev/null && pwd -P)" ]; then
@@ -1356,10 +1395,11 @@ do_claude() {
         fi
         # Walked in ENV_LINK_DIR, not this checkout: a link to a skill that exists
         # only in this worktree would dangle the moment the worktree goes.
+        remove_retired_skill_links "$CLAUDE_HOME/skills" "$ENV_LINK_DIR/claude/skills"
         for skill in "$ENV_LINK_DIR"/claude/skills/*/; do
             skill="${skill%/}"
-            # Skills and the helper kits they call (gu-common); skips synced/ and other app folders
-            [ -n "$(claude_skill_kind "$skill")" ] || continue
+            # Only folders that are skills; skips synced/ and other app folders
+            [ -f "$skill/SKILL.md" ] || continue
             # Backups go outside skills/: Claude would load <name>.bak-* as a skill.
             link_to "$skill" "$CLAUDE_HOME/skills/$(basename "$skill")" "$CLAUDE_HOME/skills-backup"
         done

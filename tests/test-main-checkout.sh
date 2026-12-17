@@ -4,7 +4,7 @@
 # Description: one answer to "is this the main checkout?"
 # -----------------------------------------------------------------------------
 # A link into any linked worktree is temporary, including one whose path does
-# not contain .claude/worktrees. env-doctor, main_checkout and wt_main share
+# not contain .claude/worktrees. env-doctor and main_checkout share
 # lib/main-checkout.bash.
 #
 # Usage: tests/test-main-checkout.sh
@@ -48,7 +48,7 @@ mkdir -p "$T/main/.claude/worktrees"
 git -C "$T/main" worktree add -q "$T/main/.claude/worktrees/gone" -b gone
 git -C "$T/main" worktree remove --force "$T/main/.claude/worktrees/gone"
 check "a removed .claude/worktrees path is still linked" \
-    'path_is_linked_worktree "$T/main/.claude/worktrees/gone/claude/skills/gu-common"'
+    'path_is_linked_worktree "$T/main/.claude/worktrees/gone/claude/skills/env-ssh"'
 
 # common.bash keeps the caller's spelling when DIR is already the main checkout.
 # shellcheck source=../lib/common.bash
@@ -58,7 +58,6 @@ check "main_checkout keeps the caller's spelling" '[ "$spelled" = "$T/main" ]' "
 
 check "env-doctor asks the module" "grep -q path_is_linked_worktree '$REPO/bin/env-doctor'"
 check "env-doctor does not match a path fragment" "! grep -q '.claude/worktrees/\\*' '$REPO/bin/env-doctor'"
-check "wt_main uses the module" "grep -q main_checkout_path '$REPO/claude/skills/gu-common/lib.sh'"
 
 if [ "$fail" -eq 0 ]; then echo "$pass checks passed"; exit 0; fi
 echo "$fail failed, $pass passed"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env/tests/check-common-drift.sh
-# Description: Fail when lib/common.bash drifts from the copy in good-utils
+# Description: Fail when env's copies drift from the ones in good-utils
 # -----------------------------------------------------------------------------
 # good-utils ships a trimmed copy of lib/common.bash that holds a subset of its
 # functions. This compares every function that is in both files, as text: the
@@ -9,6 +9,9 @@
 # inside it included. Comments above a function and code outside functions are
 # not compared. Neither file is sourced to be compared, so nothing fetched from
 # good-utils is ever run.
+#
+# The files listed under whole_files are copies with nothing of env's own in
+# them, so they are compared byte for byte.
 #
 # Settings are in tests/common-drift.yaml: where good-utils is, which functions
 # may differ on purpose, and how many functions must be in both files.
@@ -23,8 +26,8 @@
 # Usage: tests/check-common-drift.sh                          # clone and compare
 #        GOOD_UTILS_DIR=../good-utils tests/check-common-drift.sh
 # Exit:  0 in step
-#        1 a shared function differs, an allow_differ entry is stale, or fewer
-#          than min_shared functions are in both files
+#        1 a shared function or whole file differs, an allow_differ entry is
+#          stale, or fewer than min_shared functions are in both files
 #        2 it could not compare: bad settings, no good-utils copy, or a file it
 #          cannot split into functions
 #
@@ -59,7 +62,7 @@ flat="$(yaml_subset_parse "$CONF" 1)" || cannot "$CONF is not readable as settin
 # A mistyped key must not be read as an absent one.
 while IFS=$'\t' read -r key _; do
     case "$key" in
-        upstream.repo_url|upstream.ref|upstream.file|'allow_differ[]'|min_shared) ;;
+        upstream.repo_url|upstream.ref|upstream.file|'allow_differ[]'|'whole_files[]'|min_shared) ;;
         *) cannot "$CONF: unknown key '$key'" ;;
     esac
 done <<< "$flat"
@@ -85,12 +88,14 @@ trap 'rm -rf "$T"' EXIT
 # ---- The two files ----------------------------------------------------------
 ours="$REPO/lib/common.bash"
 if [ -n "${GOOD_UTILS_DIR:-}" ]; then
+    their_root="$GOOD_UTILS_DIR"
     theirs="$GOOD_UTILS_DIR/$file"
     [ -f "$theirs" ] || cannot "no good-utils checkout at GOOD_UTILS_DIR=$GOOD_UTILS_DIR (no $file there)"
     echo "good-utils: the checkout at $GOOD_UTILS_DIR"
 else
     GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --branch "$ref" "$repo_url" "$T/good-utils" \
         || cannot "could not clone $repo_url at $ref. Re-run with a network, or set GOOD_UTILS_DIR to a checkout of it."
+    their_root="$T/good-utils"
     theirs="$T/good-utils/$file"
     [ -f "$theirs" ] || cannot "$repo_url at $ref has no $file"
     echo "good-utils: $repo_url at $ref, commit $(git -C "$T/good-utils" rev-parse --short HEAD)"
@@ -174,12 +179,23 @@ done
 
 LC_ALL=C comm -13 "$T/ours.names" "$T/theirs.names" | sed 's/^/note     only in good-utils, not compared: /'
 
+for whole in $(conf_get 'whole_files[]'); do
+    [ -f "$REPO/$whole" ]       || cannot "$CONF: whole_files names $whole, which env does not have"
+    [ -f "$their_root/$whole" ] || cannot "good-utils has no $whole"
+    if cmp -s "$REPO/$whole" "$their_root/$whole"; then
+        echo "same     $whole"
+    else
+        echo "DRIFT    $whole differs (< env, > good-utils):"
+        diff "$REPO/$whole" "$their_root/$whole" | sed 's/^/           /'; rc=1
+    fi
+done
+
 if [ "$count" -lt "$min_shared" ]; then
     echo "MISSING  $count function(s) are in both files; min_shared is $min_shared"; rc=1
 fi
 
 if [ "$rc" -eq 0 ]; then
-    echo "lib/common.bash is in step with good-utils ($count shared functions)"
+    echo "env is in step with good-utils ($count shared functions)"
 else
     echo "See 'Failure modes and recovery' at the top of tests/check-common-drift.sh."
 fi

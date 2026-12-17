@@ -65,9 +65,7 @@ your rc file, and the git-ignored host files those links lead to
 (`ssh/config.d/local.conf`, the decrypted `*.conf`) -- names the repo's **main**
 worktree instead. A link into `<repo>/.claude/worktrees/<name>` would die with that
 worktree, and `gu worktree --cleanup` deletes those as soon as their PR merges
-([worktree flow](worktree-flow.md)); `gu-common` breaks first, since every `/gu-*`
-skill runs `~/.claude/skills/gu-common/bin/gu` by absolute path. A run from a
-worktree says so, and `env-doctor` FAILs on a machine that already has such links.
+([worktree flow](worktree-flow.md)). A run from a worktree says so, and `env-doctor` FAILs on a machine that already has such links.
 Only `~/.claude` as a symlink you made yourself is left for you to re-point: it
 holds everything else you keep there.
 
@@ -89,12 +87,12 @@ holds everything else you keep there.
 |---|---|
 | Prerequisites (`prereqs`) | Checks `git`, `curl`, `gh`, `sqlite3`; offers to install them (brew / apt / dnf / yum / pacman; `gh` from its release tarball on Linux) |
 | Repo (`repo`) | Clones via `gh` (logs in if needed), or pulls an existing clone. In a clone of a fork it adds the original as the `upstream` remote, with pushing disabled |
-| Pre-commit scan (`hooks`) | Installs a git pre-commit hook that runs `env-scan --staged`, so a commit carrying a secret, an absolute home path or a term from `.blocklist.local` is refused ([Privacy](privacy.md#the-two-gates)) |
+| Pre-commit scan (`hooks`) | Installs a git pre-commit hook that runs `env-scan --staged`, so a commit carrying a secret, an absolute home path or a term from `.blocklist.local` is refused. `env-scan` comes with gu: without it the hook refuses every commit, and this step offers to install it ([Privacy](privacy.md#the-two-gates)) |
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
 | Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies, never links, since the next step appends to `~/.zshrc`. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): links `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
 | SSH (`ssh`) | Links `~/.ssh/config` to `ssh/config` and `~/.ssh/config.d` to `ssh/config.d`; writes your user/key to `ssh/config.d/local.conf` (git-ignored); links `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` to its git-ignored plaintext, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
-| Claude Code (`claude`) | Links `claude/settings.json`, every skill in `claude/skills/` and the `gu-common` helper they share into `~/.claude` (or uses a `~/.claude` → `claude/` symlink). Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
+| Claude Code (`claude`) | Links `claude/settings.json` and every skill in `claude/skills/` into `~/.claude` (or uses a `~/.claude` → `claude/` symlink). Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
 | Cursor (`cursor`) | Runs `cursor-sync apply` (settings link, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
 | Tools (`tools`) | Pick from a numbered menu: `m` missing, `u` update installed, `a` reinstall all, `0` none, or tools by number or name. Or pass `--tools` with `--tools-mode`. Nothing changes unless you choose it ([details](#tools)) |
 | Desktop shortcuts (`shortcuts`) | Optional (default no): runs `create-work-shortcuts` ([details](#desktop-shortcuts)) |
@@ -187,8 +185,9 @@ prints just the problems).
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request,
 in three jobs.
 
-**scan** (Ubuntu) runs `bin/env-scan` over the whole tree, then
-`bin/env-scan-commits` over the commits the push or pull request adds. Because
+**scan** (Ubuntu) clones good-utils at the tag in `config/tools.yaml`
+(`scripts/fetch-gu.sh`), then runs its `env-scan` over the whole tree and its
+`env-scan-commits` over the commits the push or pull request adds. Because
 this repo is public, this is the job that matters most: it is what still catches
 a secret or an internal name committed with `git commit --no-verify`. Your own
 blocklist terms are git-ignored and so invisible to CI unless you add them as a
@@ -207,8 +206,7 @@ a base commit that is not in the clone cannot be resolved. See
 
 **lint** (Ubuntu) parses every tracked shell file with `bash -n`, then runs
 `shellcheck --severity=error` over that same list — not over a list of
-directories. `scripts/shell-files.sh --lint` is that gate. CI and
-`create_release.sh` both call it, so the flags cannot drift, and there is no
+directories. `scripts/shell-files.sh --lint` is that gate, and there is no
 list to update when a shell file is added. Run it with no arguments to see
 what CI will check:
 
@@ -249,19 +247,20 @@ shellcheck`, then:
 - `tests/check-common-drift.sh` — every function that is both in
   `lib/common.bash` and in the trimmed copy that
   [good-utils](https://github.com/amit-varde/good-utils) ships must be
-  identical. `tests/common-drift.yaml` holds where that copy is, which functions
-  may differ on purpose and how many must be shared. It clones good-utils (public,
-  no token), so this one test uses the network, and a change to good-utils `main`
-  can turn env's build red. To compare with a checkout instead, or with no
-  network: `GOOD_UTILS_DIR=<path> tests/check-common-drift.sh`
+  identical, and the libraries env copies whole (`term-colors`, `main-checkout`,
+  `yaml-subset`) must not differ at all. `tests/common-drift.yaml` holds where
+  good-utils is, which functions may differ on purpose and how many must be
+  shared. It clones good-utils (public, no token), so this one test uses the
+  network, and a change to good-utils `main` can turn env's build red. To compare
+  with a checkout instead, or with no network:
+  `GOOD_UTILS_DIR=<path> tests/check-common-drift.sh`
 - `tests/test-check-common-drift.sh` — where the check above gets good-utils
   from, against a local stand-in, with no network
-- `tests/test-shell-files.sh` — the guard on the lint gate. CI and
-  `create_release.sh` both call `scripts/shell-files.sh --lint`, so a file it
-  stops naming stops being linted and nothing goes red. This checks that the files that used to
-  fall between the two steps are named, that each documented exclusion is not,
-  that no tracked file carrying a `bash` or `sh` shebang is left out, and that
-  the one `#!/bin/sh` script is reported as `sh` rather than checked as bash
+- `tests/test-shell-files.sh` — the guard on the lint gate. CI calls
+  `scripts/shell-files.sh --lint`, so a file it stops naming stops being linted
+  and nothing goes red. This checks that the files that used to fall between the
+  two steps are named, that each documented exclusion is not, and that no tracked
+  file carrying a `bash` or `sh` shebang is left out
 - `tests/test-prompt.sh` — the prompt's colour escapes. An unguarded escape in
   `PS1` does not fail: the shell starts, then mis-counts the cursor column, and
   the first command line long enough to wrap overwrites itself, with nothing on
@@ -274,28 +273,19 @@ shellcheck`, then:
   guards rather than printing them. It also checks that a bad colour name in
   `.env.host` leaves a usable prompt and prints nothing, and that
   `bin/env-prompt` validates before it writes
-- `tests/test-env-scan-commits.sh` — `bin/env-scan-commits`, the gate on
-  commit author and committer identities. Checks that it fails closed on an
-  unreadable allow list and never prints the address it is keeping out
 - `tests/test-yaml-subset.sh` — `lib/yaml-subset.bash`, the one yaml parser
-  here, reads its two subsets exactly and refuses every line outside them. The
-  lists-off half is a regression guard: extracting the parser out of
-  `lib/release-conf.bash` must not have widened `release.yaml`'s subset by
-  accident, so a list, a third nesting level and an indented valueless key are
-  all still checked as refusals. The real `gh/*.yaml` are parsed too, as is
-  the rule that no ruleset ships with a bypass actor
-- `tests/test-gh-ruleset.sh` — `tools/gh_ruleset.sh` edits the protection of a
-  repo, so what it *sends* is what is checked: the JSON parsed back field by
-  field (including a regex carrying backslashes and quotes, which is where
-  hand-built JSON breaks), `POST` to create against `PUT` to the existing id,
-  nothing at all under `--dry-run`, and a config with a mistyped rule key
-  refused rather than applied half way. `gh` is a fake on `PATH`
-- `tests/test-gh-pr-template.sh` — `tools/gh_pr_template.sh` writes into
-  another repo, commits and pushes, so every refusal is checked twice: that it
-  says no, and that the repo did not change. Origin is a local bare repo, so
-  the push is real without the network. GitHub fills a template in
-  automatically from `.github/pull_request_template.md` and nowhere else, so
-  the paths are checked as closely as the content
+  here, reads its subset exactly, with and without lists, and refuses every line
+  outside it. env's own settings files are parsed too
+- `tests/test-ruleset.sh` — `gh/branchset_rules.yaml`, read from the payload the
+  package's `gh_ruleset.sh` would send: the trunk takes changes through pull
+  requests, every required status check is a real `ci.yml` job, no ruleset has a
+  bypass actor or targets pushes, and the commented naming patterns still accept
+  and refuse the names they should
+- `tests/test-install-gu.sh` — `tools/install_gu.sh` with a fake `brew`,
+  `claude` and `curl`: install, re-run, update, a half-done install, no
+  `claude`, and `claude/settings.json` agreeing with `config/tools.yaml`
+- `tests/test-pre-commit-hook.sh` — the hook refuses a fake AWS key and a
+  blocklisted term, and refuses every commit when `env-scan` is missing
 - `tests/test-install-aihero-scripts.sh` — `tools/install_aihero_scripts.sh`
   installs, updates, reinstalls and uninstalls five AI Hero skills in a
   target repo. A fake `npx` records the command, so nothing is downloaded.
@@ -323,34 +313,6 @@ shellcheck`, then:
   all 64 function names it defines are already aliases. It also parses every
   file a login sources with *both* `bash -n` and `zsh -n`, since neither parser
   rejects everything the other does
-- `tests/test-gu-worktree.sh` — `gu worktree` add/list/remove/prune and the lock
-  hook in linked worktrees, against a throwaway repo
-- `tests/test-gu-fork.sh` — `gu fork` wire, status, pull, land, send and take
-  against a throwaway original and fork
-- `tests/test-gu-br.sh` — `gu br` list, switch, create and delete against a
-  throwaway repo and a local bare origin: that `gu branches` still prints exactly
-  what `gu br list` does, and that every refusal (locked, mid-rebase, a branch a
-  worktree holds, unmerged, protected, an open PR) changes nothing
-- `tests/test-gu-push.sh` — `gu push` and `bin/gu-push` against a throwaway repo,
-  a local bare origin and a second clone that stands in for someone else: a real
-  commit and first push, that an untracked file is never committed unless named,
-  the push-only path for a commit that is already made, a fast-forward when the
-  branch is behind, a rebase when it has diverged, and every refusal checked
-  twice (the default branch, no message, a locked repo, mid-cherry-pick, a secret
-  in the diff, a README gap, an unpushed submodule, `--all-repos`) — that it says
-  so, and that neither the repo nor the origin moved
-- `tests/test-gu-submodule-sync.sh` — submodule depth of `gu update --ff` against
-  three repos deep (top → sub → nested) with `file://` origins: depth `0` (the
-  default) touches none, `1` the repo's own, `-1` every level, each spelling of
-  the flag carries the number, a bad depth is refused, and a dirty submodule is
-  left untouched at any depth
-- `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step links every
-  skill and the `gu-common` helper kit into `~/.claude/skills`, moves a replaced
-  folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`
-  flags an unlinked helper kit or a leftover `*.bak-*`. Its second half builds a
-  repo from the working tree with a linked worktree of its own and runs the step
-  from inside it: the links must name the main checkout and still work after the
-  worktree is removed, and `env-doctor` must FAIL on one that does not
 - `tests/test-backup-names.sh` — two backups of one file in the same second get
   `.bak-<timestamp>` and `.bak-<timestamp>-1`, so the second never overwrites
   the first (`backup()` and `link_to()` in `lib/common.bash`)
@@ -369,40 +331,8 @@ shellcheck`, then:
 - `tests/test-doctor-repo-kind.sh` — `env-doctor` reports a clone, a submodule
   (whose `.git` is a file) and a plain copy correctly, and does not take a copy
   inside another repo for a clone
-- `tests/test-release-conf.sh` — `lib/release-conf.bash` reads the
-  `release.yaml` subset exactly, and every line outside it (a tab indent, a
-  list, a duplicate key, an anchor, an empty value) is **refused** rather than
-  skipped. This repo ships no yaml parser, so the subset is the contract
-- `tests/test-create-release.sh` — `create_release.sh` against a local bare
-  origin and a fake `gh`: every gate refuses what it should and changes
-  nothing, the version and the grouped notes come out of what merged, the CI
-  gate binds the exact commit (green for a *different* commit is refused), `-y`
-  stops before the push without `--allow-push`, and a re-run after a
-  half-finished release creates only the missing piece
-- `tests/test-release-notes.sh` — `gu release` and `create_release.sh`
-  both source `release-notes.bash`, so the bump, the grouping, the first
-  version and the tag prefix are one answer, and neither caller still carries
-  a private copy of the notes
-- `tests/test-gu-release.sh` — the advisory `WARN` lines of `gu release`
-  against throwaway repos and a local bare origin, each checked both firing
-  and silent: `default-branch` (a `feature/*` default, `--target main` with a
-  `feature/*` `origin/HEAD`, a `develop` target, `master` as good as `main`)
-  `no-ci` (a `.yml` or `.yaml` workflow on `origin/<target>`, not one only
-  in the working tree), and the version files: each kind read from its own
-  section (`[project]`, `[package]`, the first `"version"`, `__version__`),
-  `version-mismatch` when they disagree, and `version-not-bumped` until a
-  pushed bump says the suggested version
-- `tests/test-release-tag.sh` — `create_release.sh` and `pin-env-repo.sh`
-  share the annotated-tag peel and the X.Y.Z filter
-- `tests/test-update-plan.sh` — the update plan decides the submodule depth
-  for an FF or DEFAULT row, and a submodule path may contain a space
-- `tests/test-main-checkout.sh` — setup, `gu` and `env-doctor` share one
-  answer for whether a path is the main checkout
-- `tests/test-pin-env-repo.sh` — `bin/pin-env-repo.sh` add/status/list/move and
-  the `verify` audit, against a bare origin with two annotated releases and one
-  lightweight tag: a pin moved off a release, a forged gitlink and a
-  lightweight tag all FAIL, `verify` still works with the submodule
-  uninitialized, and `move` refuses to strand a dirty or unpushed submodule
+- `tests/test-main-checkout.sh` — setup and `env-doctor` share one answer for
+  whether a path is the main checkout
 - `tests/test-bootstrap.sh` — `bootstrap.sh`'s prompts through a pseudo-terminal
   against a local bare repo and a fake `gh` (needs `expect`)
 - `tests/test-create-cursor-shortcut.sh` — macOS only
@@ -411,9 +341,10 @@ shellcheck`, then:
   no-op rather than a second set of changes. `repo` is skipped because the
   checkout already is the repo, and `tools` because it would install Homebrew
   and friends onto the runner
-- a check that the pre-commit hook still refuses a commit carrying a fake AWS
-  key or a blocklisted term, in a throwaway repo, so a change that quietly
-  disables the hook fails the build
+
+The tests that need the scanners or the ruleset tool use the installed gu
+package. Without one, point `GU_BIN_DIR` at a checkout, as CI does:
+`GU_BIN_DIR="$(scripts/fetch-gu.sh <folder>)"`.
 
 `tests/test-alias.sh` and `tests/test-env-load.sh` need `zsh`, which the
 workflow installs on the Linux runner (macOS has it as the default shell). Both
@@ -590,15 +521,32 @@ python` when you want the same stack as the rest of the tools.
 | `gh` | brew | official release tarball in `~/.local/share/gh`, linked from `~/.local/bin` (no root) |
 | `shellcheck` | brew | package manager (root); `ShellCheck` on Fedora/EPEL. The linter the [CI](#ci) gate runs |
 | `claude` | brew cask | Anthropic's installer script, under `~/.local` |
+| `gu` | Homebrew formula `amit-varde/tap/gu`, plus the Claude Code plugin `gu@gu` | the same with brew; without it the package's installer, under `~/.local`, plus the plugin |
 | `macvim`, `docker`, `iterm2`, `cursor`, `vscode` | brew casks | skipped; it prints where to get it |
+
+#### gu
+
+`tools/install_gu.sh` installs [good-utils](https://github.com/amit-varde/good-utils):
+the `gu` command and the shell tools, and the Claude Code plugin with the `/gu:*`
+skills. What it installs from is in `config/tools.yaml`.
+
+- **Present means both halves.** `env-toolcheck.sh` and the menu count `gu` as
+  installed only when the package and, where `claude` exists, the plugin are
+  there. A stray `env-scan` elsewhere on `PATH` does not count.
+- **A copy from the package's installer stays with it**, even on a machine that
+  has brew, so two copies never shadow each other.
+- **Failure and recovery.** The two halves are independent. A run that fails or
+  is killed part way is run again and installs only what is missing. Without
+  `claude` the plugin is skipped with a message: install claude, then
+  `env-install gu`.
 
 #### `git` on macOS
 
 `/usr/bin/git` on macOS is a stub from the Xcode Command Line Tools. It exists
 on a machine with no git, and after an Xcode update it refuses to run
 (an `xcrun` error or a licence message) until the tools are reinstalled or
-the licence is accepted. A script that calls `git` then fails halfway, which is
-how `create_release.sh` broke. `tools/install_git.sh` installs Homebrew's git
+the licence is accepted. A script that calls `git` then fails halfway.
+`tools/install_git.sh` installs Homebrew's git
 instead, so git no longer depends on Xcode:
 
 ```bash
@@ -631,14 +579,7 @@ installer prints the exact command to give an admin and moves on. Add a tool by
 dropping in `tools/install_<name>.sh` and appending its name to `INSTALL_ORDER`
 in `tools/lib.sh`.
 
-`tools/` also holds `gh_ruleset.sh` and `gh_pr_template.sh`, which install
-nothing on this machine: they apply branch protection rulesets and pull request
-templates to a GitHub repo from the config in `gh/`. They are deliberately
-**not** named `install_<name>.sh` and are **not** in `INSTALL_ORDER`, so
-`tools/install.sh` neither lists nor runs them. See
-[GitHub repo settings](github.md).
-
-`tools/install_aihero_scripts.sh` is the same kind of script. It installs five
+`tools/install_aihero_scripts.sh` is not a tool installer. It installs five
 AI Hero skills (`improve-codebase-architecture`, `diagnosing-bugs`, `triage`,
 `wizard`, `implement-spec`) from `mattpocock/skills` into a git repo, as
 project files under `.agents/skills/` and `skills-lock.json`. It needs Node.js
@@ -688,7 +629,9 @@ create-work-shortcuts --prune      # drop shortcuts whose directory is gone
 
 ## Releasing
 
-Cutting a release of this repo, and pinning one from another repo, are in
-[Releases](release.md). Cutting a release opens one pull request that updates
-`CHANGELOG.md`, merges it once the checks are green, and tags that commit.
-The tag is what another repo pins.
+1. Add the entry to `CHANGELOG.md` in a pull request. Nothing writes it for you;
+   a change that breaks a machine or a consumer goes under **Breaking**.
+2. Once it is on `main`, run `/gu:release` in Claude Code. It suggests the
+   version, drafts the notes from what merged, then tags and publishes.
+
+The tag is what another repo pins as a git submodule; `gu pins` audits that pin.

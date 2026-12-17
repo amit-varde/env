@@ -6,10 +6,9 @@
 # CI's lint job has two gates -- `bash -n` and `shellcheck` -- and they have to
 # agree on what they are gating. They did not. The `bash -n` step worked out
 # for itself what a shell file is; the shellcheck step walked a hand-maintained
-# list of directories. Three tracked files fell down the gap between them and
-# were parsed but never linted: `alias`, `.ssh/perms.sh` and
-# `claude/skills/gu-common/hooks/guard-hook.sh`. Both steps now ask this
-# script, so a shell file added anywhere is linted with no list to update.
+# list of directories. Tracked files fell down the gap between them and were
+# parsed but never linted, `alias` and `.ssh/perms.sh` among them. Both steps
+# now ask this script, so a shell file added anywhere is linted with no list to update.
 #
 # A tracked file is a shell file when it says so itself, in one of three ways:
 #
@@ -29,8 +28,7 @@
 #   -z          the same records NUL-separated, for `read -r -d ''` in CI
 #   --lint      run the lint gate over that list: bash -n, then the
 #               error-severity external-sources check in the file's dialect.
-#               CI and create_release.sh both call this, so those flags live
-#               here and nowhere else. Exit 1 when the checker is missing,
+#               CI calls this, so those flags live here and nowhere else. Exit 1 when the checker is missing,
 #               when fewer than 50 files are found, or when a file fails.
 #
 # A record is the dialect, one space, then the path. Paths come from
@@ -142,8 +140,8 @@ cd "$ROOT" || exit 1
 
 # list_files -> every file of the repo, NUL-separated. The tracked files, from
 # git. SHELL_FILES_NO_GIT=1 lists the whole directory instead, for a tree that
-# has no .git: the downloaded copy of a commit that create_release.sh's gh
-# backend lints. Nothing else sets it, so a repo is still read from git.
+# has no .git: a release gate that lints a downloaded copy of a commit. Nothing
+# in this repo sets it, so a repo is still read from git.
 list_files() {
     if [ "${SHELL_FILES_NO_GIT:-0}" = 1 ]; then
         find . -type f -not -path './.git/*' -print0 | while IFS= read -r -d '' f; do printf '%s\0' "${f#./}"; done

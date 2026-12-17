@@ -4,8 +4,8 @@
 # Description: tests/check-common-drift.sh finds a good-utils to compare with
 #              on its own, and still says so when it cannot.
 # -----------------------------------------------------------------------------
-# `create_release.sh --local-tests` runs every test with whatever environment
-# the developer has, which has neither CI nor GOOD_UTILS_DIR in it. A check
+# A release gate runs every test with whatever environment the developer has,
+# which has neither CI nor GOOD_UTILS_DIR in it. A check
 # that needs one of them refused the release for no fault in the repo.
 #
 # The copy under test is put in a fixture repo whose common-drift.yaml names a
@@ -53,6 +53,9 @@ cp -R "$REPO/lib" "$ENVFIX/lib"
 cp "$REPO/tests/check-common-drift.sh" "$ENVFIX/tests/"
 printf '\ndrift_probe() {\n    echo probe-one\n}\n' >> "$ENVFIX/lib/common.bash"
 cp "$ENVFIX/lib/common.bash" "$UPSTREAM/lib/common.bash"
+# The whole-file copy: present on both sides and the same, until a test says not.
+cp "$ENVFIX/lib/term-colors.bash" "$UPSTREAM/lib/term-colors.bash"
+cp "$ENVFIX/lib/term-colors.bash" "$LOCAL/lib/term-colors.bash"
 sed 's/echo probe-one/echo probe-two/' "$ENVFIX/lib/common.bash" > "$LOCAL/lib/common.bash"
 (
   cd "$UPSTREAM" || exit 1
@@ -62,7 +65,7 @@ sed 's/echo probe-one/echo probe-two/' "$ENVFIX/lib/common.bash" > "$LOCAL/lib/c
 
 # conf URL: the fixture's settings, with good-utils at URL.
 conf() {
-  printf 'upstream:\n  repo_url: "%s"\n  ref: main\n  file: lib/common.bash\nmin_shared: 1\n' "$1" \
+  printf 'upstream:\n  repo_url: "%s"\n  ref: main\n  file: lib/common.bash\nwhole_files:\n  - lib/term-colors.bash\nmin_shared: 1\n' "$1" \
       > "$ENVFIX/tests/common-drift.yaml"
 }
 # run [VAR=VALUE...]: the check, with neither CI nor GOOD_UTILS_DIR inherited.
@@ -85,6 +88,13 @@ check "the checkout is compared, drift and all" \
 out="$(run GOOD_UTILS_DIR="$T/no-such-dir")"; rc=$?
 check "a GOOD_UTILS_DIR with no copy is exit 2, not a clone" \
       '[ "$rc" -eq 2 ] && contains "$out" "no good-utils checkout at GOOD_UTILS_DIR"'
+
+echo "a whole-file copy that drifted"
+cp "$ENVFIX/lib/common.bash" "$LOCAL/lib/common.bash"
+echo '# only here' >> "$LOCAL/lib/term-colors.bash"
+out="$(run GOOD_UTILS_DIR="$LOCAL")"; rc=$?
+check "one extra line is drift" \
+      '[ "$rc" -eq 1 ] && contains "$out" "DRIFT    lib/term-colors.bash"'
 
 echo "no copy to be had"
 out="$(run)"; rc=$?

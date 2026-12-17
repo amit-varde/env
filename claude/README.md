@@ -7,7 +7,8 @@
   (permission baseline, sandbox, and Code Mode on by default; see
   [Claude Code](../docs/claude-code.md)). Opt out per machine with
   `settings.local.json.example`.
-- `skills/` -> each folder holding a `SKILL.md` is linked into `~/.claude/skills/`
+- `skills/` -> each folder holding a `SKILL.md` is linked into `~/.claude/skills/`. The git and
+  GitHub skills are not here: they come with the `gu` plugin, which `settings.json` enables
   (see [Claude Code skills](../docs/claude-skills.md)).
 - `rules-available/model-routing.md` -> `~/.claude/rules/model-routing.md`, but only if you say
   yes (default no). Claude Code auto-loads every `.md` under `~/.claude/rules/`, so the link is

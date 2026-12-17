@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+- `gu`, its skills and the shell tools are no longer part of env; they come from
+  [good-utils](https://github.com/amit-varde/good-utils). Removed: `bin/gu`,
+  `bin/gu-push`, `bin/gu-update`, `claude/skills/gu-*`, the `gu-*` aliases (the
+  `wt*` ones stay), `env-check`, `env-check-path`, `env-scan`, `env-scan-commits`,
+  `fname`, `fu-open`, `fu-split-file`, `fu-dos2unix`, `pydev`,
+  `pypi-setup-project`, `pypi-validate-project`, `run-cmd`, `run-make`, `run-py`,
+  `lib/scan-patterns.bash` and `blocklist.example`. The skills are now
+  `/gu:<name>` (`/gu:status`, `/gu:push` ...).
+- Release and GitHub settings tooling is removed: `create_release.sh`,
+  `release.yaml`, `bin/pin-env-repo.sh`, `tools/gh_ruleset.sh`,
+  `tools/gh_pr_template.sh`, `lib/gh-conf.bash`, `lib/release-*.bash`, the pull
+  request templates and `scripts/scan.sh`. Use `/gu:release`, `gu pins` and the
+  scripts in the gu package. env keeps `gh/branchset_rules.yaml`.
+- A repo that keeps env as a submodule and uses any of those files must take
+  them from good-utils before it moves its pin past this release.
+- `fu-open` from good-utils has no Cursor default: with `EDITOR_APP=Cursor.app`
+  it opens through `open -a`, not through `cursor-ide`.
+
+**After pulling, on each machine:**
+
+```bash
+./setup-env.sh --only tools --tools gu
+./setup-env.sh --only hooks,claude
+```
+
+The hook installed before this release looks for `bin/env-scan`, which is gone,
+so it lets every commit through until the `hooks` step has rewritten it. The
+step recognises env's own old hook and updates it, `-y` included; a hook you
+wrote yourself is left alone.
+
+### Features
+- `env-install gu` installs the Homebrew formula `amit-varde/tap/gu` and the
+  Claude Code plugin `gu@gu`; `claude/settings.json` names the marketplace.
+  Settings are in `config/tools.yaml`.
+
+### Fixes
+- The pre-commit hook refuses the commit when `env-scan` is not installed.
+
 ## v0.3.0
 
 ### Breaking

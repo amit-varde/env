@@ -35,7 +35,7 @@ accounts at once. Two consequences:
   token from `claude setup-token`, not a metered API key. Set one of the two;
   the other stays empty.
 - **Callers pin a tag.** A change here reaches a repo only when that repo's
-  `@vX.Y.Z` moves. Cut the tag with `./create_release.sh` ([Releases](release.md)).
+  `@vX.Y.Z` moves. Cut the tag with `/gu:release`.
 
 The workflow only runs when called (`workflow_call`), so this repo's own pull
 requests do not trigger it until this repo has a caller of its own.
@@ -64,7 +64,7 @@ every push affordable). A caller can pass a different `model` input, or `""`
 for the action's own default.
 
 The rubric is the one in
-[`claude/skills/gu-pr-review/SKILL.md`](../claude/skills/gu-pr-review/SKILL.md):
+[good-utils' `pr-review` skill](https://github.com/amit-varde/good-utils/blob/main/plugins/gu/skills/pr-review/SKILL.md):
 correctness, security, data loss and concurrency, missing tests, API breaks,
 clarity; no lint nits; every finding has a file and line, a failing scenario
 and a fix. Change one, change the other.

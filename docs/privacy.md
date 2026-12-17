@@ -26,10 +26,11 @@ the content.
 
 ## The scan
 
-One engine, `bin/env-scan`, behind every entry point: `env-scan` on the command
-line, `./scripts/scan.sh`, the pre-commit hook, and CI. Its patterns live in
-`lib/scan-patterns.bash` and nowhere else, so the scrubbers and the gate cannot
-drift apart.
+One engine behind every entry point: `env-scan`, from the gu package
+([good-utils](https://github.com/amit-varde/good-utils), `env-install gu`), on
+the command line, in the pre-commit hook and in CI. Its patterns live in the
+package's `lib/scan-patterns.bash`, which env's export scrubbers source too, so
+the scrubbers and the gate cannot drift apart.
 
 Five categories:
 
@@ -53,14 +54,14 @@ env-scan --skip email         # all but one
 
 ## The scan that reads commits, not files
 
-`bin/env-scan` reads file **content**. It never looks at who made a commit, and
+`env-scan` reads file **content**. It never looks at who made a commit, and
 for a long time nothing did — which is how an employer's name and work email
 address reached this repo's history in the author and committer fields of eight
 commits on `main`, and in three merge subjects, while every content scan
 reported the tree clean. A content scanner cannot see a field that is not in a
 file.
 
-`bin/env-scan-commits` closes that hole:
+`env-scan-commits` closes that hole:
 
 | Check | What it flags | Needs the blocklist? |
 |---|---|---|
@@ -79,8 +80,8 @@ Four properties worth knowing, because each is a deliberate choice:
   would be switched off within a day.
 - **It never prints the offending value**, only the commit and which field.
   CI logs on a public repo are public, so a gate that echoed the address would
-  publish the string it exists to keep out. `tests/test-env-scan-commits.sh`
-  asserts this, so it stays true.
+  publish the string it exists to keep out. good-utils' tests assert this, so
+  it stays true.
 - **The identity half needs no secret**, so unlike the `blocklist` category it
   runs on pull requests from forks too. That matters: a fork is exactly where
   this repo's employer identity came from, and repository secrets are never
@@ -102,14 +103,9 @@ machine is still the first line of defence.
 
 ### Your own terms
 
-`blocklist.example` is a template, not a live blocklist: copy it.
-
-```bash
-cp blocklist.example .blocklist.local
-```
-
-One case-insensitive extended regex per line — your employer, products,
-internal projects, host and domain names. `.blocklist.local` is git-ignored,
+Create `.blocklist.local` at the top of the main checkout, one case-insensitive
+extended regex per line, `#` for comments — your employer, products,
+internal projects, host and domain names. The file is git-ignored,
 which is unavoidable: a public repo cannot carry the list of names it must not
 mention. Two consequences worth being clear about:
 
@@ -119,8 +115,7 @@ mention. Two consequences worth being clear about:
   mention the category it skipped, so a green-looking scan is not evidence that
   your own terms were checked.
 - **One list serves every worktree of the repo.** The file does not travel
-  into a linked worktree, because it is git-ignored. `blocklist_file` in
-  `lib/scan-patterns.bash` therefore falls back to the list in the same repo's
+  into a linked worktree, because it is git-ignored. The scanner therefore falls back to the list in the same repo's
   main working tree, so you keep one list and every worktree is covered. A
   worktree's own `.blocklist.local` still wins if you put one there.
 
@@ -130,7 +125,7 @@ mention. Two consequences worth being clear about:
   reported clean. The fallback resolves the main working tree with git, from
   the directory being scanned, so it can only ever reach the same repo; it is
   not the `$BU` fallback the library warns against, which could point at any
-  checkout. `tests/test-blocklist-worktree.sh` holds it in place.
+  checkout.
 - **CI cannot see it.** Add the same list as a repository secret named
   `ENV_BLOCKLIST` (Settings → Secrets and variables → Actions) and the workflow
   writes it before scanning. Secrets are not available to pull requests from
@@ -148,7 +143,8 @@ terms. CI is the backstop for everything else.
 ## The two gates
 
 **Pre-commit hook.** `setup-env.sh --only hooks` installs it. It runs
-`env-scan --staged` and refuses the commit on any finding:
+`env-scan --staged` and refuses the commit on any finding, **or when `env-scan`
+is not installed**:
 
 ```
 git commit -m "..."        # refused, with the file and line
@@ -159,7 +155,8 @@ git commit --no-verify     # bypasses it
 
 **CI.** `.github/workflows/ci.yml` runs the full scan on every push to `main`
 and every pull request, so anything committed with `--no-verify` is caught
-before it merges. It runs `bin/env-scan-commits` in the same job, which is the
+before it merges. CI gets both scanners from good-utils at the tag named in
+`config/tools.yaml`. It runs `env-scan-commits` in the same job, which is the
 only gate on commit metadata — the hook cannot be that gate, because it checks
 what is staged rather than who is about to be recorded as the author. The same workflow proves the hook still works, by installing
 it in a throwaway repo and checking that a commit carrying a fake AWS key is
@@ -244,7 +241,7 @@ is a stable identifier that lets anyone correlate your accounts, and
 `ssh/pubkeys/<user>.<host>.<label>.pub` is what tells you which machine holds the
 matching private key, and that is the whole point of the layout — but it also
 publishes `$USER` and the short hostname to anyone who clones the repo, which the
-older `<label>-<alg>` names did not. `bin/env-scan` will not flag it: these are
+older `<label>-<alg>` names did not. `env-scan` will not flag it: these are
 file names, not absolute paths. Pass `--user` and `--host` if you want different
 values, and read the diff before you merge the pull request that adds a key.
 
