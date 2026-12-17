@@ -8,7 +8,7 @@
 #
 #   ~/.ssh and other directories                         700
 #   private keys, *.pem, authorized_keys, *.conf         600 (400 is already owner-only and is left alone)
-#   *.pub, config, known_hosts, and backups of those     644
+#   *.pub, config, config.env, known_hosts, their backups 644
 #   *.sh                                                 700
 # Symlinks are reported and not chmod'd. Their target is checked
 # when it is ~/.ssh/config.d.
@@ -74,7 +74,7 @@ want_for() { # path -> prints class (700, 644, private) or empty
   local base
   base="$(basename "$1")"
   case "$base" in
-    *.pub|config|known_hosts|known_hosts.old|config.bak*|known_hosts.bak*) echo 644 ;;
+    *.pub|config|config.env|known_hosts|known_hosts.old|config.bak*|known_hosts.bak*) echo 644 ;;
     *.sh) echo 700 ;;
     # id_* already covers id_*.bak*, so there is no separate pattern for it.
     # *.pem and authorized_keys do need theirs: a .bak suffix takes those names

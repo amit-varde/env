@@ -54,21 +54,36 @@ Already have a clone? Run `./setup-env.sh` (or `./bootstrap.sh`) from inside it.
 
 `setup-env.sh` asks before each step, backs up any real file or folder it
 replaces (`<file>.bak-<timestamp>`, then `-1`, `-2` if that name is taken), and
-is safe to re-run. A link it re-points is not backed up; the change log (`~/.setup-env.log`) records the old target.
+is safe to re-run. A link it replaces with a copy is named in the change log (`~/.setup-env.log`); what it pointed at is left where it is.
 Skill backups go to `~/.claude/skills-backup/`, not `~/.claude/skills/`, where
 Claude would load them as duplicate skills (`env-doctor` warns about any left there).
 
+**Copies, not links.** Nothing setup leaves in your home directory points into
+the repo, so moving or deleting the checkout breaks nothing but the
+`source <repo>/env.sh` line. Which files are copied, and how, is in
+[`config/install.yaml`](../config/install.yaml). What was copied is recorded in
+`~/.config/env/installed.tsv` (with `$XDG_CONFIG_HOME` honoured, or set
+`ENV_STATE_FILE`), and that record decides what a re-run does:
+
+| Your copy | What setup does |
+|---|---|
+| matches the repo | nothing |
+| unchanged since it was installed, repo is newer | updates it |
+| edited since, or never installed by setup | keeps it; replaces it only if you say yes (backup kept). An optional file of your own is never replaced |
+| a link an older setup made | replaces it with a copy; a linked folder is copied, then swapped |
+| a link of your own | leaves it, and warns |
+
+So a change in the repo reaches this machine when you re-run setup (`env-doctor`
+says which copies are older), and an edit to a copy stays on this machine until
+you bring it into the repo yourself. Delete the record and every differing file
+counts as yours.
+
 **Run from a git worktree.** `setup-env.sh` reads repo files from the checkout it
-sits in, but everything it leaves in `$HOME` -- the symlinks (`~/.claude/skills/*`,
-`~/.ssh/config`, `~/.ssh/perms.sh`, `~/.vimrc`), the `source <repo>/env.sh` line in
-your rc file, and the git-ignored host files those links lead to
-(`ssh/config.d/local.conf`, the decrypted `*.conf`) -- names the repo's **main**
-worktree instead. A link into `<repo>/.claude/worktrees/<name>` would die with that
-worktree, and `gu worktree --cleanup` deletes those as soon as their PR merges
-([worktree flow](worktree-flow.md)). A run from a
-worktree says so, and `env-doctor` FAILs on a machine that already has such links.
-Only `~/.claude` as a symlink you made yourself is left for you to re-point: it
-holds everything else you keep there.
+sits in, and copies files from it. The one thing that names the repo, the
+`source <repo>/env.sh` line in your rc file, names the **main** worktree: one
+under `<repo>/.claude/worktrees/<name>` is deleted by `gu worktree --cleanup` as
+soon as its PR merges ([worktree flow](worktree-flow.md)). A run from a worktree
+says so, so you know the copies hold that branch's files.
 
 | Option | Effect |
 |---|---|
@@ -90,12 +105,12 @@ holds everything else you keep there.
 | Repo (`repo`) | Clones via `gh` (logs in if needed), or pulls an existing clone. In a clone of a fork it adds the original as the `upstream` remote, with pushing disabled |
 | Pre-commit scan (`hooks`) | Installs a git pre-commit hook that runs `env-scan --staged`, so a commit carrying a secret, an absolute home path or a term from `.blocklist.local` is refused, and so is every commit while `env-scan` is not installed. A hook written by this step before is replaced without asking ([Privacy](privacy.md#the-two-gates)) |
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
-| Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies, never links, since the next step appends to `~/.zshrc`. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): links `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
+| Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
-| SSH (`ssh`) | Links `~/.ssh/config` to `ssh/config` and `~/.ssh/config.d` to `ssh/config.d`; writes your user/key to `ssh/config.d/local.conf` (git-ignored); links `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` to its git-ignored plaintext, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
-| Claude Code (`claude`) | Links `claude/settings.json`, every skill in `claude/skills/` and any helper kit they call into `~/.claude` (or uses a `~/.claude` → `claude/` symlink), and deletes dead links to skills that left the repo. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
+| SSH (`ssh`) | Copies `ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` into `~/.ssh/config.d`, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
+| Claude Code (`claude`) | Copies `claude/settings.json` and every skill in `claude/skills/` into `~/.claude`; offers the model routing rule (default no). A `~/.claude` that is still a link to `claude/` is made a real folder if you say so. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
 | gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@gu`, from the names in `gu.yaml` ([gu](gu.md)) |
-| Cursor (`cursor`) | Runs `cursor-sync apply` (settings link, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
+| Cursor (`cursor`) | Runs `cursor-sync apply` (settings copy, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
 | Tools (`tools`) | Pick from a numbered menu: `m` missing, `u` update installed, `a` reinstall all, `0` none, or tools by number or name. Or pass `--tools` with `--tools-mode`. Nothing changes unless you choose it ([details](#tools)) |
 | Desktop shortcuts (`shortcuts`) | Optional (default no): runs `create-work-shortcuts` ([details](#desktop-shortcuts)) |
 | Health report (`doctor`) | Runs `env-doctor` |
@@ -177,7 +192,7 @@ Things worth knowing:
 
 `env-doctor` is a read-only report: the shell line and `PATH`, `.env.host` and
 `WORK`, the fork's `upstream` remote and how far behind it is (from the last fetch), prerequisites, `~/.claude` settings and skills (each `SKILL.md` needs a
-`name` and `description`), [Claude Code](claude-code.md) Code Mode flag and `claude` CLI version, the `~/.ssh` links and permissions, Cursor settings and
+`name` and `description`), [Claude Code](claude-code.md) Code Mode flag and `claude` CLI version, the copies under `~/.ssh` and their permissions, Cursor settings and
 IDE mode, Desktop shortcuts, and which dev tools are installed. Each `warn` or
 `FAIL` line says how to fix it. It exits 1 only when something is broken (`-q`
 prints just the problems).
@@ -297,6 +312,11 @@ shellcheck`, then:
   the push is real without the network. GitHub fills a template in
   automatically from `.github/pull_request_template.md` and nowhere else, so
   the paths are checked as closely as the content
+- `tests/test-install-files.sh` — setup copies files and links nothing: a fresh
+  install, kept edits, updates and retired files, every link of the old layout
+  turned into a copy (a swap killed part way included), links and an ssh config
+  of your own, and `env-doctor`, `/env-ssh`, `cursor-sync` and
+  `export-ssh-config.sh` against the result
 - `tests/test-install-aihero-scripts.sh` — `tools/install_aihero_scripts.sh`
   installs, updates, reinstalls and uninstalls five AI Hero skills in a
   target repo. A fake `npx` records the command, so nothing is downloaded.
@@ -329,16 +349,15 @@ shellcheck`, then:
   commit when `env-scan` is missing, `gu-push` and `gu-update` stop with the fix,
   and only dead skill links into this repo are deleted. Fake tools stand in, so
   `gu` need not be installed
-- `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step links every
-  skill and helper kit into `~/.claude/skills`, moves a replaced
-  folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`
-  flags an unlinked helper kit or a leftover `*.bak-*`. Its second half builds a
-  repo from the working tree with a linked worktree of its own and runs the step
-  from inside it: the links must name the main checkout and still work after the
-  worktree is removed, and `env-doctor` must FAIL on one that does not
+- `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step copies every
+  skill and helper kit into `~/.claude/skills` and links nothing, keeps your own
+  links and edits, removes dead links to retired skills, and `env-doctor` FAILs a
+  missing helper kit and flags a leftover `*.bak-*`. Its second half runs setup
+  from a linked worktree and removes the worktree: what was installed still
+  works, and a link an older setup left into one becomes a copy
 - `tests/test-backup-names.sh` — two backups of one file in the same second get
   `.bak-<timestamp>` and `.bak-<timestamp>-1`, so the second never overwrites
-  the first (`backup()` and `link_to()` in `lib/common.bash`)
+  the first (`backup()` in `lib/common.bash`, `install_file()` in `lib/install-files.bash`)
 - `tests/test-export-ssh-pub.sh` — `scripts/export-ssh-pub.sh` writes exactly one
   file per key at `ssh/pubkeys/<user>.<host>.<label>.pub`, scrubs the original
   `user@host` comment, never reads or writes a private key, sanitizes every field

@@ -1,7 +1,8 @@
 # -----------------------------------------------------------------------------
 # File: env/ssh/config
-# Linked from: ~/.ssh/config  ->  <env>/ssh/config        (setup-env.sh, /env-ssh)
-#         and: ~/.ssh/config.d -> <env>/ssh/config.d
+# Copied to: ~/.ssh/config, or ~/.ssh/config.env beside a config of your own
+#            (setup-env.sh, /env-ssh). Edit this file, then re-run
+#            ./setup-env.sh --only ssh.
 #
 # This file is an index. Every file ssh reads is listed below by name, in the
 # order ssh reads it; nothing is picked up by wildcard. A new file in config.d/
@@ -11,24 +12,24 @@
 # is: your local settings -> one file per host -> Host * defaults.
 #
 # Relative Include paths are resolved from ~/.ssh, so "config.d/x.conf" means
-# ~/.ssh/config.d/x.conf, which is the repo's ssh/config.d/x.conf through the
-# link above. A listed file that does not exist is silently skipped.
+# ~/.ssh/config.d/x.conf, a file on your machine. A listed file that does not
+# exist is silently skipped.
 # -----------------------------------------------------------------------------
 
-# --- 1. Your own settings (git-ignored, machine-local) ------------------------
+# --- 1. Your own settings (machine-local, never published) --------------------
 # User and IdentityFile per host. Written by setup-env.sh or `/env-ssh user`.
 Include config.d/local.conf
 
 # --- 2. Hosts: one file per host ----------------------------------------------
-# hosts.conf is produced by decrypting config.d/hosts.conf.gpg (setup-env.sh's
-# ssh step, or scripts/install.sh). The plaintext is git-ignored; the .gpg file
-# is what this repo publishes. See docs/privacy.md.
+# hosts.conf is produced by decrypting the repo's ssh/config.d/hosts.conf.gpg
+# into ~/.ssh/config.d (setup-env.sh's ssh step). The .gpg file is what this
+# repo publishes; the plaintext stays on your machine. See docs/privacy.md.
 Include config.d/hosts.conf
 
-# Add a host: copy config.d/host.conf.template to config.d/<alias>.conf, edit
-# it, and add "Include config.d/<alias>.conf" with a one-line description here.
-# Plaintext config.d/*.conf is git-ignored. To publish a host, encrypt it with
-# scripts/export-ssh-config.sh and commit the resulting .conf.gpg.
+# Add a host: copy ~/.ssh/config.d/host.conf.template to
+# ~/.ssh/config.d/<alias>.conf, edit it, and add
+# "Include config.d/<alias>.conf" with a one-line description here. To publish
+# it, run scripts/export-ssh-config.sh and commit the resulting .conf.gpg.
 
 # --- 3. Defaults for every host (only where nothing above set a value) --------
 Host *

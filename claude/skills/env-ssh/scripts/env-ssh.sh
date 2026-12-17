@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env-ssh/scripts/env-ssh.sh
-# Description: Keep ~/.ssh wired to an env repo's ssh/ folder
+# Description: Keep ~/.ssh in step with an env repo's ssh/ folder
 # -----------------------------------------------------------------------------
 # Usage: env-ssh.sh <command> [args] [--apply]
 #
@@ -9,12 +9,14 @@
 #   paths                          Print the resolved paths
 #   perms                          Check ~/.ssh ownership and modes; --apply chmods
 #                                  what is wrong (exit 3 = issues found, dry run)
-#   status                         Read-only report: links, Includes, keys
-#   link-config                    Link $SSH_HOME/config   -> $REPO_SSH/config
-#                                  and  $SSH_HOME/config.d -> $REPO_SSH/config.d
-#                                  (an old real config.d dir is moved aside)
-#   link-conf-d                    Only the config.d link (setup-env.sh uses
-#                                  this; it handles ~/.ssh/config itself)
+#   status                         Read-only report: copies, Includes, keys
+#   install-config [--force]       Copy $REPO_SSH/config to $SSH_HOME/config, or to
+#                                  $SSH_HOME/config.env beside a config of your own
+#                                  (which then Includes it), and make
+#                                  $SSH_HOME/config.d a real folder. --force
+#                                  replaces an edited copy (backup kept).
+#                                  link-config is the old name for this
+#   install-conf-d                 Only the config.d part (old name: link-conf-d)
 #   export-keys [name.pub ...]     Copy public keys to $ENV_DIR/ssh/pubkeys/ by
 #                                  running scripts/export-ssh-pub.sh. Copies; it
 #                                  never moves a key and never links one
@@ -22,7 +24,7 @@
 #                                  *.pub that links into $REPO_SSH back into a
 #                                  regular file at mode 644
 #   user-conf --user U --key K [--hosts "PATTERNS"] [--force]
-#                                  Write $REPO_SSH/config.d/local.conf (git-ignored)
+#                                  Write $SSH_HOME/config.d/local.conf
 #   verify [host ...]              ssh -G summary per host; flags missing keys
 #   test <host>                    Non-interactive login test (BatchMode, 8s)
 #   cleanup [--keep N] [--delete]  Archive (or delete) old *.bak*/*.old and
@@ -31,12 +33,14 @@
 #
 # Paths (override with environment variables):
 #   ENV_DIR   $ENV_SSH_ENV_DIR, else $BU, else the repo holding this skill
-#             (if it has env.sh), else ~/work/env
+#             (if it has env.sh), else the repo setup copied this skill from,
+#             else ~/work/env
 #   SSH_HOME  $ENV_SSH_SSH_HOME, else ~/.ssh
-#   REPO_SSH  $ENV_DIR/ssh      (shared config lives in $REPO_SSH/config,
-#                                one file per host in $REPO_SSH/config.d/)
+#   REPO_SSH  $ENV_DIR/ssh      (shared config is $REPO_SSH/config, one file per
+#                                published host in $REPO_SSH/config.d/)
 #
-# Every replaced file is first copied to <file>.bak-<timestamp>.
+# Nothing in $SSH_HOME links into the repo: ~/.ssh keeps working when the
+# checkout moves. Every replaced file is first copied to <file>.bak-<timestamp>.
 # Private keys are never moved, copied or read.
 #
 # adopt-keys is gone. It moved ~/.ssh/*.pub into $REPO_SSH and linked them back,
@@ -58,21 +62,37 @@ set -- "${ARGS[@]+"${ARGS[@]}"}"
 # ---- Resolve paths -----------------------------------------------------------
 _script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 _guess="$(cd "$_script_dir/../../../.." 2>/dev/null && pwd -P)"   # <repo>/claude/skills/env-ssh/scripts
+# The installed skill is a copy under ~/.claude, so the folders above it are not
+# the repo. setup recorded where the copy came from (lib/install-files.bash).
+_state="${ENV_STATE_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/env/installed.tsv}"
+_recorded="$(awk -F'\t' 'sub(/\/claude\/skills\/env-ssh\/scripts\/env-ssh\.sh$/, "", $3) { print $3; exit }' "$_state" 2>/dev/null)"
 if   [ -n "${ENV_SSH_ENV_DIR:-}" ]; then ENV_DIR="$ENV_SSH_ENV_DIR"
 elif [ -n "${BU:-}" ] && [ -f "$BU/env.sh" ]; then ENV_DIR="$BU"
 elif [ -n "$_guess" ] && [ -f "$_guess/env.sh" ]; then ENV_DIR="$_guess"
+elif [ -n "$_recorded" ] && [ -f "$_recorded/env.sh" ]; then ENV_DIR="$_recorded"
 else ENV_DIR="$HOME/work/env"; fi
 SSH_HOME="${ENV_SSH_SSH_HOME:-$HOME/.ssh}"
 REPO_SSH="$ENV_DIR/ssh"
 REPO_CFG="$REPO_SSH/config"
-CONF_D="$REPO_SSH/config.d"          # the real folder, in the repo
-SSH_CONF_D="$SSH_HOME/config.d"      # a link to $CONF_D
-USER_CONF="$CONF_D/local.conf"       # personal User/IdentityFile, git-ignored
+CONF_D="$SSH_HOME/config.d"          # the real folder ssh reads
+USER_CONF="$CONF_D/local.conf"       # personal User/IdentityFile
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
-if [ -f "$ENV_DIR/lib/common.bash" ]; then
+# The shared helpers and the copy engine come from an env checkout. A repo that
+# layers its own ssh/ over env (ENV_SSH_ENV_DIR) does not carry them.
+ENGINE=""
+for _d in "$ENV_DIR" "${BU:-}" "$_guess" "$_recorded" "$HOME/work/env"; do
+    [ -n "$_d" ] && [ -f "$_d/lib/install-files.bash" ] && { ENGINE="$_d"; break; }
+done
+if [ -n "$ENGINE" ]; then
     # shellcheck source=../../../../lib/common.bash
-    source "$ENV_DIR/lib/common.bash"
+    source "$ENGINE/lib/common.bash"
+    # A dry run answers every question with its default and changes nothing.
+    DRY=$((1 - APPLY))
+    [ "$APPLY" -eq 1 ] || ASSUME_YES=1
+    ENV_LINK_DIR="$(main_checkout "$ENV_DIR")"
+    # shellcheck source=../../../../lib/install-files.bash
+    source "$ENGINE/lib/install-files.bash"
 fi
 
 say()  { printf '%s\n' "$*"; }
@@ -89,14 +109,28 @@ type file_mode >/dev/null 2>&1 || file_mode() { stat -c '%a' "$1" 2>/dev/null ||
 owner_of() { stat -c '%U' "$1" 2>/dev/null || stat -f '%Su' "$1"; }
 mtime_of() { { stat -c '' "$1" >/dev/null 2>&1 && date -r "$1" '+%b %e %H:%M'; } 2>/dev/null || stat -f '%Sm' -t '%b %e %H:%M' "$1" 2>/dev/null; }
 
-# Describe what a path is, relative to the repo.
+# Describe what a path is. With a repo file as $2, say how the copy compares.
 describe() {
     local p="$1" t
+    if [ -n "${2:-}" ] && [ -n "$ENGINE" ] && [ -f "$2" ]; then
+        case "$(install_state "$2" "$p")" in
+            missing) echo "missing" ;;
+            current) echo "copy of the repo's, up to date" ;;
+            stale)   echo "copy of the repo's, older than it (see: install-config)" ;;
+            edited)  echo "copy of the repo's, edited here" ;;
+            own|foreign) echo "a file of its own, differs from the repo's" ;;
+            link)    echo "link into the repo, old layout (see: install-config) -> $(readlink "$p")" ;;
+            foreign-link) echo "link elsewhere -> $(readlink "$p")" ;;
+            folder)  echo "a folder" ;;
+        esac
+        return
+    fi
     if [ -L "$p" ]; then
         t="$(readlink "$p")"
         if [ ! -e "$p" ]; then echo "BROKEN link -> $t"
         else case "$t" in "$REPO_SSH"/*) echo "linked to repo ($t)";; *) echo "link elsewhere -> $t";; esac; fi
     elif [ -f "$p" ]; then echo "regular file"
+    elif [ -d "$p" ]; then echo "a folder"
     elif [ -e "$p" ]; then echo "exists (not a file)"
     else echo "missing"; fi
 }
@@ -110,24 +144,22 @@ cmd_paths() {
     say "ENV_DIR   $ENV_DIR"
     say "REPO_SSH  $REPO_SSH"
     say "REPO_CFG  $REPO_CFG"
-    say "CONF_D    $CONF_D"
     say "SSH_HOME  $SSH_HOME"
+    say "CONF_D    $CONF_D"
     say "USER_CONF $USER_CONF"
 }
 
-# Include arguments in the repo config, in the order ssh reads them.
+# Include arguments of an ssh config file, in the order ssh reads them.
 includes() {
-    [ -f "$REPO_CFG" ] || return 0
-    awk 'tolower($1)=="include"{for(i=2;i<=NF;i++) print $i}' "$REPO_CFG"
+    [ -f "$1" ] || return 0
+    awk 'tolower($1)=="include"{for(i=2;i<=NF;i++) print $i}' "$1"
 }
-# Where an Include argument points: relative paths are under ~/.ssh, and
-# ~/.ssh/config.d is the repo's config.d, so map config.d/x to $CONF_D/x.
+# Where an Include argument points: relative paths are under SSH_HOME.
 include_path() {
     case "$1" in
         /*) echo "$1" ;;
-        "~/.ssh/config.d/"*) echo "$CONF_D/${1#"~/.ssh/config.d/"}" ;;
+        "~/.ssh/"*) echo "$SSH_HOME/${1#"~/.ssh/"}" ;;
         "~/"*) echo "$HOME/${1#"~/"}" ;;
-        config.d/*) echo "$CONF_D/${1#config.d/}" ;;
         *) echo "$SSH_HOME/$1" ;;
     esac
 }
@@ -136,26 +168,30 @@ cmd_status() {
     cmd_paths; say ""
     [ -d "$ENV_DIR/.git" ] || say "WARN: $ENV_DIR is not a git repo"
     [ -f "$REPO_CFG" ] && say "repo config: present" || say "repo config: MISSING ($REPO_CFG)"
-    say "$SSH_HOME/config: $(describe "$SSH_HOME/config")"
-    if [ -f "$REPO_CFG" ] && [ ! -L "$SSH_HOME/config" ] && [ -f "$SSH_HOME/config" ]; then
-        grep -qsF "Include $REPO_CFG" "$SSH_HOME/config" && say "  (it Includes the repo config)"
+    say "$SSH_HOME/config: $(describe "$SSH_HOME/config" "$REPO_CFG")"
+    if [ -e "$SSH_HOME/config.env" ]; then
+        say "$SSH_HOME/config.env: $(describe "$SSH_HOME/config.env" "$REPO_CFG")"
+        if grep -qsE '^[[:space:]]*Include[[:space:]]+(~/\.ssh/)?config\.env([[:space:]]|$)' "$SSH_HOME/config"; then
+            say "  ($SSH_HOME/config Includes it)"
+        else say "  ($SSH_HOME/config does NOT Include it)"; fi
     fi
-    say "$SSH_CONF_D: $(describe "$SSH_CONF_D")"
-    [ -L "$SSH_CONF_D" ] && [ "$(readlink "$SSH_CONF_D")" = "$CONF_D" ] \
-        || say "  (should be a link to $CONF_D - see: link-config)"
+    if [ -L "$CONF_D" ]; then say "$CONF_D: $(describe "$CONF_D"), should be a real folder (see: install-config)"
+    else say "$CONF_D: $(describe "$CONF_D")"; fi
     say ""
     say "Includes in $REPO_CFG (read in this order):"
     local inc p listed="" any=0
-    for inc in $(includes); do
+    for inc in $(includes "$REPO_CFG"); do
         any=1; p="$(include_path "$inc")"; listed="$listed $p"
         if [ -f "$p" ]; then say "  $inc: present"
         elif [ "$p" = "$USER_CONF" ]; then say "  $inc: MISSING (no personal user/key yet - see: user-conf)"
         else say "  $inc: MISSING ($p)"; fi
     done
     [ "$any" -eq 1 ] || say "  (none)"
+    # Hosts of your own may be listed only in the installed config.
+    for inc in $(includes "$SSH_HOME/config"); do listed="$listed $(include_path "$inc")"; done
     for p in "$CONF_D"/*.conf; do
         [ -f "$p" ] || continue
-        case " $listed " in *" $p "*) ;; *) say "  NOT INCLUDED: $p (ssh ignores it until ssh/config has an Include for it)";; esac
+        case " $listed " in *" $p "*) ;; *) say "  NOT INCLUDED: $p (ssh ignores it until an ssh config has an Include for it)";; esac
     done
     if [ -f "$USER_CONF" ]; then
         say "local.conf settings:"
@@ -195,7 +231,7 @@ cmd_status() {
         then say "git: ssh/pubkeys/*.pub IGNORED (exported keys could never be published)"
         else say "git: ssh/pubkeys/*.pub tracked (exported keys publish by pull request)"; fi
         if git -C "$ENV_DIR" check-ignore -q "ssh/config.d/local.conf"; then say "git: ssh/config.d/local.conf ignored"
-        else say "git: ssh/config.d/local.conf NOT ignored (your user/key would be committable)"; fi
+        else say "git: ssh/config.d/local.conf NOT ignored (a key or user dropped there would be committable)"; fi
     fi
     local nclean; nclean="$(cleanup_candidates | grep -c .)"
     say "old backup / known_hosts.* files: $nclean (see: cleanup)"
@@ -205,44 +241,28 @@ cmd_status() {
     fi
 }
 
-# link_path TARGET LINK  -> make LINK a symlink to TARGET. A regular file is
-# backed up; a real directory is moved aside to LINK.bak-<stamp>.
-link_path() {
-    local target="$1" link="$2" f
-    if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then say "$link already linked."; return; fi
-    say "$link is: $(describe "$link")"
-    if [ -d "$link" ] && [ ! -L "$link" ]; then
-        say "  it holds:"; ls -1A "$link" | sed 's/^/    /'
-        for f in "$link"/*.conf; do
-            [ -f "$f" ] || continue
-            say "  settings in $(basename "$f") (carry them into local.conf or a host file):"
-            grep -E '^\s*(Host|User|IdentityFile|HostName)\b' "$f" | sed 's/^/    /'
-        done
-        run mv "$link" "$link.bak-$STAMP"
-    else
-        backup "$link"
-        run rm -f "$link"
-    fi
-    run ln -s "$target" "$link"
+need_engine() {
+    [ -n "$ENGINE" ] || { say "No env checkout with lib/install-files.bash found; set ENV_SSH_ENV_DIR or BU."; exit 1; }
+    [ -f "$REPO_CFG" ] || { say "No $REPO_CFG to copy from."; exit 1; }
 }
 
-# config.d must be a link: ssh/config Includes config.d/<file> relative to ~/.ssh.
-link_conf_d() {
-    [ -d "$CONF_D" ] || { say "No $CONF_D to link to."; exit 1; }
+cmd_install_config() {
+    need_engine
+    local INSTALL_FORCE=0
+    case "${1:-}" in
+        --force) INSTALL_FORCE=1 ;;
+        "") ;;
+        *) say "unknown option $1"; exit 2 ;;
+    esac
+    ssh_install "$ENV_DIR" "$SSH_HOME" || exit 1
+    ssh_list_leftovers "$ENV_DIR" "$SSH_HOME"
+    footer
+}
+
+cmd_install_conf_d() {
+    need_engine
     [ -d "$SSH_HOME" ] || { run mkdir -p "$SSH_HOME"; run chmod 700 "$SSH_HOME"; }
-    link_path "$CONF_D" "$SSH_CONF_D"
-}
-
-cmd_link_config() {
-    [ -f "$REPO_CFG" ] || { say "No $REPO_CFG to link to."; exit 1; }
-    [ -d "$CONF_D" ] || { say "No $CONF_D to link to."; exit 1; }
-    if [ ! -L "$SSH_HOME/config" ] && [ -f "$SSH_HOME/config" ] && grep -qsF "Include $REPO_CFG" "$SSH_HOME/config"; then
-        say "$SSH_HOME/config is your own file and Includes the repo config; leaving it."
-    else
-        [ -d "$SSH_HOME" ] || { run mkdir -p "$SSH_HOME"; run chmod 700 "$SSH_HOME"; }
-        link_path "$REPO_CFG" "$SSH_HOME/config"
-    fi
-    link_conf_d
+    ssh_conf_d "$ENV_DIR" "$SSH_HOME" || exit 1
     footer
 }
 
@@ -341,9 +361,9 @@ cmd_user_conf() {
     [ -f "$key" ] || say "WARN: $key does not exist"
     local body
     body="# -----------------------------------------------------------------------------
-# File: env/ssh/config.d/local.conf   (git-ignored; this machine only)
+# File: ~/.ssh/config.d/local.conf   (this machine only)
 # Generated by env-ssh on $(date +%Y-%m-%d). Edit freely.
-# Included by: env/ssh/config  (Include config.d/local.conf), FIRST, so the
+# Included by: ~/.ssh/config  (Include config.d/local.conf), FIRST, so the
 # User and IdentityFile here win over every host file.
 # -----------------------------------------------------------------------------
 
@@ -364,7 +384,7 @@ cmd_verify() {
     local hosts="$*" h out idf
     if [ -z "$hosts" ]; then   # the first name of each Host line in the included files
         local inc p
-        for inc in $(includes); do
+        for inc in $(includes "$REPO_CFG"); do
             p="$(include_path "$inc")"; [ -f "$p" ] || continue
             hosts="$hosts $(awk 'tolower($1)=="host" && $2 !~ /[*!?]/ {print $2}' "$p")"
         done
@@ -412,26 +432,24 @@ cmd_perms() {
     say "Permissions in $SSH_HOME (owner must be $(id -un)):"
     [ -d "$SSH_HOME" ] || { say "  $SSH_HOME does not exist"; return 0; }
     perm_check "$SSH_HOME" 700 700 "ssh dir"
-    if [ -L "$SSH_CONF_D" ]; then
-        [ -d "$CONF_D" ] && perm_check "$CONF_D" 755 "go-w" "repo config.d"
+    if [ -d "$CONF_D" ]; then
+        perm_check "$CONF_D" 755 "go-w" "config.d"
         for f in "$CONF_D"/*.conf; do
             [ -f "$f" ] || continue
             if [ "$f" = "$USER_CONF" ]; then perm_check "$f" 644 600 "local.conf"
             else perm_check "$f" 644 "go-w" "host file"; fi
         done
-    elif [ -d "$SSH_CONF_D" ]; then   # old layout: a real folder in ~/.ssh
-        perm_check "$SSH_CONF_D" 700 700 "config.d (old layout)"
-        for f in "$SSH_CONF_D"/*.conf; do [ -f "$f" ] && perm_check "$f" 644 600 "config.d file"; done
     fi
     [ -d "$SSH_HOME/.env-ssh-archive" ] && perm_check "$SSH_HOME/.env-ssh-archive" 700 700 "archive"
     perm_check "$SSH_HOME/config" 644 600 "config"
+    perm_check "$SSH_HOME/config.env" 644 600 "config.env"
     perm_check "$SSH_HOME/authorized_keys" 600 600 "authorized_keys"
     for f in "$SSH_HOME"/*; do
         [ -e "$f" ] || continue
         b="$(basename "$f")"
         [ -d "$f" ] && [ ! -L "$f" ] && continue
         case "$b" in
-            config|config.d|authorized_keys) ;;                          # done above
+            config|config.env|config.d|authorized_keys) ;;               # done above
             *.pub)                perm_check "$f" 644 644 "public key" ;;
             known_hosts*|google_compute_known_hosts) perm_check "$f" 644 644 "known hosts" ;;
             *.bak|*.bak-*|*.bak.*|*.old) perm_check "$f" 600 600 "backup" ;;
@@ -448,8 +466,8 @@ cmd_perms() {
     [ "$APPLY" -eq 1 ] || return 3
 }
 
-# Backup and stale known_hosts files in SSH_HOME and the repo config.d, newest
-# first (including a config.d.bak-* folder left by link-config).
+# Backup and stale known_hosts files in SSH_HOME and SSH_HOME/config.d, newest
+# first (including a config.d.bak-* folder an older setup left).
 # Matches *.bak, *.bak-*, *.bak.*, *.old, known_hosts.* (never known_hosts itself,
 # google_compute_known_hosts, keys, or the archive folder).
 cleanup_candidates() {
@@ -517,8 +535,8 @@ cmd_test() {
 case "${1:-}" in
     paths)        cmd_paths ;;
     status)       cmd_status ;;
-    link-config)  cmd_link_config ;;
-    link-conf-d)  link_conf_d; footer ;;
+    install-config|link-config) shift; cmd_install_config "$@" ;;
+    install-conf-d|link-conf-d) cmd_install_conf_d ;;
     export-keys)  shift; cmd_export_keys "$@" ;;
     release-keys) shift; cmd_release_keys "$@" ;;
     adopt-keys)   say "adopt-keys is gone."

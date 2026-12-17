@@ -9,7 +9,7 @@ the script's header comment.
 |---|---|
 | `default-browser` | Switch the default browser (macOS: Chrome / Choosy) |
 | `cursor-ide [--check\|--restart\|--no-fix\|--agent] [args]` | Open Cursor in IDE mode, fixing the saved mode first when needed. `--agent` switches to Agents mode instead (alias `cursor`; see [Cursor](cursor.md)) |
-| `cursor-sync [status\|apply\|export]` | Link the repo's `cursor/` settings into Cursor's User folder and install its extensions (see [Cursor](cursor.md)) |
+| `cursor-sync [status\|apply\|export]` | Copy the repo's `cursor/` settings into Cursor's User folder and install its extensions (see [Cursor](cursor.md)) |
 | `env-toolcheck.sh [--reset] [-q]` | Dev tools as recorded in `~/.setup-env.manifest` against the machine now; `DRIFT` lines where they differ (exit 1). `--reset` rebuilds the manifest from a fresh check. See [Setup](setup.md#re-running-the-change-log-and-the-tool-manifest) |
 | `env-doctor [-q]` | Read-only health report: shell wiring, `PATH`, `.env.host`, prerequisites, Claude skills, [Code Mode](claude-code.md), SSH links, Cursor settings and IDE mode, Desktop shortcuts, tools. `warn`/`FAIL` lines say how to fix them; exit 1 only on `FAIL` (see [Setup](setup.md#checking-a-machine)) |
 | `env-prompt [--show\|--preview [bash\|zsh]\|--list-colors\|--set KEY=VALUE ...]` | Colours and layout of the interactive prompt. `--show` (the default) prints the live settings and the prompt string for both shells, and exits 2 on a value the engine would ignore; `--preview` draws it without touching any shell; `--set` writes the block in the git-ignored `.env.host`, with a backup, after checking every value. `-y` lets it create `.env.host` (see [Customize](customize.md#prompt)) |

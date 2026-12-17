@@ -32,24 +32,25 @@
 #              sourced, never one that is group- or world-writable; env-doctor
 #              lists what matched and what was skipped. ENV_DOTFILES_OFF=1
 #              turns the lot off for one shell.
-#              Optionally links ~/.vimrc and, when you have no ~/.gitconfig,
+#              Optionally copies ~/.vimrc and, when you have no ~/.gitconfig,
 #              creates one from dotfiles/gitconfig.template (never changes an
 #              existing one). Runs before `shell`, which appends to ~/.zshrc
 #   shell      Adds `source <repo>/env.sh` to your shell rc file
-#   ssh        Links ~/.ssh/config and ~/.ssh/config.d to the repo; writes your
-#              user/key to ssh/config.d/local.conf (git-ignored); links
-#              ~/.ssh/perms.sh; decrypts each published ssh/config.d/*.conf.gpg
-#              to its git-ignored plaintext (needs a terminal, or
-#              SSH_CONFIG_PASS_FILE). With --authorize-keys it also appends
-#              ssh/pubkeys/*.pub to ~/.ssh/authorized_keys
-#   claude     Links ~/.claude/settings.json and claude/skills/* (not needed when
-#              ~/.claude is a symlink to the repo's claude/ folder). settings.json
-#              enables terminal Code Mode by default; see docs/claude-code.md
+#   ssh        Copies ssh/config to ~/.ssh/config (or to ~/.ssh/config.env,
+#              Included from a config of your own); writes your user/key to
+#              ~/.ssh/config.d/local.conf; copies ~/.ssh/perms.sh; decrypts each
+#              published ssh/config.d/*.conf.gpg into ~/.ssh/config.d (needs a
+#              terminal, or SSH_CONFIG_PASS_FILE). With --authorize-keys it also
+#              appends ssh/pubkeys/*.pub to ~/.ssh/authorized_keys
+#   claude     Copies claude/settings.json and claude/skills/* into ~/.claude,
+#              and the optional model routing rule when you say yes.
+#              settings.json enables terminal Code Mode by default; see
+#              docs/claude-code.md
 #   gu         Installs the published gu package (gu.yaml) if it is missing: the
 #              gu command, env-scan and the other generic tools (brew install,
 #              or its install.sh without Homebrew) and the Claude Code plugin
 #              with the /gu:* skills. The hooks step's commit scan needs it
-#   cursor     Links Cursor's settings (cursor-sync) and checks IDE mode
+#   cursor     Copies Cursor's settings (cursor-sync) and checks IDE mode
 #   tools      Pick dev tools from a numbered menu (installed or missing, with
 #              versions): m installs the missing ones, u updates the installed
 #              ones, a reinstalls everything, 0 does nothing, or name tools by
@@ -58,7 +59,12 @@
 #   shortcuts  Optionally writes a Desktop .code-workspace per directory in WORK
 #   doctor     Prints a read-only health report (env-doctor)
 #
-# Every file it replaces is first copied to <file>.bak-<timestamp>.
+# Nothing in your home directory links into the repo: setup copies files (which
+# ones: config/install.yaml) and records them in ~/.config/env/installed.tsv. A
+# copy you have not edited is updated when the repo's file changes; one you have
+# edited is replaced only if you say so. Links an older setup made become copies.
+# A file it replaces because you agreed to is first copied to
+# <file>.bak-<timestamp>.
 #
 # Re-running is safe and is the way to add a tool later: each step only changes
 # what is missing, and the tools step lists every tool with its state, so you can

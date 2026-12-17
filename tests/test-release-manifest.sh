@@ -56,6 +56,7 @@ check() {
 #
 # Left out on purpose (see the manifest header):
 #   env.conf                          ENV_REPO and ENV_BRANCH can come from the environment
+#   lib/install-files.bash            only setup steps of lib/common.bash load it
 #   tests/check-helper-drift.sh       guards for this repo only
 #   tests/test-shell-files.sh         guards for this repo only
 #
@@ -67,6 +68,7 @@ check() {
 #   gh/branchset_rules.yaml, gh/pr_templates.yaml   test-yaml-subset.sh (gh/*.yaml)
 EXCEPTIONS="
 env.conf
+lib/install-files.bash
 tests/check-helper-drift.sh
 tests/test-shell-files.sh
 .github/workflows/ci.yml

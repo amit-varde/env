@@ -248,6 +248,12 @@ jobs:
       - name: gh_pr_template.sh installs, refuses and re-runs clean
         run: ./tests/test-gh-pr-template.sh
 
+      # setup copies files into HOME and links nothing into the repo; the links
+      # an older setup made become copies; a copy you edited is never replaced
+      # without asking. Also covers the tools that share that engine.
+      - name: setup copies files and links nothing
+        run: ./tests/test-install-files.sh
+
       # install_aihero_scripts.sh writes skills into another repo through npx.
       # The test puts a fake node and npx on PATH, so the command is checked
       # and nothing is downloaded. A same-named skill from a different source

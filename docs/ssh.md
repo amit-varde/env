@@ -4,17 +4,25 @@
 
 ## Layout
 
-| File | In git | Role |
-|---|---|---|
-| `ssh/config` | yes | The index. `~/.ssh/config` links here. Names every file ssh reads, in order, then the `Host *` defaults |
-| `ssh/config.d/` | - | `~/.ssh/config.d` links here |
-| `ssh/config.d/local.conf` | **no** (git-ignored) | Your `User` and `IdentityFile`, written by `setup-env.sh` or `/env-ssh user` |
-| `ssh/config.d/host.conf.template` | yes | Starting point for a new host file |
-| `ssh/config.d/*.conf` | **no** (git-ignored) | Your host files, plaintext |
-| `ssh/config.d/*.conf.gpg` | yes | The published, encrypted form of a host file ([Privacy](privacy.md)) |
-| `ssh/pubkeys/*.pub` | yes | Public keys published on purpose, one file per key, named `<user>.<host>.<label>.pub` ([Privacy](privacy.md)) |
-| `ssh/*.pub` | no (git-ignored) | Leftovers from the removed `/env-ssh adopt-keys`, which moved keys here and linked them back from `~/.ssh`. Nothing reads these; `/env-ssh release-keys` puts them back |
-| `.ssh/perms.sh` | yes | `~/.ssh` permission report; `~/.ssh/perms.sh --verify` / `--fix` |
+| In the repo | In git | Copied to | Role |
+|---|---|---|---|
+| `ssh/config` | yes | `~/.ssh/config`, or `~/.ssh/config.env` beside your own | The index. Names every file ssh reads, in order, then the `Host *` defaults |
+| `ssh/config.d/host.conf.template` | yes | `~/.ssh/config.d/` | Starting point for a new host file |
+| `ssh/config.d/*.conf.gpg` | yes | decrypted into `~/.ssh/config.d/` | The published, encrypted form of a host file ([Privacy](privacy.md)) |
+| `ssh/pubkeys/*.pub` | yes | | Public keys published on purpose, one file per key, named `<user>.<host>.<label>.pub` ([Privacy](privacy.md)) |
+| `ssh/*.pub` | no (git-ignored) | | Leftovers from the removed `/env-ssh adopt-keys`, which moved keys here and linked them back from `~/.ssh`. Nothing reads these; `/env-ssh release-keys` puts them back |
+| `.ssh/perms.sh` | yes | `~/.ssh/perms.sh` | `~/.ssh` permission report; `--verify` / `--fix` |
+
+Only on your machine, in `~/.ssh/config.d/`, a real folder:
+
+| File | Role |
+|---|---|
+| `local.conf` | Your `User` and `IdentityFile`, written by `setup-env.sh` or `/env-ssh user` |
+| `*.conf` | Your host files, plaintext |
+
+If you already have a `~/.ssh/config` of your own, setup leaves it, installs
+env's as `~/.ssh/config.env` and offers to add `Include config.env` as its first
+line.
 
 `ssh/config` reads its files in this order:
 
@@ -34,23 +42,27 @@ How ssh reads these files:
   `config.d/` does nothing until `ssh/config` has an `Include` line for it.
   `/env-ssh status` flags any file that isn't included.
 - **Relative paths resolve under `~/.ssh`.** So `config.d/hosts.conf` means
-  `~/.ssh/config.d/hosts.conf`. That's why `~/.ssh/config.d` has to link to the
-  repo. A listed file that doesn't exist is skipped without an error.
+  `~/.ssh/config.d/hosts.conf`, a file on your machine, not in the repo. A listed
+  file that doesn't exist is skipped without an error.
 - **No personal settings in host files.** Host files hold only shared settings:
   `HostName`, forwarding, keepalives. `User` and `IdentityFile` go in
   `local.conf`, because the repo is shared.
 
 ### Add a host
 
-1. Copy `ssh/config.d/host.conf.template` to `ssh/config.d/<alias>.conf` and
-   edit its header, `Host` and `HostName` lines.
-2. In `ssh/config`, add `Include config.d/<alias>.conf` under "2. Hosts", with a
-   one-line comment that says what the host is.
+1. Copy `~/.ssh/config.d/host.conf.template` to `~/.ssh/config.d/<alias>.conf`
+   and edit its header, `Host` and `HostName` lines.
+2. Add `Include config.d/<alias>.conf` with a one-line comment that says what the
+   host is:
+   - a host to publish: in the repo's `ssh/config` under "2. Hosts", then
+     `./setup-env.sh --only ssh`;
+   - a host only for this machine: in `~/.ssh/config`. The copy then counts as
+     edited, so a later change to the repo's `ssh/config` asks before replacing
+     it.
 3. Check it: `ssh -G <alias> | grep -E '^(user|hostname|identityfile) '`.
-4. Plaintext `config.d/*.conf` is git-ignored, so the host stays private by
-   default. To publish it, encrypt it with `./scripts/export-ssh-config.sh` and
-   commit the `.conf.gpg` it writes - never the plaintext. See
-   [Privacy](privacy.md).
+4. To publish it, run `./scripts/export-ssh-config.sh` and commit the
+   `.conf.gpg` it writes - never the plaintext. It encrypts only the files the
+   repo's `ssh/config` Includes. See [Privacy](privacy.md).
 
 Host files carry no hostnames or internal names into git unless you encrypt and
 commit them on purpose. That is deliberate: this repo is public.
@@ -63,8 +75,8 @@ The skill always checks `~/.ssh` permissions first, then asks which tasks to run
 |---|---|
 | Check and fix permissions | `perms [--apply]` |
 | Report how `~/.ssh` is wired, and which Includes exist | `status` |
-| Link `~/.ssh/config` and `~/.ssh/config.d` to the repo | `link-config [--apply]` |
-| Link only `~/.ssh/config.d` (used by `setup-env.sh`) | `link-conf-d [--apply]` |
+| Copy the repo's ssh config into `~/.ssh` | `install-config [--force] [--apply]` (old name: `link-config`) |
+| Only make `~/.ssh/config.d` a real folder | `install-conf-d [--apply]` (old name: `link-conf-d`) |
 | Copy public keys to `ssh/pubkeys/` (runs `scripts/export-ssh-pub.sh`) | `export-keys [name.pub ...] [--apply]` |
 | Undo an old `adopt-keys`: leftover links back to real files at 644 | `release-keys [name.pub ...] [--apply]` |
 | Set your user and key (`local.conf`) | `user-conf --user U --key K [--hosts P] [--apply]` |
@@ -74,28 +86,33 @@ The skill always checks `~/.ssh` permissions first, then asks which tasks to run
 Change commands are dry runs until you add `--apply`. Paths come from
 `ENV_SSH_ENV_DIR` (else `$BU`) and `ENV_SSH_SSH_HOME` (else `~/.ssh`).
 `env-doctor` checks `~/.ssh` against the same `ENV_SSH_ENV_DIR`, so a repo
-that layers its own `ssh/` on top of env is not reported as unlinked.
+that layers its own `ssh/` on top of env is compared with its own files.
 
 ## Moving from the old layout
 
 The old layout kept `~/.ssh/config.d/` as a real folder with
-`00-env-user.conf`. `link-config` (or `setup-env.sh`) moves that folder to
-`~/.ssh/config.d.bak-<timestamp>`, prints the `User`/`IdentityFile` it held, and
-links `~/.ssh/config.d` to the repo. Then write `local.conf` with `user-conf`,
-using whichever private key the remote side already accepts.
+`00-env-user.conf`. The folder stays where it is; nothing Includes that file, so
+ssh ignores it. Carry its `User`/`IdentityFile` into `local.conf` with
+`user-conf`, using whichever private key the remote side already accepts.
+
+A later layout linked `~/.ssh/config` and `~/.ssh/config.d` into the repo.
+`setup-env.sh --only ssh` (or `install-config`) turns both into copies:
+`config.d` is copied whole, `local.conf` and decrypted hosts included, then
+swapped in for the link. The originals stay in the checkout, and the run names
+them so you can delete them.
 
 ## Encrypted host files
 
 A host file you want on every machine but not in public goes in as GPG:
 
 ```
-./scripts/export-ssh-config.sh      # ssh/config.d/<alias>.conf -> <alias>.conf.gpg
+./scripts/export-ssh-config.sh      # ~/.ssh/config.d/<alias>.conf -> ssh/config.d/<alias>.conf.gpg
 ```
 
 The passphrase is yours to keep in a password manager, never in this repo. On a
 new machine, `setup-env.sh`'s ssh step (or `./scripts/install.sh`) decrypts every
-`config.d/*.conf.gpg` back to plaintext next to it, and that plaintext is
-git-ignored. `ssh/config` has to list the decrypted name with an `Include` line
+`config.d/*.conf.gpg` into `~/.ssh/config.d/`, so the plaintext never lands in
+the checkout. `ssh/config` has to list the decrypted name with an `Include` line
 or ssh will not read it.
 
 ## Keys

@@ -8,26 +8,27 @@
 #     cursor/settings.json      -> Cursor User/settings.json
 #     cursor/keybindings.json   -> Cursor User/keybindings.json (optional)
 #     cursor/extensions.txt     -> extensions to install (one id per line)
-#   "apply" links the two JSON files into Cursor's User folder (or copies them
-#   with --copy) and installs missing extensions. "export" goes the other way:
-#   it copies your current Cursor files and extension list back into cursor/ so
-#   you can commit them. Anything it replaces is first copied to
-#   <file>.bak-<timestamp>. Re-running it changes nothing that is already right.
+#   "apply" copies the two JSON files into Cursor's User folder and installs
+#   missing extensions. "export" goes the other way: it copies your current
+#   Cursor files and extension list back into cursor/ so you can commit them.
+#   Nothing is linked. A copy you have not changed is updated when the repo's
+#   file changes (lib/install-files.bash records what was copied); one you have
+#   changed is kept unless you say otherwise. Anything it replaces is first
+#   copied to <file>.bak-<timestamp>. Re-running changes nothing already right.
 #
 #   User folder: macOS ~/Library/Application Support/Cursor/User,
 #                Linux ~/.config/Cursor/User
 #
-#   If Cursor's settings screen ever replaces the link with a regular file,
-#   "status" shows it as "differs"; run "export" to pull the changes into the
-#   repo, then "apply" to link it again.
+#   Settings you change in Cursor's screen stay in Cursor's copy: run "export"
+#   to bring them into the repo.
 #
 # SUBCOMMANDS:
 #   status     Show the state of each file and the extension list (default)
-#   apply      Link (or copy) the files and install missing extensions
+#   apply      Copy the files and install missing extensions
 #   export     Copy your Cursor files and extension list into cursor/
 #
 # OPTIONS:
-#   --copy           apply: copy the files instead of linking them
+#   --copy           accepted and ignored: apply always copies
 #   --no-extensions  apply/export: leave extensions alone
 #   --force          apply: replace a differing file without asking (backup kept)
 #   --dry-run        Show what would be done; change nothing
@@ -46,7 +47,7 @@
 #
 # USAGE:
 #   cursor-sync                  # status
-#   cursor-sync apply            # link settings, install extensions
+#   cursor-sync apply            # copy settings, install extensions
 #   cursor-sync apply --dry-run
 #   cursor-sync export           # then: git -C "$BU" diff cursor/
 #   cursor-sync -h | --help
@@ -57,16 +58,20 @@ set -uo pipefail
 : "${BU:=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd)}"
 source "$BU/lib/common.bash"
 handle_help "$@"
+ENV_DIR="$BU"
+ENV_LINK_DIR="$(main_checkout "$BU")"
+# shellcheck source=../lib/install-files.bash
+source "$BU/lib/install-files.bash"
 
 SRC="$BU/cursor"
 FILES=(settings.json keybindings.json)
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
-CMD=""; COPY=0; EXT=1; FORCE=0; DRY=0
+CMD=""; EXT=1; FORCE=0; DRY=0
 while [ $# -gt 0 ]; do
     case "$1" in
         status|apply|export) [ -z "$CMD" ] || { err "One subcommand only."; exit 2; }; CMD="$1" ;;
-        --copy) COPY=1 ;;
+        --copy) ;;
         --no-extensions) EXT=0 ;;
         --force) FORCE=1 ;;
         --dry-run) DRY=1 ;;
@@ -81,20 +86,23 @@ rc=0
 # do_it CMD...: run it, or just show it with --dry-run
 do_it() { if [ "$DRY" -eq 1 ]; then echo "  [dry-run] $*"; else "$@"; fi; }
 
-backup() { do_it cp -P "$1" "$1.bak-$STAMP" && { [ "$DRY" -eq 1 ] || info "Backed up $1 -> $1.bak-$STAMP"; }; }
 
 # same_content A B: equal, ignoring a missing final newline
 same_content() { cmp -s <(awk 1 "$1") <(awk 1 "$2"); }
 
-# file_state NAME -> no-source | missing | linked | linked-elsewhere | identical | differs
+# file_state NAME -> no-source | missing | linked | linked-elsewhere |
+#                    identical | stale | differs
 file_state() {
     local src="$SRC/$1" dst="$USER_DIR/$1"
     [ -f "$src" ] || { echo no-source; return; }
-    if [ -L "$dst" ]; then
-        if [ "$(readlink "$dst")" = "$src" ]; then echo linked; else echo linked-elsewhere; fi
-    elif [ ! -e "$dst" ]; then echo missing
-    elif same_content "$src" "$dst"; then echo identical
-    else echo differs; fi
+    case "$(install_state "$src" "$dst")" in
+        link)         echo linked ;;
+        foreign-link) echo linked-elsewhere ;;
+        missing)      echo missing ;;
+        current)      echo identical ;;
+        stale)        echo stale ;;
+        *)            if [ -f "$dst" ] && same_content "$src" "$dst"; then echo identical; else echo differs; fi ;;
+    esac
 }
 
 installed_extensions() { # needs the cursor command; prints ids, lowercase, sorted
@@ -115,9 +123,10 @@ cmd_status() {
         case "$st" in
             no-source)        printf '  %-18s not in the repo (cursor/%s); nothing to sync\n' "$f" "$f" ;;
             missing)          printf '  %-18s missing: run "cursor-sync apply"\n' "$f" ;;
-            linked)           printf '  %-18s linked to the repo\n' "$f" ;;
+            linked)           printf '  %-18s linked to the repo (old layout): "cursor-sync apply" turns it into a copy\n' "$f" ;;
             linked-elsewhere) printf '  %-18s linked to %s, not the repo: run "cursor-sync apply --force"\n' "$f" "$(readlink "$USER_DIR/$f")" ;;
-            identical)        printf '  %-18s identical copy (not linked): "cursor-sync apply" will link it\n' "$f" ;;
+            identical)        printf '  %-18s up to date (a copy of the repo'"'"'s)\n' "$f" ;;
+            stale)            printf '  %-18s older than the repo'"'"'s: "cursor-sync apply" updates it\n' "$f" ;;
             differs)          printf '  %-18s DIFFERS from the repo: "cursor-sync export" keeps your version, "apply --force" keeps the repo version\n' "$f" ;;
         esac
     done
@@ -142,8 +151,10 @@ cmd_apply() {
         st="$(file_state "$f")"
         case "$st" in
             no-source) continue ;;
-            linked) [ "$COPY" -eq 1 ] || { ok_line "$f already linked"; continue; } ;;
-            identical) [ "$COPY" -eq 0 ] || { ok_line "$f already a copy"; continue; } ;;
+            identical) install_remember "$dst" "$src"; ok_line "$f already up to date"; continue ;;
+            linked)
+                # What the link showed may not be this checkout's file.
+                if [ -f "$dst" ] && ! same_content "$src" "$dst"; then _install_backup "$dst" || { rc=1; continue; }; fi ;;
             differs|linked-elsewhere)
                 if [ "$FORCE" -eq 0 ]; then
                     if [ -t 0 ] && [ -t 1 ] && [ "$DRY" -eq 0 ]; then
@@ -154,14 +165,9 @@ cmd_apply() {
                         rc=1; continue
                     fi
                 fi
-                ;;
+                if [ -f "$dst" ]; then _install_backup "$dst" || { rc=1; continue; }; fi ;;
         esac
-        if [ -e "$dst" ] || [ -L "$dst" ]; then
-            if [ "$st" != identical ] && [ "$st" != linked ]; then backup "$dst"; fi
-            do_it rm -f "$dst"
-        fi
-        if [ "$COPY" -eq 1 ]; then do_it cp "$src" "$dst" && ok_line "Copied cursor/$f -> $dst"
-        else do_it ln -s "$src" "$dst" && ok_line "Linked $dst -> $src"; fi
+        if [ "$DRY" -eq 1 ] || _install_write "$src" "$dst" 644; then ok_line "Copied cursor/$f -> $dst"; else rc=1; fi
     done
 
     if [ "$EXT" -eq 1 ]; then
@@ -187,10 +193,15 @@ cmd_export() {
     do_it mkdir -p "$SRC"
     for f in "${FILES[@]}"; do
         if [ -L "$USER_DIR/$f" ] && [ "$(readlink "$USER_DIR/$f")" = "$SRC/$f" ]; then
-            ok_line "$f is already the repo's file"
+            ok_line "$f is already the repo's file (still a link: \"cursor-sync apply\" makes it a copy)"
         elif [ -f "$USER_DIR/$f" ]; then
             if [ -f "$SRC/$f" ] && same_content "$USER_DIR/$f" "$SRC/$f"; then ok_line "$f unchanged"
             else do_it cp "$USER_DIR/$f" "$SRC/$f" && ok_line "Exported $f -> cursor/$f (review with: git -C \"$BU\" diff cursor/)"; fi
+            # Only when the two really agree: the record is what lets a later
+            # "apply" replace the copy without asking.
+            if [ -f "$SRC/$f" ] && same_content "$USER_DIR/$f" "$SRC/$f"; then
+                install_remember "$USER_DIR/$f" "$SRC/$f"
+            fi
         fi
     done
     if [ "$EXT" -eq 1 ]; then
@@ -214,7 +225,7 @@ cmd_export() {
 # In --dry-run, lines that report an action say what would happen.
 ok_line() {
     if [ "$DRY" -eq 1 ]; then
-        case "$*" in Linked*|Copied*|Installed*|Exported*) printf '  would be: %s\n' "$*"; return ;; esac
+        case "$*" in Copied*|Installed*|Exported*) printf '  would be: %s\n' "$*"; return ;; esac
     fi
     printf '  %s\n' "$*"
 }

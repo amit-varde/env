@@ -2,24 +2,23 @@
 # -----------------------------------------------------------------------------
 # File: env/tests/test-claude-rules-link.sh
 # Description: the optional model routing rule stays OFF unless asked for, the
-#              link is the on/off switch, claude/rules/ is never tracked, and
-#              env-doctor reports each state at the right level.
+#              copy in ~/.claude/rules is the on/off switch, claude/rules/ is
+#              never tracked, and env-doctor reports each state at the right
+#              level.
 # -----------------------------------------------------------------------------
 # Claude Code auto-loads every .md under ~/.claude/rules, always-on. In the normal
 # layout ~/.claude IS this repo's claude/ folder, so a rule committed under
 # claude/rules/ would be live for everyone who pulls - the opposite of optional.
 # Hence claude/rules-available/ (a name Claude Code knows nothing about) plus a
-# link made only on a yes. The checks that matter most are the negative ones:
+# copy made only on a yes. The checks that matter most are the negative ones:
 # a plain install, and any run that cannot ask, must leave the rule off.
 #
 # Everything runs against a throwaway clone of THIS working tree, with its own
 # HOME. The clone is what makes the result the same whether this test is run from
 # the main checkout (as CI does) or from a worktree (as docs/worktree-flow.md
-# has a contributor do): setup-env.sh links the main checkout, and from a
-# worktree that is a checkout without this branch's files, so the same checks
-# would pass for the wrong reason.
+# has a contributor do).
 #
-# The "yes" path calls claude_optional_rule directly with confirm() stubbed,
+# The "yes" path installs the optin entry directly with confirm() stubbed,
 # because confirm reads /dev/tty and -y deliberately answers no to a
 # default-no question.
 #
@@ -73,13 +72,14 @@ LINK="$HOME/.claude/rules/$RULE"
 # The Claude section of an env-doctor run, so a warning elsewhere cannot pass or
 # fail these checks.
 doctor_claude() { bash "$REPO/bin/env-doctor" 2>&1 | sed -n '/Claude Code settings and skills/,/^$/p'; }
-# One opt-in, reached the way do_claude reaches it, with the question answered yes.
+# The opt-in, reached the way do_claude reaches it, with the question answered yes.
 say_yes() {
   BU="$REPO" bash -c '
     source "$BU/lib/common.bash" >/dev/null 2>&1
     ENV_DIR="$BU"; ENV_LINK_DIR="$BU"
+    source "$BU/lib/install-files.bash"
     confirm() { return 0; }
-    claude_optional_rule "$HOME/.claude"
+    install_step claude optin
   ' 2>&1
 }
 
@@ -105,21 +105,29 @@ check "no warn or FAIL about the rule" '! printf "%s\n" "$out" | grep -E "warn|F
 
 echo "turning it on"
 out="$(say_yes)"
-check "the link is created" '[ -L "$LINK" ]'
-check "it points at the repo's rule" '[ "$(readlink "$LINK")" = "$SRC" ]'
-check "and reading through it gives the rule" 'cmp -s "$LINK" "$SRC"'
-check "the link is in the change log" 'grep -q "LINK $LINK -> $SRC" "$SETUP_ENV_LOG"'
+check "the rule is a copy, not a link" '[ -f "$LINK" ] && [ ! -L "$LINK" ] && cmp -s "$LINK" "$SRC"'
+check "the copy is in the change log" 'grep -q "INSTALL $LINK <- $SRC" "$SETUP_ENV_LOG"'
 out="$(doctor_claude)"
 check "env-doctor reports it on" 'contains "$out" "model routing rule on"'
 check "still no warn or FAIL about the rule" '! printf "%s\n" "$out" | grep -E "warn|FAIL" | grep -q "model routing rule"'
 
 echo "re-running changes nothing"
 out="$(say_yes)"
-check "the second run says it is already on" 'contains "$out" "Model routing rule on"'
+check "the second run says it is up to date" 'contains "$out" "$LINK is up to date"'
 check "exactly one entry in ~/.claude/rules" '[ "$(find "$HOME/.claude/rules" -maxdepth 1 ! -path "$HOME/.claude/rules" | wc -l | tr -d " ")" = 1 ]'
 check "nothing named *.bak-* was left behind" '[ -z "$(find "$HOME/.claude/rules" -maxdepth 1 -name "*.bak-*" 2>/dev/null)" ]'
 out="$(bash "$REPO/setup-env.sh" -y --only claude </dev/null 2>&1)"
-check "a later -y install keeps it on and does not re-ask" '[ -L "$LINK" ] && contains "$out" "Model routing rule on"'
+check "a later -y install keeps it on and does not re-ask" 'cmp -s "$LINK" "$SRC" && contains "$out" "$LINK is up to date"'
+
+echo "the repo's rule changes"
+cp "$SRC" "$T/rule.orig"
+echo "newer line" >> "$SRC"
+out="$(doctor_claude)"
+check "env-doctor says the copy is older" 'printf "%s\n" "$out" | grep -q "warn.*model routing rule is older"'
+bash "$REPO/setup-env.sh" -y --only claude </dev/null >/dev/null 2>&1
+check "setup updates the unedited copy" 'cmp -s "$LINK" "$SRC"'
+cp "$T/rule.orig" "$SRC"
+bash "$REPO/setup-env.sh" -y --only claude </dev/null >/dev/null 2>&1
 
 echo "turning it off"
 rm "$LINK"
@@ -134,12 +142,17 @@ out="$(doctor_claude)"
 check "a dangling link warns, with the fix" 'printf "%s\n" "$out" | grep -q "warn.*dangling model routing rule link"'
 echo other > "$T/not-the-repo.md"
 out="$(doctor_claude)"
-check "a link to something else warns" 'printf "%s\n" "$out" | grep -q "warn.*does not point at the repo.s rule"'
-rm "$LINK"; cp "$SRC" "$LINK"
+check "a link to something else warns" 'printf "%s\n" "$out" | grep -q "warn.*links somewhere else"'
+ln -sfn "$SRC" "$LINK"
 out="$(doctor_claude)"
-check "a real file (a stale copy) warns" 'printf "%s\n" "$out" | grep -q "warn.*real file, so it will not follow the repo"'
+check "a link into the checkout (older setup) warns" 'printf "%s\n" "$out" | grep -q "warn.*link into the env checkout"'
+out="$(bash "$REPO/setup-env.sh" -y --only claude </dev/null 2>&1)"
+check "and setup turns it into a copy, still on" '[ -f "$LINK" ] && [ ! -L "$LINK" ] && cmp -s "$LINK" "$SRC"'
+rm "$LINK"; rm -f "$HOME/.config/env/installed.tsv"; echo "my own rule" > "$LINK"
+out="$(doctor_claude)"
+check "a rule of your own reads as on" 'contains "$out" "model routing rule on (your own"'
 out="$(say_yes)"
-check "setup-env.sh leaves that real file alone" '[ ! -L "$LINK" ] && contains "$out" "real file"'
+check "setup leaves your own rule alone" '[ "$(cat "$LINK")" = "my own rule" ] && contains "$out" "left alone"'
 rm "$LINK"
 
 echo "a link into a worktree"
