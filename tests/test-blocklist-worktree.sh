@@ -113,7 +113,7 @@ check "a different repo does not borrow this one's list" \
     '[ -z "$(blocklist_file "$T/other")" ]'
 
 # -----------------------------------------------------------------------------
-# End to end: bin/env-scan inside a linked worktree, with the list only in the
+# End to end: the published env-scan inside a linked worktree, with the list only in the
 # main checkout. This is the regression that matters - every unit check above
 # can pass while the scanner still skips the category.
 # -----------------------------------------------------------------------------
@@ -128,9 +128,9 @@ git -C "$SRC" worktree add -q "$T/env-wt" -b side
 
 # Fail loudly here rather than letting every end-to-end check below report
 # "No such file or directory" and read like four separate bugs.
-if [ ! -x "$T/env-wt/bin/env-scan" ]; then
-    echo "  FAIL could not build a worktree of this repo to scan"
-    echo "       $T/env-wt/bin/env-scan is missing; the checks below cannot run"
+SCAN="$(bash -c 'source "$1/lib/common.bash"; source "$1/lib/gu-pkg.bash"; gu_pkg_need env-scan' _ "$REPO")"
+if [ -z "$SCAN" ] || [ ! -f "$T/env-wt/env.sh" ]; then
+    echo "  FAIL could not build a worktree of this repo to scan, or env-scan is not installed"
     echo
     echo "$((fail + 1)) failed, $pass passed"
     exit 1
@@ -139,7 +139,7 @@ fi
 printf '%s\n' "$TERM" > "$SRC/.blocklist.local"
 printf 'a line mentioning %s here\n' "$TERM" > "$T/env-wt/probe.txt"
 
-out_wt="$(cd "$T/env-wt" && env BU="$PWD" bash bin/env-scan 2>&1)"
+out_wt="$(cd "$T/env-wt" && "$SCAN" --repo "$PWD" 2>&1)"
 check "a term from the main checkout's list is flagged inside a worktree" \
     'contains "$out_wt" "[blocklist] probe.txt"' "$out_wt"
 check "and the run does not claim the category was skipped" \
@@ -149,14 +149,14 @@ check "and the run does not claim the category was skipped" \
 # must stop being flagged AND the skip must be stated, on the findings path.
 rm "$SRC/.blocklist.local"
 printf 'someone@an-employer.example\n' >> "$T/env-wt/probe.txt"  # env-scan:ignore - .example is an IANA-reserved TLD and cannot be a real address
-out_none="$(cd "$T/env-wt" && env BU="$PWD" bash bin/env-scan 2>&1)"
+out_none="$(cd "$T/env-wt" && "$SCAN" --repo "$PWD" 2>&1)"
 check "with no list anywhere the term is not flagged" \
     '! contains "$out_none" "[blocklist] probe.txt"' "$out_none"
 check "a run WITH findings still says the blocklist was skipped" \
     'contains "$out_none" "no .blocklist.local so no blocklist check"' "$out_none"
 
 rm "$T/env-wt/probe.txt"
-out_clean="$(cd "$T/env-wt" && env BU="$PWD" bash bin/env-scan 2>&1)"
+out_clean="$(cd "$T/env-wt" && "$SCAN" --repo "$PWD" 2>&1)"
 check "a clean run says it too" \
     'contains "$out_clean" "no .blocklist.local so no blocklist check"' "$out_clean"
 

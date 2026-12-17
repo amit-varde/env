@@ -20,7 +20,7 @@ jobs:
     name: secret and PII scan
     runs-on: ubuntu-latest
     steps:
-      # fetch-depth: 0 because bin/env-scan-commits needs the pull request's
+      # fetch-depth: 0 because env-scan-commits needs the pull request's
       # base commit to work out which commits the request ADDS. The default
       # shallow checkout has only the tip, and a range against a commit that
       # is not in the clone cannot be resolved.
@@ -46,12 +46,16 @@ jobs:
             echo "Add it as a repository secret to have CI check your own terms."
           fi
 
-      # BU is how bin/ scripts find the repo. Set it explicitly rather than
-      # relying on the fallback, so the scan can only ever read this checkout.
-      - name: env-scan
-        run: env BU="$PWD" bash bin/env-scan
+      # env holds no copy of gu: the scanners and the release tests run the
+      # released package named in gu.yaml.
+      - name: get the published gu package
+        run: ./scripts/fetch-gu.sh "${RUNNER_TEMP:-/tmp}/good-utils"
 
-      # bin/env-scan above reads file CONTENT and cannot see who authored a
+      # The repo is named with --repo, so the scan can only ever read this checkout.
+      - name: env-scan
+        run: env-scan --repo "$PWD"
+
+      # env-scan above reads file CONTENT and cannot see who authored a
       # commit. That is how an employer's work email address reached this
       # public repo's history through the author and committer fields, with
       # every content scan reporting clean. This step closes that hole.
@@ -86,7 +90,7 @@ jobs:
             exit 0
           fi
           echo "range: $RANGE"
-          env BU="$PWD" bash bin/env-scan-commits --range "$RANGE"
+          env-scan-commits --repo "$PWD" --range "$RANGE"
 
   lint:
     name: shell syntax and shellcheck
@@ -167,6 +171,17 @@ jobs:
       - name: Install expect and zsh
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y expect zsh
+
+      # env holds no copy of gu: the hook, the scanners and the release tests
+      # run the released package named in gu.yaml.
+      - name: get the published gu package
+        run: ./scripts/fetch-gu.sh "${RUNNER_TEMP:-/tmp}/good-utils"
+
+      # The hook, setup-env.sh, env-doctor and gu-push / gu-update all find gu
+      # through lib/gu-pkg.bash. A missing scanner must refuse a commit, not
+      # pass it, and the dead gu-* skill links must be the only ones removed.
+      - name: the published gu is found, and a missing one stops things
+        run: ./tests/test-gu-pkg.sh
 
       # bootstrap.sh carries its own copies of the helpers in lib/common.bash and
       # its own ENV_REPO default, because it runs before any clone exists. This
@@ -272,18 +287,6 @@ jobs:
       - name: release notes come from one module
         run: ./tests/test-release-notes.sh
 
-      # gu release prints advisory WARN lines (default branch, CI, version files)
-      # the /gu-release skill reads before tagging. Each one is checked firing on
-      # a repo that earns it and silent on one that does not, against throwaway
-      # repos and a local bare origin.
-      - name: gu release warnings
-        run: ./tests/test-gu-release.sh
-
-      # `gu ci --list` prints commands to paste, built from names that CI jobs
-      # chose. gh is a fake on PATH; one artifact name tries to run a command.
-      - name: gu ci --list shows what can be done
-        run: ./tests/test-gu-ci-list.sh
-
       # create_release.sh and pin-env-repo.sh both ask release-tag.bash what a
       # published tag is, so the annotated-tag peel and the X.Y.Z filter are
       # not two awks.
@@ -297,12 +300,7 @@ jobs:
       - name: the create_release package manifest is complete and tracked
         run: ./tests/test-release-manifest.sh
 
-      # The update plan decides the bucket and how many submodule levels move.
-      # gu-update passes that depth; a path with a space survives the status line.
-      - name: the update plan owns the bucket and the depth
-        run: ./tests/test-update-plan.sh
-
-      # setup, gu and env-doctor share one answer to "is this the main
+      # setup and env-doctor share one answer to "is this the main
       # checkout?", so a link into a linked worktree is caught whatever its
       # path looks like.
       - name: one main-checkout module
@@ -322,10 +320,9 @@ jobs:
       - name: tool manifest and change log
         run: ./tests/test-setup-env-tools.sh
 
-      # Every /gu-* skill runs ~/.claude/skills/gu-common/bin/gu. gu-common has no
-      # SKILL.md, so it must be linked as a helper kit, and env-doctor must say so
-      # when it is not.
-      - name: Claude skills and the gu-common helper are linked
+      # A skill's helper kit has no SKILL.md, so it must be linked as a helper,
+      # and env-doctor must say so when it is not.
+      - name: Claude skills and their helper kits are linked
         run: ./tests/test-claude-skill-links.sh
 
       # ~/.claude is normally this repo's claude/ folder, and Claude Code loads
@@ -379,43 +376,6 @@ jobs:
       - name: env.sh and the init modules load in both shells
         run: ./tests/test-env-load.sh
 
-      - name: gu worktree and the lock hook
-        run: ./tests/test-gu-worktree.sh
-
-      - name: gu fork
-        run: ./tests/test-gu-fork.sh
-
-      # gu br acts on branches, so every refusal is checked twice: that it says so,
-      # and that the repo did not change. Origin is a local bare repo, so the remote
-      # deletes are real without touching the network.
-      - name: gu br
-        run: ./tests/test-gu-br.sh
-
-      # The scope and option convention every /gu-* skill relies on: no repo argument
-      # is the repo you are in, names are those repos, --all-repos is the whole tree,
-      # and every verb has both a --flag and its positional spelling.
-      - name: gu scope and options
-        run: ./tests/test-gu-scope.sh
-
-      # gu push commits and pushes, so every refusal is checked twice: that it says
-      # so, and that neither the repo nor the origin moved. Origin is a local bare
-      # repo and a second clone stands in for someone else, so the pushes, the
-      # fast-forward and the rebase are real without touching the network.
-      - name: gu push
-        run: ./tests/test-gu-push.sh
-
-      # Submodule depth of `gu update --ff`: --recursive <depth> as a level count,
-      # 0 (the default) through -1. Three repos deep with file:// origins, so a
-      # nested submodule is really updated in the repo that records it.
-      - name: gu update submodule depth
-        run: ./tests/test-gu-submodule-sync.sh
-
-      # `gu update --to` moves HEAD, so every refusal is checked twice: that it
-      # says so, and that the repo did not move. A mistyped branch name must
-      # change nothing unless -f or the prompt says otherwise.
-      - name: gu update --to switches branches safely
-        run: ./tests/test-gu-update-to.sh
-
       # The dotfile-variant block runs at every login in three dialects, so this
       # covers discovery and order, the safety skips (world-writable, swap files,
       # .bak-<timestamp>, .env.host), the generated blocks under real bash, zsh
@@ -453,17 +413,6 @@ jobs:
           echo "--- change log ---"
           cat "$SETUP_ENV_LOG"
 
-      # The other half of the scan gate: bin/env-scan reads file content and
-      # cannot see who authored a commit, which is how an employer address
-      # reached this repo's history with every content scan reporting clean.
-      # The value never being printed is a REGRESSION GUARD, not a nicety:
-      # CI logs on a public repo are public.
-      - name: commit identities are checked, and never echoed
-        run: ./tests/test-env-scan-commits.sh
-
-      - name: the file scan reports what is on a very long line
-        run: ./tests/test-env-scan.sh
-
       # .blocklist.local is git-ignored, so it does not travel into a linked
       # worktree - and the working rules say to do all work in a worktree. The
       # blocklist category was therefore skipped in the normal case while the
@@ -482,11 +431,8 @@ jobs:
           repo="$PWD"
           base="${RUNNER_TEMP:-/tmp}"
           t="$base/hooktest"
-          rm -rf "$t"; mkdir -p "$t/bin" "$t/lib"
+          rm -rf "$t"; mkdir -p "$t"
           cd "$t"
-          cp "$repo/bin/env-scan" bin/
-          cp "$repo/lib/common.bash" "$repo/lib/term-colors.bash" "$repo/lib/scan-patterns.bash" lib/
-          : > env.sh
           git init -q .
           git config user.email ci@example.invalid  # env-scan:ignore - .invalid is reserved and unroutable
           git config user.name CI

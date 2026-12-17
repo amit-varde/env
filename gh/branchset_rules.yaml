@@ -259,7 +259,7 @@ release_tags:
 #     - ~DEFAULT_BRANCH
 #   # Any lower-case prefix, then something after the slash. Deliberately not a
 #   # list of prefixes: branches here are named by the tool that made them -
-#   # claude/* from Claude Code, send/* from /gu-fork-sync, cursor/* from Cursor
+#   # claude/* from Claude Code, send/* from /gu:fork-sync, cursor/* from Cursor
 #   # - and an enumerated list breaks the day a new one appears. What this
 #   # actually catches is the bare, prefixless branch name.
 #   branch_name_pattern: '^[a-z][a-z0-9._-]*/.+'

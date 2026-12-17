@@ -1,0 +1,33 @@
+# -----------------------------------------------------------------------------
+# File: env/gu.yaml
+# Description: Where the published gu package (good-utils) comes from.
+# -----------------------------------------------------------------------------
+# gu (the git utils, env-scan and the other generic tools, and the /gu:* Claude
+# Code skills) lives in https://github.com/amit-varde/good-utils. env installs
+# and runs it like any other user does; it holds no copy of its own.
+#
+# Read by lib/gu-pkg.bash through lib/yaml-subset.bash: setup-env.sh (the gu and
+# hooks steps), env-doctor, create_release.sh, bin/gu-push, bin/gu-update and
+# scripts/fetch-gu.sh (CI). Parsed, not sourced, so it cannot run commands.
+# -----------------------------------------------------------------------------
+
+package:
+  formula: amit-varde/tap/gu          # Homebrew, macOS and Linux
+  # Used where there is no Homebrew: installs into ~/.local.
+  installer_url: https://github.com/amit-varde/good-utils/releases/latest/download/install.sh
+  marketplace: amit-varde/good-utils  # claude plugin marketplace add
+  plugin: gu@gu                       # claude plugin install
+
+# What CI checks env with: one released version, so a new good-utils release
+# cannot change env's secret gate until this line is raised in a pull request.
+ci:
+  repo_url: https://github.com/amit-varde/good-utils.git
+  ref: v0.1.0
+
+# Where to look for an installed tool when it is not on PATH (a git hook run
+# from a GUI client gets a short PATH). A leading "~/" is $HOME.
+bin_dirs:
+  - /opt/homebrew/bin                 # Apple silicon
+  - /usr/local/bin                    # Intel Mac
+  - /home/linuxbrew/.linuxbrew/bin    # env-scan:ignore - Homebrew's own install path on Linux
+  - "~/.local/bin"                    # install.sh

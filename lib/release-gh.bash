@@ -10,12 +10,12 @@
 #   What it replaces, and what is lost. The git backends run every check on a
 #   local, clean, in-sync checkout and let the pre-commit hook scan the
 #   changelog commit. Here nothing is committed locally, so:
-#     * the secret scan (bin/env-scan) and the lint gate run on a downloaded
+#     * the secret scan (env-scan) and the lint gate run on a downloaded
 #       copy of the commit being released
-#     * the changelog is scanned with bin/env-scan BEFORE it is uploaded,
+#     * the changelog is scanned with env-scan BEFORE it is uploaded,
 #       because the local pre-commit hook never sees it
 #     * the commit GitHub makes for the changelog is checked against
-#       identities.yaml, the allow list bin/env-scan-commits applies in CI, and
+#       identities.yaml, the allow list env-scan-commits applies in CI, and
 #       reported when that cannot be done
 #     * the worktree gate, the gate guards and the README check are not run,
 #       and release_backend_skipped says so every time this backend is chosen
@@ -227,7 +227,7 @@ release_gh_gate_scan() {
         gate_fail scan "the scan could not run: no copy of the commit to scan"
         return
     fi
-    if BU="$RELEASE_GH_COPY/tree" bash "$RELEASE_GH_COPY/tree/bin/env-scan" >"$NOTES_DIR/scan.out" 2>&1; then
+    if "$REL_ENV_SCAN" --repo "$RELEASE_GH_COPY/tree" >"$NOTES_DIR/scan.out" 2>&1; then
         ok "env-scan is clean over the downloaded copy of $(printf '%.7s' "$SHA")"
     else
         gate_fail scan "env-scan found something that must not be published:
@@ -258,23 +258,21 @@ release_gh_gate_lint() {
 # release_gh_scan_text FILE -> 0 when env-scan finds nothing in FILE. The
 # pre-commit hook that scans a changelog commit made with git does not run for
 # a commit made through the API, so the scan is run here, before the upload.
-# The scanner needs a repo root with lib/ in it, so FILE is placed alone in a
-# scratch root whose lib is this checkout's.
+# The scanner takes a folder, so FILE is placed alone in a scratch one.
 release_gh_scan_text() {
     local f="$1" d bl rc=0
     d="$(mktemp -d "${TMPDIR:-/tmp}/env-release-scan.XXXXXX")" || return 1
-    ln -s "$_REL_DIR/lib" "$d/lib"
     cp "$f" "$d/CHANGELOG.md"
     bl="$(blocklist_file "$_REL_DIR" 2>/dev/null || true)"
     [ -z "$bl" ] || cp "$bl" "$d/.blocklist.local"
-    BU="$d" bash "$_REL_DIR/bin/env-scan" >"$d/out" 2>&1 || rc=$?
+    "$REL_ENV_SCAN" --repo "$d" >"$d/out" 2>&1 || rc=$?
     if [ "$rc" -ne 0 ]; then sed 's/^/       /' "$d/out" >&2; fi
     rm -rf "$d"
     return "$rc"
 }
 
 # release_gh_check_identity COMMIT -> author and committer of the commit made
-# through the API, against the allow list CI applies (bin/env-scan-commits over
+# through the API, against the allow list CI applies (env-scan-commits over
 # identities.yaml). Dies on an identity that is not allowed. Reports and goes
 # on when it cannot check: CI's own required check still decides at the merge.
 release_gh_check_identity() {
@@ -287,7 +285,7 @@ release_gh_check_identity() {
     # of the commit being released is the nearest thing, when there is one.
     conf="$_REL_DIR/identities.yaml"
     [ ! -f "$RELEASE_GH_COPY/tree/identities.yaml" ] || conf="$RELEASE_GH_COPY/tree/identities.yaml"
-    out="$(printf '%s%s' "$rows" "$rs" | bash "$_REL_DIR/bin/env-scan-commits" --records - --conf "$conf" 2>&1)" || rc=$?
+    out="$(printf '%s%s' "$rows" "$rs" | "$REL_ENV_SCAN_COMMITS" --repo "$_REL_DIR" --records - --conf "$conf" 2>&1)" || rc=$?
     case "$rc" in
         0) ok "the changelog commit's author and committer are on the identity allow list" ;;
         1) printf '%s\n' "$out" | sed 's/^/       /' >&2
@@ -295,7 +293,7 @@ release_gh_check_identity() {
        It is on release/$TAG only; nothing is merged or tagged. Either set the name and
        email of your GitHub account to a listed identity, or list the identity in
        identities.yaml (a pull request of its own), then re-run." ;;
-        *) warn "commit identity NOT verified: bin/env-scan-commits could not run ($(printf '%s' "$out" | head -2 | tr '\n' ' ')). CI's identity check still runs at the merge." ;;
+        *) warn "commit identity NOT verified: env-scan-commits could not run ($(printf '%s' "$out" | head -2 | tr '\n' ' ')). CI's identity check still runs at the merge." ;;
     esac
 }
 

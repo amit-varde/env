@@ -258,7 +258,7 @@ ssh/*.pub
 ssh/config.d/local.conf
 ssh/config.d/*.bak*
 
-# Per-machine blocklist for bin/env-scan: your own terms to keep out of commits
+# Per-machine blocklist for env-scan: your own terms to keep out of commits
 .blocklist.local
 
 # --- Privacy layer: nothing below may ever reach a public commit -------------

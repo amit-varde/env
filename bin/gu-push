@@ -18,9 +18,9 @@
 #   push as a non-fast-forward; the commits that drops are named first.
 #
 #   One repo at a time: a single message cannot serve several. For every repo
-#   under $WORK with work to push, use the /gu-push-all skill.
+#   under $WORK with work to push, use the /gu:push-all skill.
 #
-#   The work is done by `gu push` - the same code the /gu-push skill uses.
+#   The work is done by `gu push` - the same code the /gu:push skill uses.
 #
 # ARGUMENTS:
 #   repo          The repo to push: a folder name under $WORK, or a path.
@@ -73,7 +73,9 @@ set -uo pipefail
 source "$BU/lib/common.bash"
 handle_help "$@"
 
-GU="$BU/bin/gu"
+# shellcheck source=../lib/gu-pkg.bash
+source "$BU/lib/gu-pkg.bash"
+GU="$(gu_pkg_need gu)" || exit 1
 dry_run=0 yes=0 force=0 repo="" args=()
 
 while [[ $# -gt 0 ]]; do
@@ -96,7 +98,7 @@ while [[ $# -gt 0 ]]; do
         -f|--force-defaults) yes=1; force=1 ;;
         -a|--all|--all-repos)
                         err "one repo at a time: a single message cannot serve several."
-                        err "For every repo with work to push, use the /gu-push-all skill."
+                        err "For every repo with work to push, use the /gu:push-all skill."
                         exit 1 ;;
         -*)             err "unknown option: $1 (see -h)"; exit 1 ;;
         *)              [[ -n "$repo" ]] && { err "one repo at a time (got $repo and $1)"; exit 1; }

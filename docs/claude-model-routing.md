@@ -160,7 +160,7 @@ Worth knowing before you rely on any of it:
 ## Related
 
 - [Claude Code](claude-code.md) — shared `settings.json`, Code Mode, permissions, sandbox
-- [Claude Code skills](claude-skills.md) — the `/gu-*` and machine setup skills
+- [Claude Code skills](claude-skills.md) — the `/gu:<name>` and machine setup skills
 - [Customize](customize.md) — which file to edit to make this repo yours
 - [Anthropic: user-level rules](https://code.claude.com/docs/en/memory) — how `~/.claude/rules/` loads
 - [Anthropic: subagents](https://code.claude.com/docs/en/sub-agents) — model precedence and frontmatter

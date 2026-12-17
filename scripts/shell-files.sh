@@ -7,8 +7,8 @@
 # agree on what they are gating. They did not. The `bash -n` step worked out
 # for itself what a shell file is; the shellcheck step walked a hand-maintained
 # list of directories. Three tracked files fell down the gap between them and
-# were parsed but never linted: `alias`, `.ssh/perms.sh` and
-# `claude/skills/gu-common/hooks/guard-hook.sh`. Both steps now ask this
+# were parsed but never linted: `alias`, `.ssh/perms.sh` and a hook under
+# claude/skills. Both steps now ask this
 # script, so a shell file added anywhere is linted with no list to update.
 #
 # A tracked file is a shell file when it says so itself, in one of three ways:

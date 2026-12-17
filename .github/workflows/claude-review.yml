@@ -19,8 +19,9 @@
 #            default branch an external builder syncs both ways) omits the
 #            comment triggers instead of relying on this job to refuse.
 #
-# The rubric below is the one in claude/skills/gu-pr-review/SKILL.md. Keep the
-# two aligned: one is the local review, the other the CI review.
+# The rubric below is the one of the /gu:pr-review skill (good-utils,
+# plugins/gu/skills/pr-review/SKILL.md). Keep the two aligned: one is the local
+# review, the other the CI review.
 
 name: claude-review
 

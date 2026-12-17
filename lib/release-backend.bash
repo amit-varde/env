@@ -39,7 +39,7 @@
 #
 #   How a chosen program is used: a directory of two tiny scripts, git and gh,
 #   is put first on PATH. Every `git` and `gh` in create_release.sh and in the
-#   scripts it starts (bin/env-scan, gu readme) is then the chosen one, with no
+#   scripts it starts (env-scan, gu readme) is then the chosen one, with no
 #   call site to change. For the gh backend the `git` script refuses to run, so
 #   a gh release that touched git by mistake would stop instead of quietly
 #   using a git that was never checked.

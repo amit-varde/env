@@ -1,5 +1,16 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "extraKnownMarketplaces": {
+    "gu": {
+      "source": {
+        "source": "github",
+        "repo": "amit-varde/good-utils"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "gu@gu": true
+  },
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"
   },
