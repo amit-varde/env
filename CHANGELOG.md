@@ -24,6 +24,7 @@
 - feat(tools): `env-install gu` installs, updates or reinstalls gu and its Claude Code plugin; setup's `gu` step runs the same installer
 
 ### Fixes
+- fix(alias): `env-install` accepts a tool name or shorthand together with options, so `env-install gu --mode update` works; it used to fail with `Unknown option or argument`
 - fix(alias): `clean-temp-files` removes what matches under zsh when another of its patterns matches nothing; it used to delete nothing. It now skips directories silently and no longer deletes extra file names given to it
 - fix: zsh no longer prints `no matches found` at every login when `$WORK` has no directories in it
 

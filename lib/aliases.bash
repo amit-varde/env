@@ -103,23 +103,19 @@ alias wsc='create-work-shortcuts'                                     # Desktop 
 # =============================================================================
 # env-install [all|missing|installed|update|reinstall|<tool>...] [options]
 # A bare word is a shorthand: a tool name becomes --tool <name>, and the five
-# words above become the matching selector and mode. Any real option is passed
-# straight through, so "env-install --all --mode reinstall" works as written.
+# words above become the matching selector and mode. Options are passed through,
+# as is the value after --tool or --mode, so shorthands and options mix:
+# "env-install gu --mode update" and "env-install --all --mode reinstall".
 env-install() {
-    local install="$BU/tools/install.sh" a
+    local install="$BU/tools/install.sh" a value=0
     [ -x "$install" ] || { echo "Not found: $install" >&2; return 2; }
-    for a in "$@"; do
-        case "$a" in
-            --list|--all|--missing|--installed|--tool|--mode|--allow-destructive|--dry-run|-y|--yes|-h|--help)
-                "$install" "$@"
-                return
-                ;;
-        esac
-    done
     if [ $# -eq 0 ]; then "$install"; return; fi
     local args=()
     for a in "$@"; do
+        # The word after --tool or --mode belongs to that option.
+        if [ "$value" -eq 1 ]; then args+=("$a"); value=0; continue; fi
         case "$a" in
+            --tool|--mode) args+=("$a"); value=1 ;;
             all)       args+=(--all) ;;
             missing)   args+=(--missing) ;;
             installed) args+=(--installed) ;;
