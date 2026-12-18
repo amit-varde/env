@@ -1,0 +1,375 @@
+#!/usr/bin/env bash
+# =============================================================================
+# File:        bin/env-reconcile
+# =============================================================================
+#
+# DESCRIPTION: Decide which copies setup made from skel/ should come back into
+#   this checkout. setup-env.sh copies skel/ into your home directory and
+#   records each copy in ~/.config/env/installed.tsv. An edit to a copy stays
+#   on this machine. This reads that record and says what to do with each one.
+#
+#   import    you changed the copy, and the repo file is still what was installed
+#   keep      the copy is still what was installed, and the repo file is newer
+#   conflict  both changed since the install
+#   review    it would be an import, but the copy has a secret, a home path, an
+#             email, or a blocklist term, so it is not written
+#   skip      an SSH host file (anything in config.d except host.conf.template);
+#             those are published only by scripts/export-ssh-config.sh
+#   block     the only difference is the dotfile block setup writes into the
+#             rc files; hidden unless --all
+#   current   the copy matches the repo; hidden unless --all
+#
+#   The dotfile block is left out of the comparison and out of anything written
+#   back, so a re-run of setup can keep writing it.
+#
+#   --import copies each import row into this checkout (the skel/ file the
+#   record names, or the skel/ path it had before that folder existed) and
+#   updates the record. review, conflict, keep and skip are not written.
+#   Without the gu package's scan patterns, --import writes nothing.
+#
+#   Cursor's extension list is not a copied file. cursor-sync export still
+#   rewrites that. A settings.json copy that setup recorded is judged here.
+#
+# OPTIONS:
+#   --import     Copy each import row into this checkout
+#   --dry-run    With --import, say what would be copied and copy nothing
+#   --all        Also list copies that already match, and generated-block-only
+#   -h, --help   Show this help
+#
+# ARGUMENTS:
+#   Paths of installed copies. With none, every recorded copy is judged.
+#   A path may be absolute or start with ~/.
+#
+# ENVIRONMENT:
+#   ENV_STATE_FILE    the install record (tests). Default: ~/.config/env/installed.tsv
+#   ENV_DIR           the checkout written (default: the directory of this script)
+#
+# EXIT CODES:
+#   0 - Nothing wants a decision (no import, review or conflict)
+#   1 - An import, review or conflict remains, or a write failed
+#   2 - Bad usage, or --import with no scan patterns
+#
+# USAGE:
+#   env-reconcile
+#   env-reconcile --all
+#   env-reconcile --import
+#   env-reconcile --import --dry-run
+#   env-reconcile --import ~/.config/env/aliases
+#
+# =============================================================================
+set -uo pipefail
+
+: "${BU:=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd)}"
+# shellcheck source=../lib/common.bash
+source "$BU/lib/common.bash"
+handle_help "$@"
+ENV_DIR="${ENV_DIR:-$BU}"
+ENV_LINK_DIR="$(main_checkout "$ENV_DIR")"
+# shellcheck source=../lib/install-files.bash
+source "$BU/lib/install-files.bash"
+# shellcheck source=../lib/gu-pkg.bash
+source "$BU/lib/gu-pkg.bash"
+
+IMPORT=0
+DRY=0
+ALL=0
+ONLY=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --import) IMPORT=1 ;;
+        --dry-run) DRY=1 ;;
+        --all) ALL=1 ;;
+        -h|--help) show_help; exit 0 ;;
+        --) shift; break ;;
+        -*) err "Unknown option: $1 (try --help)"; exit 2 ;;
+        *) ONLY[${#ONLY[@]}]="$1" ;;
+    esac
+    shift
+done
+while [ $# -gt 0 ]; do
+    ONLY[${#ONLY[@]}]="$1"
+    shift
+done
+
+SCAN_OK=0
+BL=""
+load_patterns() {
+    local gu prefix file
+    gu="$(gu_pkg_find gu 2>/dev/null)" || return 1
+    prefix="$("$gu" --prefix 2>/dev/null)" || return 1
+    file="$(cd "$prefix/../.." 2>/dev/null && pwd)/lib/scan-patterns.bash" || return 1
+    [ -f "$file" ] || return 1
+    # shellcheck disable=SC1090  # the installed package, or a test stand-in
+    . "$file"
+}
+if load_patterns; then
+    SCAN_OK=1
+    BL="$(blocklist_pattern "$ENV_DIR" 2>/dev/null || true)"
+fi
+
+if [ "$IMPORT" -eq 1 ] && [ "$SCAN_OK" -eq 0 ]; then
+    err "No scan patterns, so nothing was imported. Fix: $ENV_DIR/setup-env.sh --only gu"
+    exit 2
+fi
+
+# A recorded source from this repo, as the path it has in this checkout.
+# Prints the path relative to ENV_DIR (always under skel/), or returns 1.
+map_rel() {
+    local rec="$1" rel
+    case "$rec" in
+        "$ENV_DIR"/*)
+            rel="${rec#"$ENV_DIR"/}"
+            case "$rel" in
+                skel/*) printf '%s\n' "$rel"; return 0 ;;
+            esac
+            ;;
+    esac
+    case "$rec" in
+        */skel/*)          printf 'skel/%s\n' "${rec#*/skel/}" ;;
+        */.ssh/perms.sh)   printf '%s\n' "skel/ssh/perms.sh" ;;
+        */dotfiles/*)      printf 'skel/dotfiles/%s\n' "${rec#*/dotfiles/}" ;;
+        */claude/*)        printf 'skel/claude/%s\n' "${rec#*/claude/}" ;;
+        */cursor/*)        printf 'skel/cursor/%s\n' "${rec#*/cursor/}" ;;
+        */ssh/*)           printf 'skel/ssh/%s\n' "${rec#*/ssh/}" ;;
+        *) return 1 ;;
+    esac
+}
+
+# 0 when REC is a file from an env checkout (this one, or the one that recorded it).
+from_env_checkout() {
+    local d="$1"
+    while [ "$d" != "/" ] && [ -n "$d" ]; do
+        if [ -f "$d/setup-env.sh" ] && [ -f "$d/env.sh" ] && [ -f "$d/lib/common.bash" ]; then
+            return 0
+        fi
+        d="$(dirname "$d")"
+    done
+    return 1
+}
+
+# SSH host files stay out of the repo. The template is the one exception.
+is_host_file() {
+    case "$1" in
+        */config.d/host.conf.template) return 1 ;;
+        */config.d/*) return 0 ;;
+    esac
+    return 1
+}
+
+pretty() {
+    case "$1" in
+        "$HOME"/*) printf '~/%s\n' "${1#"$HOME"/}" ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+
+selected() {
+    local a want
+    [ "${#ONLY[@]}" -eq 0 ] && return 0
+    want="$(pretty "$1")"
+    for a in "${ONLY[@]}"; do
+        [ "$a" = "$1" ] || [ "$a" = "$want" ] && return 0
+    done
+    return 1
+}
+
+# Copy SRC to DST with the generated dotfile block removed when it is present.
+# Without the markers, the bytes are unchanged.
+strip_block() {
+    if grep -qF "$DOTFILE_BEGIN" "$1" 2>/dev/null; then
+        awk -v b="$DOTFILE_BEGIN" -v e="$DOTFILE_END" '
+            $0 == b { skip = 1; next }
+            $0 == e { skip = 0; next }
+            !skip { print }
+        ' "$1" > "$2"
+    else
+        cat "$1" > "$2"
+    fi
+}
+
+# A reason the payload must not be written into the repo, or nothing.
+payload_blocked() {
+    local f="$1" path email
+    if [ "$SCAN_OK" -eq 0 ]; then
+        printf '%s\n' "no-scan"
+        return 0
+    fi
+    if [ -n "${SECRET_RE:-}" ] && grep -qE "$SECRET_RE" "$f"; then
+        printf '%s\n' "secret"; return 0
+    fi
+    if [ -n "${ASSIGN_RE:-}" ] && grep -qE "$ASSIGN_RE" "$f"; then
+        printf '%s\n' "secret-assignment"; return 0
+    fi
+    if [ -n "$BL" ] && grep -qEi "$BL" "$f"; then
+        printf '%s\n' "blocklist"; return 0
+    fi
+    if [ -n "${PATH_RE:-}" ]; then
+        while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            printf '%s\n' "$path" | grep -qE "${PATH_OK_RE:-^$}" || { printf '%s\n' "home-path"; return 0; }
+        done <<EOF
+$(grep -oE "$PATH_RE" "$f" || true)
+EOF
+    fi
+    if [ -n "${EMAIL_RE:-}" ]; then
+        while IFS= read -r email; do
+            [ -n "$email" ] || continue
+            printf '%s\n' "$email" | grep -qE "${EMAIL_OK_RE:-^$}" || { printf '%s\n' "email"; return 0; }
+        done <<EOF
+$(grep -oE "$EMAIL_RE" "$f" || true)
+EOF
+    fi
+    if grep -qF "$DOTFILE_BEGIN" "$f" 2>/dev/null; then
+        printf '%s\n' "dotfile-block"; return 0
+    fi
+    return 0
+}
+
+state="$(install_state_file)"
+if [ ! -f "$state" ]; then
+    warn "No install record at $state. Run setup-env.sh once, then env-reconcile."
+    exit 0
+fi
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/env-reconcile.XXXXXX")" || exit 1
+trap 'rm -rf "$WORK"' EXIT
+ROWS="$WORK/rows"
+: > "$ROWS"
+n=0
+seen=0
+
+while IFS=$'\t' read -r dst recorded src _; do
+    [ -n "$dst" ] || continue
+    selected "$dst" || continue
+    seen=$((seen + 1))
+    rel=""
+    repo=""
+    class=""
+    reason=""
+    payload=""
+    if ! rel="$(map_rel "$src")"; then
+        class=foreign
+        reason="not a file from an env checkout"
+    elif ! from_env_checkout "$src"; then
+        class=foreign
+        reason="not a file from an env checkout"
+        rel=""
+    elif is_host_file "$rel" || is_host_file "$dst"; then
+        class=skip
+        reason="ssh host file"
+        repo="$ENV_DIR/$rel"
+    elif [ ! -f "$ENV_DIR/$rel" ]; then
+        class=retired
+        reason="the repo no longer has it"
+    elif [ -L "$dst" ]; then
+        class=link
+        reason="still a link; run setup-env.sh"
+        repo="$ENV_DIR/$rel"
+    elif [ ! -f "$dst" ]; then
+        class=missing
+        repo="$ENV_DIR/$rel"
+    else
+        repo="$ENV_DIR/$rel"
+        n=$((n + 1))
+        payload="$WORK/p.$n"
+        strip_block "$dst" "$payload" || { class=review; reason="unreadable"; payload=""; }
+        if [ -z "$class" ]; then
+            if cmp -s "$payload" "$repo"; then
+                if cmp -s "$dst" "$repo"; then class=current; else class=block; fi
+            else
+                repo_sha="$(file_sha "$repo")" || repo_sha=""
+                dest_sha="$(file_sha "$dst")" || dest_sha=""
+                cmp_sha="$(file_sha "$payload")" || cmp_sha=""
+                if [ -n "$recorded" ] && [ "$repo_sha" = "$recorded" ]; then
+                    class=import
+                elif [ -n "$recorded" ] && { [ "$dest_sha" = "$recorded" ] || [ "$cmp_sha" = "$recorded" ]; }; then
+                    class=keep
+                    reason="repo is newer"
+                else
+                    class=conflict
+                    reason="both changed since install"
+                fi
+            fi
+        fi
+        if [ "$class" = import ]; then
+            reason="$(payload_blocked "$payload")"
+            if [ -n "$reason" ]; then class=review; fi
+        fi
+    fi
+    # bash 3.2 collapses consecutive tabs, so an empty field cannot be stored as one.
+    printf '%s\t%s\t%s\t%s\t%s\n' "$class" "$dst" "$rel" "${reason:--}" "${payload:--}" >> "$ROWS"
+done <<EOF
+$(awk -F '\t' 'NF >= 3 && $1 !~ /^#/ { rec[$1] = $0 } END { for (d in rec) print rec[d] }' "$state" | LC_ALL=C sort)
+EOF
+
+if [ "$seen" -eq 0 ]; then
+    if [ "${#ONLY[@]}" -eq 0 ]; then
+        warn "The install record lists no copies."
+    else
+        err "None of those paths are in the install record."
+        exit 2
+    fi
+    exit 0
+fi
+
+n_import=0
+n_review=0
+n_conflict=0
+n_keep=0
+while IFS=$'\t' read -r class dst rel reason payload; do
+    [ "$reason" = "-" ] && reason=""
+    [ "$payload" = "-" ] && payload=""
+    case "$class" in
+        current|block) [ "$ALL" -eq 1 ] || continue ;;
+        skip)
+            if [ "$ALL" -eq 0 ] && [ -n "$rel" ] && [ -f "$dst" ] && [ -f "$ENV_DIR/$rel" ] && cmp -s "$dst" "$ENV_DIR/$rel"; then
+                continue
+            fi
+            ;;
+    esac
+    case "$class" in
+        import) n_import=$((n_import + 1)) ;;
+        review) n_review=$((n_review + 1)) ;;
+        conflict) n_conflict=$((n_conflict + 1)) ;;
+        keep) n_keep=$((n_keep + 1)) ;;
+    esac
+    extra=""
+    [ -z "$reason" ] || extra="  ($reason)"
+    if [ -n "$rel" ]; then
+        printf '%-8s %s -> %s%s\n' "$class" "$(pretty "$dst")" "$rel" "$extra"
+    else
+        printf '%-8s %s%s\n' "$class" "$(pretty "$dst")" "$extra"
+    fi
+done < "$ROWS"
+
+failed=0
+if [ "$IMPORT" -eq 1 ]; then
+    while IFS=$'\t' read -r class dst rel reason payload; do
+        [ "$reason" = "-" ] && reason=""
+        [ "$payload" = "-" ] && payload=""
+        [ "$class" = import ] || continue
+        repo="$ENV_DIR/$rel"
+        if [ "$DRY" -eq 1 ]; then
+            info "would copy $(pretty "$dst") -> $rel"
+            continue
+        fi
+        mode="$(file_mode "$repo" 2>/dev/null || true)"
+        [ -n "$mode" ] || mode=644
+        tmp="$(mktemp "$(dirname "$repo")/.env-reconcile.XXXXXX")" || { failed=1; err "Could not write $rel"; continue; }
+        if cat "$payload" > "$tmp" && chmod "$mode" "$tmp" && mv -f "$tmp" "$repo"; then
+            install_remember "$dst" "$repo" || warn "Could not record $dst in $state."
+            ok "Imported $(pretty "$dst") -> $rel"
+            n_import=$((n_import - 1))
+        else
+            rm -f "$tmp"
+            failed=1
+            err "Could not import $rel; it was left as it was."
+        fi
+    done < "$ROWS"
+fi
+
+printf 'summary: import=%s review=%s conflict=%s keep=%s\n' "$n_import" "$n_review" "$n_conflict" "$n_keep"
+if [ "$failed" -ne 0 ] || [ "$n_import" -ne 0 ] || [ "$n_review" -ne 0 ] || [ "$n_conflict" -ne 0 ]; then
+    exit 1
+fi
+exit 0

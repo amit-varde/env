@@ -74,9 +74,16 @@ the repo, so moving or deleting the checkout breaks nothing but the
 | a link of your own | leaves it, and warns |
 
 So a change in the repo reaches this machine when you re-run setup (`env-doctor`
-says which copies are older), and an edit to a copy stays on this machine until
-you bring it into the repo yourself. Delete the record and every differing file
-counts as yours.
+says which copies are older). An edit to a copy stays on this machine until you
+bring it back. `env-reconcile` reads the install record and says which edits
+should: a copy you changed while `skel/` is still what was installed is an
+import (`env-reconcile --import` writes those into this checkout). A copy you
+did not change, with a newer repo file, is kept as the repo's. Both sides
+changed is a conflict and is not written. SSH host files (`config.d/`, except
+the template) are never imported; publish those with
+`scripts/export-ssh-config.sh`. The dotfile block setup writes into the rc
+files is ignored, and a copy the secret scan would flag is reported and not
+written. Delete the record and every differing file counts as yours.
 
 **Run from a git worktree.** `setup-env.sh` reads repo files from the checkout it
 sits in, and copies files from it. The one thing that names the repo, the
@@ -305,6 +312,10 @@ shellcheck`, then:
   `claude` and `curl`: install, re-run, update, a half-done install, no
   `claude`, setup's `gu` step, and `skel/claude/settings.json` agreeing with
   `config/gu.yaml`
+- `tests/test-env-reconcile.sh` — `env-reconcile` judges recorded copies: a
+  local edit is imported without the dotfile block, a newer repo file is kept,
+  both sides changing is a conflict, a home path or a token is not written,
+  and an SSH host file is never imported
 - `tests/test-install-files.sh` — setup copies files and links nothing: a fresh
   install, kept edits, updates and retired files, every link of the old layout
   turned into a copy (a swap killed part way included), links and an ssh config
