@@ -76,7 +76,8 @@ check_copy() {
         stale)        warn "$3 is older than the repo's. Fix: $4" ;;
         missing)      warn "$3 missing. Fix: $4" ;;
         link)         warn "$3 is a link into the env checkout. Fix: $4" ;;
-        edited|own|foreign) good "$3 is your own (differs from the repo's; setup keeps it)" ;;
+        edited)       good "$3 is your own (differs from the repo's; setup keeps it). env-reconcile says whether to bring it into the repo" ;;
+        own|foreign)  good "$3 is your own (differs from the repo's; setup keeps it)" ;;
         foreign-link) good "$3 is a link of your own" ;;
         folder)       warn "$3 is a folder, not a file" ;;
     esac

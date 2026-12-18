@@ -4,6 +4,7 @@
 
 ### Features
 - feat(release): `release.yaml` is back, with only the version scheme. `/gu:release` suggests the next version from it again; #59 had removed the file, so the suggestion read `(none)`
+- feat(shell): `env-reconcile` says which copies setup made from `skel/` should come back into the checkout, and `--import` writes only the ones that are a local edit of an unchanged repo file
 
 ## v0.4.0
 
