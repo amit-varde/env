@@ -67,6 +67,7 @@ so() {
 # =============================================================================
 alias pyclean='find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null; echo "Removed __pycache__ dirs"'  # Remove __pycache__ dirs
 alias pipclean='pip cache purge'                                       # Clear pip cache
+alias brewup='brew update && brew upgrade'                             # Update Homebrew, then upgrade what it installed
 alias brewclean='brew cleanup -s'                                      # Clear Homebrew cache
 # find, not rm with globs: zsh runs nothing at all if any one glob matches
 # nothing. In . only; directories are skipped, and so are hidden files unless
