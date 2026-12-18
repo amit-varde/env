@@ -89,7 +89,7 @@ git submodule, and audits that pin with `gu pins`.
 | [Setup](docs/setup.md) | `bootstrap.sh` and `setup-env.sh` steps and options, supported platforms, tools, `env-doctor`, and how `env.sh` loads everything |
 | [Privacy](docs/privacy.md) | What must never be committed and what enforces it: the scan, the pre-commit hook, CI, the export scrubbers, encrypted host config and SSH keys |
 | [Commands](docs/commands.md) | The tools in `bin/` |
-| [Shell functions and aliases](docs/shell.md) | `env-install`, `pydev-install`, `go_project`, logging helpers, init modules, every alias |
+| [Shell functions and aliases](docs/shell.md) | `env-install`, `pydev-install`, `go_project`, `brewup`, logging helpers, init modules, every alias |
 | [SSH](docs/ssh.md) | Shared `skel/ssh/config`, per-machine overrides, encrypted host files, keys, `/env-ssh` |
 | [Cursor](docs/cursor.md) | `cursor-ide` (open in IDE mode) and `cursor-sync` (shared settings) |
 | [Claude Code](docs/claude-code.md) | Shared `skel/claude/settings.json`, Code Mode default, local opt-out, permissions, sandbox, and `env-doctor` checks |

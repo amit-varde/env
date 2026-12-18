@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Features
+- feat(alias): `brewup` runs `brew update && brew upgrade`
 - feat(release): `release.yaml` is back, with only the version scheme. `/gu:release` suggests the next version from it again; #59 had removed the file, so the suggestion read `(none)`
 
 ## v0.4.0

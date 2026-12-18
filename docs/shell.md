@@ -93,6 +93,7 @@ Several of these call tools that come with the gu package ([Commands](commands.m
 | `wt-reset` | `gu worktree --reset`: plan moving stray worktrees into `<repo>/.claude/worktrees`; add `--apply` to move (`--all` includes Cursor's). See [Worktree flow](worktree-flow.md#gather-stray-worktrees) |
 | `cleanup` | Delete `.DS_Store` files below `.` |
 | `clean-temp-files` | Delete `*~` files, hidden ones too, and `*.swp *.swo *.bak *.tmp *.orig *.rej` files in `.` (not below it). Takes no arguments |
+| `brewup` | `brew update && brew upgrade` |
 | `pyclean` / `pipclean` / `brewclean` | Clear `__pycache__` / pip cache / Homebrew cache |
 | `showfiles` / `hidefiles` | Show / hide hidden files in Finder (macOS) |
 | `code`, `vscode`, `gh-desktop` | Open the app (macOS) |
