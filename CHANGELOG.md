@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Breaking
+- feat!: the Claude Code plugin is `gu@good-utils`, not `gu@gu`, because the good-utils marketplace was renamed. Run `env-install gu` on each machine: it removes the old marketplace, adds it again and keeps your `wtf.yaml`. Scripts or settings that name `gu@gu` need the new id
+
 ## v0.5.0
 
 ### Features

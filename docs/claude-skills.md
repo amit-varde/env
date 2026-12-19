@@ -14,7 +14,7 @@ The git and GitHub skills, `/gu-git-<function>` and `/gu-gh-<function>`, are
 
 Shared **user** settings (permissions, sandbox, [Code Mode](claude-code.md) default)
 live in `skel/claude/settings.json`, not in individual skills. That file also enables the
-`gu@gu` plugin.
+`gu@good-utils` plugin.
 
 
 | Skill | Use it to | Example |

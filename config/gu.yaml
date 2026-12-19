@@ -16,7 +16,13 @@ package:
   # Used where there is no Homebrew: installs into ~/.local.
   installer_url: https://github.com/amit-varde/good-utils/releases/latest/download/install.sh
   marketplace: amit-varde/good-utils  # claude plugin marketplace add
-  plugin: gu@gu                       # claude plugin install
+  plugin: gu@good-utils               # claude plugin install
+  # The marketplace's name before it was renamed. tools/install_gu.sh moves a
+  # machine that still has it from the repository above.
+  old_marketplace: gu
+  # The user's own settings file of the plugin, copied to the new name's folder:
+  # <Claude config dir>/plugins/data/<plugin>-<marketplace>/
+  user_settings: wtf.yaml
 
 # What CI checks env with: one released version, so a new good-utils release
 # cannot change env's secret gate until this line is raised in a pull request.

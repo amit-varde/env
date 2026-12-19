@@ -47,7 +47,7 @@ env-install gu            # or: ./setup-env.sh --only gu
 
 That installs the Homebrew formula `amit-varde/tap/gu` (without Homebrew, the
 package's own installer, under `~/.local`) and, when `claude` is present, the
-Claude Code plugin `gu@gu`. `env-install gu --mode update` moves both to the
+Claude Code plugin `gu@good-utils`. `env-install gu --mode update` moves both to the
 newest release. The pre-commit hook and the export scripts use the scanners in
 that package, so the hook **refuses every commit until it is installed**.
 Settings: [`config/gu.yaml`](config/gu.yaml).

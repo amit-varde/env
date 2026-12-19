@@ -190,7 +190,7 @@ In the **Claude Code settings and skills** section, `env-doctor` reports:
 - Skill front matter and broken skill links
 - Whether each helper kit a skill calls is installed (`FAIL` when missing)
 - In its own **gu** section: whether `gu` and `env-scan` are installed, whether
-  the `gu@gu` plugin is, and whether the pre-commit hook is current ([gu](setup.md#gu))
+  the `gu@good-utils` plugin is, and whether the pre-commit hook is current ([gu](setup.md#gu))
 - **Code Mode** on/off and which layer set it
 - The optional **model routing rule** and **subagent default model** — off reads as `info`, not a
   warning ([Model routing](claude-model-routing.md))
