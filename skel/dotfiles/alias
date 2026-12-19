@@ -151,10 +151,11 @@ alias fu-unix2dos='fu-dos2unix --to-dos'                               # LF -> C
 # GIT - other names for gu
 # =============================================================================
 # gu itself comes from amit-varde/good-utils, installed with Homebrew from
-# amit-varde/tap: env-install gu. `gu help` lists its commands, and the /gu:*
-# skills in Claude Code build on them. gu-<command> runs one command;
-# gu-<skill> runs what the skill of that name looks at first. Most take a folder
-# name under $WORK, a path, or nothing (this repo); --all-repos covers $WORK.
+# amit-varde/tap: env-install gu. `gu help` lists its commands, and the /gu-*
+# skills in Claude Code build on them. gu-<command> runs one command. Some
+# aliases run what a skill looks at first; their comment names that skill. Most
+# take a folder name under $WORK, a path, or nothing (this repo); --all-repos
+# covers $WORK.
 alias gu-ws='gu ws'                                                    # Status of this repo (+ submodules); --all-repos for every repo
 alias gu-ctx='gu ctx'                                                  # Everything about one repo: branch, sync, tree, PR, guides
 alias gu-prs='gu prs'                                                  # PR lists: gu-prs [--mine|--review|--here]
@@ -171,15 +172,15 @@ alias gu-release='gu release'                                          # Last ta
 alias gu-auth='gu auth'                                                # Diagnose gh/git GitHub authentication
 alias gu-worktree='gu worktree'                                        # Same as wt
 alias gu-fork='gu fork'                                                # Fork and original: --status|--wire|--pull|--land|--send|--forks|--take
-alias gu-status='gu ws'                                                # /gu:status: this repo's state
-alias gu-pr-status='gu prs --here'                                     # /gu:pr-status: this repo's open PRs with CI and review
-alias gu-pr-review='gu prs --review'                                   # /gu:pr-review: PRs waiting for your review
-alias gu-merge='gu prs --here'                                         # /gu:merge: this repo's open PRs and whether they can merge
-alias gu-actions='gu ci'                                               # /gu:actions: failing CI
-alias gu-repo='gu ctx'                                                 # /gu:repo: this repo's identity, sync, tree and PR
-alias gu-fork-sync='gu fork --status'                                  # /gu:fork-sync: what the fork and its original each lack
+alias gu-status='gu ws'                                                # /gu-git-status: this repo's state
+alias gu-pr-status='gu prs --here'                                     # /gu-gh-pr-status: this repo's open PRs with CI and review
+alias gu-pr-review='gu prs --review'                                   # /gu-gh-pr-review: PRs waiting for your review
+alias gu-merge='gu prs --here'                                         # /gu-gh-merge: this repo's open PRs and whether they can merge
+alias gu-actions='gu ci'                                               # /gu-gh-actions: failing CI
+alias gu-repo='gu ctx'                                                 # /gu-gh-repo: this repo's identity, sync, tree and PR
+alias gu-fork-sync='gu fork --status'                                  # /gu-gh-fork-sync: what the fork and its original each lack
 
-# gu-<skill>-all: the same over every repo under $WORK.
+# The -all aliases: the same over every repo under $WORK.
 alias gu-status-all='gu ws --all-repos'                                # Status of every repo under $WORK (+ submodules)
 alias gu-lock-all='gu lock --all-repos'                                # Lock every repo under $WORK
 alias gu-unlock-all='gu unlock --all-repos'                            # Unlock every repo under $WORK
@@ -190,7 +191,7 @@ alias gu-pr-status-all='gu prs --mine'                                 # Your op
 # gu-update-all [-n|--dry-run] [-y|--yes]: update every repo under $WORK.
 # A function because `gu update` takes one repo at a time. It fetches and plans
 # them all with `gu ws`, then runs `gu update` only where that is a plain
-# fast-forward; everything else is listed and left alone (/gu:update-all walks
+# fast-forward; everything else is listed and left alone (/gu-git-update-all walks
 # through those). It never forces, stashes, resets or pushes. If it is stopped
 # part way, run it again: repos already updated are skipped.
 # Exit: 0 nothing left to do, or you answered no; 1 bad option, gu failed, or
@@ -211,7 +212,7 @@ gu-update-all() {
     todo="$(printf '%s\n' "$plan" | awk -F'|' 'NR > 1 && !/^ / && ($13 == "FF" || $13 == "DEFAULT") { print $1 "|" $13 "|" $14 }')"
     other="$(printf '%s\n' "$plan" | awk -F'|' 'NR > 1 && !/^ / && $13 != "FF" && $13 != "DEFAULT" && $13 != "CURRENT" { print "  " $1 " (" $13 ($12 == "" ? "" : ": " $12) ")" }')"
     if [ -n "$other" ]; then
-        printf 'Left alone (see /gu:update-all):\n%s\n' "$other"
+        printf 'Left alone (see /gu-git-update-all):\n%s\n' "$other"
         rc=2
     fi
     [ -n "$todo" ] || { echo "Nothing to fast-forward."; return "$rc"; }

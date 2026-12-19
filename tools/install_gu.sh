@@ -10,7 +10,7 @@
 #   Command line: the Homebrew formula when brew is available, else the
 #   package's own installer, which puts it under ~/.local.
 #   Claude Code:  adds the marketplace and installs the plugin, so the skills
-#   run as /gu:<name>. Skipped, with a message, when claude is not installed.
+#   run as /gu-<category>-<function>. Skipped, with a message, when claude is not installed.
 #
 # USAGE:
 #   tools/install_gu.sh [--update | --reinstall] [--dry-run]

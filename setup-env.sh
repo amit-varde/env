@@ -49,7 +49,7 @@
 #   gu         Installs the published gu package (config/gu.yaml) if it is missing: the
 #              gu command, env-scan and the other generic tools (brew install,
 #              or its install.sh without Homebrew) and the Claude Code plugin
-#              with the /gu:* skills. The hooks step's commit scan needs it
+#              with the /gu-* skills. The hooks step's commit scan needs it
 #   cursor     Copies Cursor's settings (cursor-sync) and checks IDE mode
 #   tools      Pick dev tools from a numbered menu (installed or missing, with
 #              versions): m installs the missing ones, u updates the installed

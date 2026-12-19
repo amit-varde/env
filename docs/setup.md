@@ -585,7 +585,7 @@ python` when you want the same stack as the rest of the tools.
 #### gu
 
 `tools/install_gu.sh` installs [good-utils](https://github.com/amit-varde/good-utils):
-the `gu` command and the shell tools, and the Claude Code plugin with the `/gu:*`
+the `gu` command and the shell tools, and the Claude Code plugin with the `/gu-*`
 skills. `setup-env.sh`'s `gu` step runs the same installer. What it installs from
 (formula, installer, marketplace, plugin) is in [`config/gu.yaml`](../config/gu.yaml).
 
@@ -705,7 +705,7 @@ create-work-shortcuts --prune      # drop shortcuts whose directory is gone
 
 1. Add the entry to `CHANGELOG.md` in a pull request. Nothing writes it for you;
    a change that breaks a machine or a consumer goes under **Breaking**.
-2. Once it is on `main`, run `/gu:release` in Claude Code. It suggests the
+2. Once it is on `main`, run `/gu-gh-release` in Claude Code. It suggests the
    version, drafts the notes from what merged, then tags and publishes.
 
 The tag is what another repo pins as a git submodule; `gu pins` audits that pin.

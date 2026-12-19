@@ -141,7 +141,7 @@ blind is the one that stops a release at the worst moment.
 `branch_name_pattern` is `^[a-z][a-z0-9._-]*/.+` — *any* lower-case prefix,
 then something after the slash. Deliberately not a list of prefixes: branches
 here are named by whatever made them (`claude/*` from Claude Code, `send/*`
-from [`/gu:fork-sync`](claude-skills.md), `cursor/*` from Cursor), and an
+from [`/gu-gh-fork-sync`](claude-skills.md), `cursor/*` from Cursor), and an
 enumerated list breaks the day a new tool appears. What the rule actually
 catches is the bare, prefixless branch name.
 

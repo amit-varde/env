@@ -81,11 +81,11 @@ Several of these call tools that come with the gu package ([Commands](commands.m
 | `env-check-ld-library-path` | `env-check-path --var LD_LIBRARY_PATH` |
 | `fu-unix2dos` | `fu-dos2unix --to-dos` |
 | `gu-<command>` | `gu <command>` for `ws`, `ctx`, `prs`, `pr`, `ci`, `threads`, `branches`, `br`, `lock`, `unlock`, `readme`, `release`, `auth`, `worktree` and `fork`; `gu-locks` is `gu lock --status` |
-| `gu-<skill>` | What `/gu:<skill>` looks at first: `gu-status`, `gu-pr-status`, `gu-pr-review`, `gu-merge`, `gu-actions`, `gu-repo`, `gu-fork-sync` |
-| `gu-<skill>-all` | Over every repo under `$WORK`: `gu-status-all`, `gu-lock-all`, `gu-unlock-all`, `gu-locks-all`, `gu-worktree-all`, `gu-pr-status-all` |
+| `gu-status`, `gu-pr-status`, `gu-pr-review`, `gu-merge`, `gu-actions`, `gu-repo`, `gu-fork-sync` | What a skill looks at first; in the same order: `/gu-git-status`, `/gu-gh-pr-status`, `/gu-gh-pr-review`, `/gu-gh-merge`, `/gu-gh-actions`, `/gu-gh-repo`, `/gu-gh-fork-sync` |
+| `gu-status-all`, `gu-lock-all`, `gu-unlock-all`, `gu-locks-all`, `gu-worktree-all`, `gu-pr-status-all` | The same kind of view or action over every repo under `$WORK` |
 | `gu-update-all [-n] [-y]` | Fetch every repo under `$WORK`, then `gu update` the ones that only need a fast-forward, after asking. Lists the rest and leaves them alone (function) |
 | `wt` | `gu worktree` (any subcommand: `wt --list`, `wt add`, …). `wt --list` groups worktrees by repo with PR and status. See [Worktree flow](worktree-flow.md) |
-| `wt-list` | `gu worktree --list --fetch --gh`: this repo's worktrees, with `merged` / `merged(#n)` notes (add `--all-repos`, or `/gu:worktree-all`, for every repo) |
+| `wt-list` | `gu worktree --list --fetch --gh`: this repo's worktrees, with `merged` / `merged(#n)` notes (add `--all-repos`, or `/gu-git-worktree-all`, for every repo) |
 | `wt-add` | `gu worktree --add`: `wt-add <repo> <branch> [--name <name>]`, or `wt-add <repo> --pr <n>` |
 | `wt-mv` | `gu worktree --move`: `wt-mv <path> <new-name> [--branch]` |
 | `wt-rm` | `gu worktree --remove --delete-branch`: removes a clean worktree, and its branch only if merged |

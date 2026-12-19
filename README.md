@@ -2,7 +2,7 @@
 
 A portable shell environment for macOS and Linux (bash or zsh): machine setup,
 aliases, shell setup modules, a shared SSH config and Claude Code settings,
-loaded into every shell from one file. The `gu` command, its `/gu:*` Claude Code
+loaded into every shell from one file. The `gu` command, its `/gu-*` Claude Code
 skills and the general shell tools (`env-scan`, `env-check`, `run-py` ...) come
 from [good-utils](https://github.com/amit-varde/good-utils), which setup
 installs ([below](#gu-and-the-shell-tools)).
@@ -77,7 +77,7 @@ Nothing moves from `_review/` into the repo on its own: you read it and decide.
 host config.
 
 **Cut a release** — add the entry to `CHANGELOG.md` in a pull request, then run
-`/gu:release` in Claude Code to tag and publish it. It suggests the version from
+`/gu-gh-release` in Claude Code to tag and publish it. It suggests the version from
 `release.yaml`: the major is set there by hand, pull requests choose only the
 minor (a feature) or the patch. Another repo pins a tag by keeping this one as a
 git submodule, and audits that pin with `gu pins`.
@@ -93,11 +93,11 @@ git submodule, and audits that pin with `gu pins`.
 | [SSH](docs/ssh.md) | Shared `skel/ssh/config`, per-machine overrides, encrypted host files, keys, `/env-ssh` |
 | [Cursor](docs/cursor.md) | `cursor-ide` (open in IDE mode) and `cursor-sync` (shared settings) |
 | [Claude Code](docs/claude-code.md) | Shared `skel/claude/settings.json`, Code Mode default, local opt-out, permissions, sandbox, and `env-doctor` checks |
-| [Claude Code skills](docs/claude-skills.md) | The skills env ships in `skel/claude/skills/`, and the `/gu:*` skills that come with the gu plugin |
+| [Claude Code skills](docs/claude-skills.md) | The skills env ships in `skel/claude/skills/`, and the `/gu-*` skills that come with the gu plugin |
 | [Claude model routing](docs/claude-model-routing.md) | The optional model routing rule in `skel/claude/rules-available/`, the subagent default model, and what can and cannot actually pin a model choice — all off by default |
 | [Claude pull request review](docs/claude-review.md) | The reusable review workflow in `.github/workflows/claude-review.yml`, the caller each repo copies from `.github/caller-templates/claude.yml`, and how it gates a merge |
 | [GitHub repo settings](docs/github.md) | Branch protection as config: the rulesets in `config/branchset_rules.yaml`, applied with good-utils' `gh_ruleset.sh` |
-| [Forks](docs/fork.md) | Fork the repo from `bootstrap.sh`, and `/gu:fork-sync` to pull the original's changes into your fork or send yours back, always through PRs |
+| [Forks](docs/fork.md) | Fork the repo from `bootstrap.sh`, and `/gu-gh-fork-sync` to pull the original's changes into your fork or send yours back, always through PRs |
 | [Worktree flow](docs/worktree-flow.md) | Create a worktree, work in it, PR, merge and clean up; for Claude Code, Cursor and VS Code users |
 | [Customize](docs/customize.md) | Which file to edit to make it yours, and what to change first |
 
@@ -106,7 +106,7 @@ git submodule, and audits that pin with `gu pins`.
 | Path | Contents |
 |---|---|
 | `env.sh` | The one file your shell sources |
-| `release.yaml` | The version scheme `/gu:release` reads. At the root because gu looks for it there |
+| `release.yaml` | The version scheme `/gu-gh-release` reads. At the root because gu looks for it there |
 | `config/` | Everything you edit to configure env: `env.conf` (where the repo lives, `ENV_REPO`, `ENV_BRANCH`, `ENV_UPSTREAM`, and the `DOTFILE_*` globs; the one place to change when you fork), `install.yaml` (which files setup copies into your home directory), `gu.yaml` (where the gu package comes from and the release CI is pinned to), `identities.yaml` (who may author commits) and `branchset_rules.yaml` (the rulesets, [GitHub repo settings](docs/github.md)) |
 | `bootstrap.sh` | Entry point: asks for `WORK`, fetches the repo, runs `setup-env.sh` |
 | `setup-env.sh` | The installer: pre-commit hook, shell rc, SSH, Claude Code, Cursor, dotfiles, tools and shortcuts |

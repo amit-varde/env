@@ -17,9 +17,9 @@ sections for Claude Code, Cursor and VS Code users.
 ```
 
 You pick `<name>` once, when you create the worktree. For a new branch, the
-branch gets the same name. `/gu:pr-create` offers it as the PR title. When the
-PR is merged, `/gu:merge` and `/gu:worktree` find the worktree by that branch and
-offer to remove it.
+branch gets the same name. `/gu-gh-pr-create` offers it as the PR title. When the
+PR is merged, `/gu-gh-merge` and `/gu-git-worktree` find the worktree by that
+branch and offer to remove it.
 
 The folder is the one Claude Code uses for its own worktrees: Claude desktop
 sessions and `claude --worktree` create theirs there too (branch `claude/<name>`).
@@ -30,14 +30,14 @@ out of `git status`; `gu worktree --add` writes it if Claude Code hasn't.
 ```text
 ┌──────────────────────────────────────────────┐
 │ 1. Create                                    │
-│    /gu:worktree → Add                        │
+│    /gu-git-worktree → Add                    │
 │    folder + branch = <name>                  │
 └──────────────────────┬───────────────────────┘
                        │
                        ▼
 ┌──────────────────────────────────────────────┐
 │ 2. Rename (optional, before the first push)  │
-│    /gu:worktree → Rename                     │
+│    /gu-git-worktree → Rename                 │
 └──────────────────────┬───────────────────────┘
                        │
                        ▼
@@ -49,20 +49,20 @@ out of `git status`; `gu worktree --add` writes it if Claude Code hasn't.
                        ▼
 ┌──────────────────────────────────────────────┐
 │ 4. Open a PR                                 │
-│    /gu:pr-create  (title = <name>)           │
+│    /gu-gh-pr-create  (title = <name>)        │
 └──────────────────────┬───────────────────────┘
                        │
                        ▼
 ┌──────────────────────────────────────────────┐
 │ 5. Merge                                     │
-│    /gu:merge                                 │
+│    /gu-gh-merge                              │
 └──────────────────────┬───────────────────────┘
                        │
                        ▼
 ┌──────────────────────────────────────────────┐
 │ 6. Clean up                                  │
-│    /gu:merge offers it right after merging,  │
-│    or later: /gu:worktree → Clean up         │
+│    /gu-gh-merge offers it after merging,     │
+│    or later: /gu-git-worktree → Clean up     │
 │    removes the folder and the local branch   │
 └──────────────────────────────────────────────┘
 ```
@@ -134,7 +134,7 @@ with the notes below instead.
 Squash merges leave no trace in git history, so finding them takes GitHub
 (`--gh`; `remove` asks it on its own). `list --gh` looks at the 200 most recent
 merged PRs per repo. The remote branch is never deleted here: GitHub can do that
-on merge, or `/gu:repo` cleans up old ones.
+on merge, or `/gu-gh-repo` cleans up old ones.
 
 ## Gather stray worktrees
 
@@ -169,23 +169,23 @@ folder.
 This covers the CLI, the desktop app's Code tab and the VS Code extension. They
 all read the skills in `~/.claude/skills`.
 
-1. **Create.** `/gu:worktree` → `Add` (or "make a worktree in my-repo-1 for the
+1. **Create.** `/gu-git-worktree` → `Add` (or "make a worktree in my-repo-1 for the
    login fix"). Claude asks for the name first. It offers three free names and a
    `Write in` choice, and each option shows the full folder path. If the repo has
    submodules it asks whether to initialise them.
-2. **Rename (optional).** Before any push, `/gu:worktree` → `Rename` can rename
+2. **Rename (optional).** Before any push, `/gu-git-worktree` → `Rename` can rename
    the folder, and the branch with it. Once the branch is pushed, only the
    folder can be renamed, because a local branch rename would split the branch
    from its PR.
 3. **Work.** Start a Claude Code session in the new folder: `cd <path> && claude`,
    or choose the folder in the desktop app. The session that created the
    worktree stays where it is.
-4. **PR.** In the worktree session, `/gu:pr-create`. `gu ctx` reports
+4. **PR.** In the worktree session, `/gu-gh-pr-create`. `gu ctx` reports
    `worktree: <name>`, and the first title it offers is exactly that name.
-5. **Merge.** `/gu:merge`. After merging, it looks for a worktree on the merged
+5. **Merge.** `/gu-gh-merge`. After merging, it looks for a worktree on the merged
    branch and offers `Remove the worktree and its branch`. Do this from a session
    that is not running inside that worktree.
-6. **Clean up later.** `/gu:worktree` → `Clean up`, or `wt-cleanup` in a shell,
+6. **Clean up later.** `/gu-git-worktree` → `Clean up`, or `wt-cleanup` in a shell,
    lists the worktrees that are safe to delete (clean and merged, or folder
    already gone), numbered and colored. In a shell it then asks: `a` removes
    them all, `s` asks y/N for each one, `n` (the default) leaves them. Each
@@ -212,7 +212,7 @@ the session in the app is the usual cleanup.
 ## Cursor users
 
 Cursor also reads `~/.claude/skills`, so in Cursor's agent chat the same
-`/gu:worktree`, `/gu:pr-create` and `/gu:merge` work as in the Claude Code steps
+`/gu-git-worktree`, `/gu-gh-pr-create` and `/gu-gh-merge` work as in the Claude Code steps
 above. From a terminal:
 
 ```bash
@@ -226,7 +226,7 @@ cursor ~/work/my-repo-1/.claude/worktrees/login-fix
 - `cursor` is `cursor-ide`: it opens the folder in IDE mode (see [Cursor](cursor.md)).
   Open each worktree in its own window. The Source Control view shows that
   worktree's branch and changes.
-- Make the PR from the agent chat (`/gu:pr-create`) or with `gh pr create --title login-fix`.
+- Make the PR from the agent chat (`/gu-gh-pr-create`) or with `gh pr create --title login-fix`.
 - After the merge, close the window first, then:
 
 ```bash
@@ -264,7 +264,7 @@ code ~/work/my-repo-1/.claude/worktrees/login-fix
 - `move` can't move a worktree that has submodules; git refuses.
 - `remove` refuses a worktree with uncommitted or untracked files unless you pass
   `--force`. The skills only pass it when you ask by name.
-- A repo locked with `/gu:lock` refuses new branches. `add --detach` still makes a
+- A repo locked with `/gu-git-lock` refuses new branches. `add --detach` still makes a
   read-only worktree, and the lock refuses commits inside it.
 - Worktrees share one `.git`: a branch can be checked out in only one worktree at
   a time, and `add` names the folder that already has it.

@@ -40,7 +40,7 @@ front doors — see [Setup → Tools](setup.md#tools) and [Shell](shell.md).
 | `skel/claude/settings.json` | Shared user settings: permissions, sandbox, **Code Mode on**, theme |
 | `skel/claude/settings.local.json` | Per-machine overrides (git-ignored). Not committed; create from the example |
 | `skel/claude/settings.local.json.example` | Shows how to turn Code Mode off locally |
-| `skel/claude/skills/` | Skills exposed as `/commands`. The `/gu:<name>` skills come from the `gu` plugin, enabled in `settings.json` ([gu](setup.md#gu)) |
+| `skel/claude/skills/` | Skills exposed as `/commands`. The `/gu-<category>-<function>` skills come from the `gu` plugin, enabled in `settings.json` ([gu](setup.md#gu)) |
 | `skel/claude/CLAUDE.md.example` | Optional starter for `~/.claude/CLAUDE.md` (your working preferences) |
 | `skel/claude/rules-available/` | Optional rules, **off** until copied into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
 
@@ -233,7 +233,7 @@ After doc or path changes, update [Customize](customize.md) and the index in
 
 ## Related
 
-- [Claude Code skills](claude-skills.md) — `/gu:<name>` and machine setup skills
+- [Claude Code skills](claude-skills.md) — `/gu-<category>-<function>` and machine setup skills
 - [Model routing](claude-model-routing.md) — the optional routing rule and subagent default model
 - [Customize](customize.md) — first files to edit in a fork
 - [Setup](setup.md) — `setup-env.sh` steps and `env-doctor`

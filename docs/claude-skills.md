@@ -6,8 +6,9 @@ Setup copies each folder into `~/.claude/skills`, where it is a `/command` in Cl
 Code. Cursor also reads `~/.claude/skills`, so the same skills show up there. Every skill is
 interactive: it asks before changing anything.
 
-The git and GitHub skills, `/gu:<name>`, are **not in this repo**. They are the `gu`
-plugin from [good-utils](https://github.com/amit-varde/good-utils), installed by
+The git and GitHub skills, `/gu-git-<function>` and `/gu-gh-<function>`, are
+**not in this repo**. They are the `gu` plugin from
+[good-utils](https://github.com/amit-varde/good-utils), installed by
 `./setup-env.sh --only gu` (see [gu](setup.md#gu)). A plugin is not under
 `~/.claude/skills`, so Cursor does not see them; in Cursor, run the `gu` command.
 
@@ -24,11 +25,11 @@ The `gu` plugin's skills, grouped by the job they do:
 
 | Job | Skills |
 |---|---|
-| Repo health across `$WORK` | `/gu:status`, `/gu:update`, `/gu:lock`, `/gu:unlock` and their `-all` forms |
-| Branches and worktrees ([Worktree flow](worktree-flow.md)) | `/gu:worktree`, `/gu:br` and their `-all` forms, `/gu:repo`, `/gu:fork-sync` ([Forks](fork.md)) |
-| Changes and pull requests | `/gu:push`, `/gu:pr-create`, `/gu:pr-status`, `/gu:pr-feedback`, `/gu:pr-review`, `/gu:merge` |
-| GitHub project work | `/gu:issues`, `/gu:actions`, `/gu:release` |
-| Access | `/gu:auth` |
+| Repo health across `$WORK` | `/gu-git-status`, `/gu-git-update`, `/gu-git-lock`, `/gu-git-unlock` and their `-all` forms |
+| Branches and worktrees ([Worktree flow](worktree-flow.md)) | `/gu-git-worktree`, `/gu-git-br` and their `-all` forms, `/gu-gh-repo`, `/gu-gh-fork-sync` ([Forks](fork.md)) |
+| Changes and pull requests | `/gu-git-push`, `/gu-gh-pr-create`, `/gu-gh-pr-status`, `/gu-gh-pr-feedback`, `/gu-gh-pr-review`, `/gu-gh-merge` |
+| GitHub project work | `/gu-gh-issues`, `/gu-gh-actions`, `/gu-gh-release` |
+| Access | `/gu-gh-login` |
 
 The plugin's own list is in
 [good-utils](https://github.com/amit-varde/good-utils/tree/main/plugins/gu/skills).

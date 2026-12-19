@@ -2,7 +2,7 @@
 # File: env/config/gu.yaml
 # Description: Where the published gu package (good-utils) comes from.
 # -----------------------------------------------------------------------------
-# gu (the git utils, env-scan and the other generic tools, and the /gu:* Claude
+# gu (the git utils, env-scan and the other generic tools, and the /gu-* Claude
 # Code skills) lives in https://github.com/amit-varde/good-utils. env installs
 # and runs it like any other user does; it holds no copy of its own.
 #
