@@ -19,6 +19,7 @@ live in `skel/claude/settings.json`, not in individual skills. That file also en
 | Skill | Use it to | Example |
 |---|---|---|
 | `/env-ssh` | Check `~/.ssh` permissions, link config and keys, set user/key, clean old backups, verify hosts ([details](ssh.md)) | `/env-ssh status`<br>`/env-ssh test myhost` |
+| `/karpathy-guidelines` | Apply Karpathy-inspired coding guidelines: think before coding, simplicity, surgical changes, verifiable goals. Source: [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT). The same rules are in `skel/claude/CLAUDE.md.example`, and `.cursor/rules/karpathy-guidelines.mdc` applies them to Cursor in this repo | `/karpathy-guidelines` |
 
 The `gu` plugin's skills, grouped by the job they do:
 

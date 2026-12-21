@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Features
+- feat(claude): add the `karpathy-guidelines` skill and a "Coding behavior" section in `skel/claude/CLAUDE.md.example`, from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT). Cursor reads the skill from `~/.claude/skills` and gets a project rule, `.cursor/rules/karpathy-guidelines.mdc`
+
 ## v0.5.0
 
 ### Features
