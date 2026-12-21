@@ -7,6 +7,7 @@
 - feat!: the Claude Code plugin is `gu@good-utils`, not `gu@gu`, because the good-utils marketplace was renamed. Run `env-install gu` on each machine: it removes the old marketplace, adds it again and keeps your `wtf.yaml`. Scripts or settings that name `gu@gu` need the new id
 
 ### Features
+- feat(tools): `env-install graphify` installs [graphify](https://github.com/Graphify-Labs/graphify) (`uv tool install graphifyy`, else `pipx`) and registers its `/graphify` Claude Code skill; `env-install caveman` runs [caveman](https://github.com/JuliusBrussee/caveman)'s `npx @caveman-ai/cli@latest` (Node 22.13+, interactive, so it is skipped with the command printed when there is no terminal). Both are in `INSTALL_ORDER` after `gu`, so the menu, `--list`, `env-toolcheck` and the manifest list them. Package names and the Node floor are in the new `config/ai-tools.yaml`
 - feat(alias): `clean-bak-files` deletes `*.bak` and `*.bak-*` files in the current directory, hidden ones too
 - feat(alias): `dl` and `docs` jump to Downloads and Documents
 - feat(shell): an interactive shell sources home Unix env files such as `~/.alias`, then `./.env` at start and after `cd`, and prints `loading local .env at <pwd>`
