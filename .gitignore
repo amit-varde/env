@@ -23,9 +23,8 @@ skel/ssh/*.pub
 # Personal SSH user/key settings and their backups are per-machine
 skel/ssh/config.d/local.conf
 skel/ssh/config.d/*.bak*
-# Decrypted host SSH config. Only skel/ssh/config.d/*.conf.gpg is published.
+# Host SSH config stays on the machine. Templates are tracked; plaintext is not.
 skel/ssh/config.d/*.conf
-!skel/ssh/config.d/*.conf.gpg
 
 # --- The layout before skel/ ----------------------------------------------------
 # Nothing is tracked here any more, but an older checkout's untracked files stay

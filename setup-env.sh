@@ -38,10 +38,10 @@
 #   shell      Adds `source <repo>/env.sh` to your shell rc file
 #   ssh        Copies skel/ssh/config to ~/.ssh/config (or to ~/.ssh/config.env,
 #              Included from a config of your own); writes your user/key to
-#              ~/.ssh/config.d/local.conf; copies ~/.ssh/perms.sh; decrypts each
-#              published skel/ssh/config.d/*.conf.gpg into ~/.ssh/config.d (needs a
-#              terminal, or SSH_CONFIG_PASS_FILE). With --authorize-keys it also
-#              appends skel/ssh/pubkeys/*.pub to ~/.ssh/authorized_keys
+#              ~/.ssh/config.d/local.conf; copies ~/.ssh/perms.sh; writes
+#              ~/.ssh/config.d/hosts.conf from the template when that file is
+#              missing. With --authorize-keys it also appends
+#              skel/ssh/pubkeys/*.pub to ~/.ssh/authorized_keys
 #   claude     Copies skel/claude/settings.json and skel/claude/skills/* into ~/.claude,
 #              and the optional model routing rule when you say yes.
 #              settings.json enables terminal Code Mode by default; see
@@ -113,9 +113,7 @@
 # block for that shell only), ENV_DIR, ENV_REPO (owner/name), ENV_BRANCH, WORK (default
 # for the WORK question), ENV_JUST_CLONED=1 (set by bootstrap.sh: skip the pull),
 # ENV_UPSTREAM (owner/name of the original, set by bootstrap.sh after forking),
-# SETUP_ENV_LOG (default ~/.setup-env.log), SETUP_ENV_MANIFEST (default ~/.setup-env.manifest),
-# SSH_CONFIG_PASS_FILE (file holding the gpg passphrase for skel/ssh/config.d/*.conf.gpg,
-# for runs with no terminal; the same variable scripts/export-ssh-config.sh uses)
+# SETUP_ENV_LOG (default ~/.setup-env.log), SETUP_ENV_MANIFEST (default ~/.setup-env.manifest)
 # -----------------------------------------------------------------------------
 
 set -uo pipefail

@@ -20,16 +20,14 @@
 # User and IdentityFile per host. Written by setup-env.sh or `/env-ssh user`.
 Include config.d/local.conf
 
-# --- 2. Hosts: one file per host ----------------------------------------------
-# hosts.conf is produced by decrypting the repo's skel/ssh/config.d/hosts.conf.gpg
-# into ~/.ssh/config.d (setup-env.sh's ssh step). The .gpg file is what this
-# repo publishes; the plaintext stays on your machine. See docs/privacy.md.
+# --- 2. Hosts: your host list, on this machine only ----------------------------
+# hosts.conf is yours. setup-env.sh copies the template there when the file is
+# missing; after that you edit ~/.ssh/config.d/hosts.conf. It is never published.
 Include config.d/hosts.conf
 
-# Add a host: copy ~/.ssh/config.d/host.conf.template to
-# ~/.ssh/config.d/<alias>.conf, edit it, and add
-# "Include config.d/<alias>.conf" with a one-line description here. To publish
-# it, run scripts/export-ssh-config.sh and commit the resulting .conf.gpg.
+# Add a host: edit ~/.ssh/config.d/hosts.conf, or copy
+# ~/.ssh/config.d/host.conf.template to ~/.ssh/config.d/<alias>.conf and add
+# "Include config.d/<alias>.conf" with a one-line description here.
 
 # --- 3. Defaults for every host (only where nothing above set a value) --------
 Host *

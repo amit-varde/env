@@ -11,9 +11,7 @@
 #   # <alias>   <one-line description>
 #   Include config.d/<alias>.conf
 #
-# The plaintext stays on your machine. To publish a host, encrypt it:
-#
-#   ./scripts/export-ssh-config.sh      # writes skel/ssh/config.d/<alias>.conf.gpg
+# The plaintext stays on your machine. Host files are never published.
 #
 # Shared settings only. User and IdentityFile are yours and belong in
 # config.d/local.conf, which skel/ssh/config includes first, so they win.

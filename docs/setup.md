@@ -80,8 +80,7 @@ should: a copy you changed while `skel/` is still what was installed is an
 import (`env-reconcile --import` writes those into this checkout). A copy you
 did not change, with a newer repo file, is kept as the repo's. Both sides
 changed is a conflict and is not written. SSH host files (`config.d/`, except
-the template) are never imported; publish those with
-`scripts/export-ssh-config.sh`. The dotfile block setup writes into the rc
+the templates) are never imported; they stay on the machine. The dotfile block setup writes into the rc
 files is ignored, and a copy the secret scan would flag is reported and not
 written. Delete the record and every differing file counts as yours.
 
@@ -104,7 +103,6 @@ says so, so you know the copies hold that branch's files.
 | `--authorize-keys` | In the `ssh` step, append `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys`. Off by default: it grants login to whoever holds the matching private keys. Create those files with `scripts/export-ssh-pub.sh` |
 | `--list-steps` | Print the step names |
 | `ENV_REPO`, `ENV_BRANCH`, `ENV_DIR` | Environment overrides for the repo, branch and location. The committed defaults live in `config/env.conf` |
-| `SSH_CONFIG_PASS_FILE` | File holding the gpg passphrase for `skel/ssh/config.d/*.conf.gpg`, for runs with no terminal ([Privacy](privacy.md#ssh-host-config)) |
 
 | Step (`--only` name) | What it does |
 |---|---|
@@ -114,7 +112,7 @@ says so, so you know the copies hold that branch's files.
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
 | Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. Copies the [aliases](shell.md#aliases-skeldotfilesalias) to `~/.config/env/aliases` without asking |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
-| SSH (`ssh`) | Copies `skel/ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; decrypts each published `skel/ssh/config.d/*.conf.gpg` into `~/.ssh/config.d`, and warns when `skel/ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
+| SSH (`ssh`) | Copies `skel/ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; copies `skel/ssh/config.d/hosts.conf.template` to `~/.ssh/config.d/hosts.conf` when that file is missing. With `--authorize-keys`, also appends `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
 | Claude Code (`claude`) | Copies `skel/claude/settings.json` and every skill in `skel/claude/skills/` into `~/.claude`; offers the model routing rule (default no). A `~/.claude` that is still a link to `skel/claude/` is made a real folder if you say so. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
 | gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@good-utils`, from the names in `config/gu.yaml` ([gu](setup.md#gu)) |
 | Cursor (`cursor`) | Runs `cursor-sync apply` (settings copy, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
@@ -319,8 +317,7 @@ shellcheck`, then:
 - `tests/test-install-files.sh` — setup copies files and links nothing: a fresh
   install, kept edits, updates and retired files, every link of the old layout
   turned into a copy (a swap killed part way included), links and an ssh config
-  of your own, and `env-doctor`, `/env-ssh`, `cursor-sync` and
-  `export-ssh-config.sh` against the result
+  of your own, and `env-doctor`, `/env-ssh` and `cursor-sync` against the result
 - `tests/test-install-aihero-scripts.sh` — `tools/install_aihero_scripts.sh`
   installs, updates, reinstalls and uninstalls five AI Hero skills in a
   target repo. A fake `npx` records the command, so nothing is downloaded.

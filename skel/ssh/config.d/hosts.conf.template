@@ -1,0 +1,17 @@
+# -----------------------------------------------------------------------------
+# File: ~/.ssh/config.d/hosts.conf
+# Your SSH host list. setup-env.sh copies this template here when the file is
+# missing; after that you edit this file. It stays on this machine and is never
+# published.
+#
+# skel/ssh/config Includes config.d/hosts.conf. Shared settings only: Host,
+# HostName, forwarding, keepalives. User and IdentityFile belong in
+# config.d/local.conf, which is Included first, so they win.
+#
+# Example:
+#
+#   Host box box.example
+#       HostName box.example
+#       ServerAliveInterval 60
+#       ServerAliveCountMax 3
+# -----------------------------------------------------------------------------

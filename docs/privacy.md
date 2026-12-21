@@ -13,7 +13,7 @@ out". This page is that answer.
 | Private keys (`id_*`, `*.pem`, `*.key`) | 1Password; `scripts/install-ssh-keys.sh` writes them to `~/.ssh` |
 | Employer, project, customer or internal host names | `.blocklist.local`, and `~/.zshrc.local` for anything in your shell |
 | An employer's name or work address as a commit's author or committer | `config/identities.yaml` lists the identities allowed here; set `user.email` per machine |
-| Internal hostnames and addresses in SSH config | `skel/ssh/config.d/*.conf` (git-ignored), published only as `*.conf.gpg` |
+| Internal hostnames and addresses in SSH config | Keep them in `~/.ssh/config.d/`; plaintext `skel/ssh/config.d/*.conf` is git-ignored |
 | Tokens, API keys, passwords | A secrets manager or the OS keychain, never an rc file or `settings.json` `env` |
 | Absolute home paths (`/Users/you`, `/home/you`) | `$HOME` |
 | Your email address | `git@`, `you@` or a `users.noreply.github.com` address |
@@ -192,25 +192,16 @@ the scan.
 
 ## SSH host config
 
-Host files are per-host, under `~/.ssh/config.d/`, outside the repo. The
-published form is `skel/ssh/config.d/*.conf.gpg`.
+Host files live under `~/.ssh/config.d/`, outside the repo. The host list is
+`~/.ssh/config.d/hosts.conf`. Setup copies
+`skel/ssh/config.d/hosts.conf.template` there only when that file is missing.
 
 ```bash
-cp ~/.ssh/config.d/host.conf.template ~/.ssh/config.d/myhost.conf
-$EDITOR ~/.ssh/config.d/myhost.conf
-# add:  Include config.d/myhost.conf   to the repo's skel/ssh/config
-./scripts/export-ssh-config.sh        # -> skel/ssh/config.d/myhost.conf.gpg
-./setup-env.sh --only ssh
+$EDITOR ~/.ssh/config.d/hosts.conf
 ```
 
 `skel/ssh/config` is an explicit index: a file in `config.d/` does nothing until
-`skel/ssh/config` lists it. `setup-env.sh`'s ssh step decrypts every `*.conf.gpg`
-into `~/.ssh/config.d/` and warns when `skel/ssh/config` has no `Include`
-line for the result.
-
-Keep the passphrase in a password manager, never in this repo. For a run with no
-terminal, point `SSH_CONFIG_PASS_FILE` at a file holding it; without a terminal
-and without that variable, the ssh step skips decryption rather than hanging.
+`skel/ssh/config` lists it. Host files are never committed.
 
 Host files hold shared settings only. `User` and `IdentityFile` are yours and go
 in `~/.ssh/config.d/local.conf`, which is never published and which `skel/ssh/config`

@@ -1152,71 +1152,29 @@ do_ssh() {
         [ -f "${KEY/#\~/$HOME}" ] || warn "$KEY does not exist yet. Create one with: ssh-keygen -t ed25519 -C ''"
     fi
 
-    ssh_decrypt_hosts
+    ssh_seed_hosts
     ssh_authorize_keys
     ssh_list_leftovers "$ENV_LINK_DIR" "$HOME/.ssh"
 }
 
-# gpg_decrypt_to DST ENC -> decrypt ENC to DST. Uses SSH_CONFIG_PASS_FILE when
-# set (non-interactive), else prompts through gpg's own pinentry.
-gpg_decrypt_to() {
-    local dst="$1" enc="$2"
-    if [ -n "${SSH_CONFIG_PASS_FILE:-}" ]; then
-        gpg --quiet --batch --yes --pinentry-mode loopback \
-            --passphrase-file "$SSH_CONFIG_PASS_FILE" --decrypt -o "$dst" "$enc"
-    else
-        gpg --quiet --decrypt -o "$dst" "$enc"
+# Copy skel/ssh/config.d/hosts.conf.template to ~/.ssh/config.d/hosts.conf when
+# that file is missing. An existing host list is never replaced: it is yours,
+# and it is never published.
+ssh_seed_hosts() {
+    local src dst
+    src="$(env_ssh_src "$ENV_DIR")/config.d/hosts.conf.template"
+    dst="$HOME/.ssh/config.d/hosts.conf"
+    if [ -f "$dst" ]; then
+        ok "$dst exists; leaving it alone"
+        return 0
     fi
-}
-
-# Decrypt every published skel/ssh/config.d/*.conf.gpg into ~/.ssh/config.d. The .gpg
-# file is what the repo publishes; the plaintext never lands in the checkout.
-# Fails closed: a bad passphrase leaves no partial file behind.
-#
-# Remember that skel/ssh/config is an explicit index. A decrypted file does nothing
-# until skel/ssh/config has an "Include config.d/<name>" line for it.
-ssh_decrypt_hosts() {
-    local enc dst name tmp found=0 ssh_src
-    ssh_src="$(env_ssh_src "$ENV_DIR")"
-    for enc in "$ssh_src"/config.d/*.conf.gpg; do
-        [ -e "$enc" ] || continue
-        found=1
-        name="$(basename "${enc%.gpg}")"
-        dst="$HOME/.ssh/config.d/$name"
-        if ! have gpg; then
-            warn "gpg not installed; cannot decrypt ${enc#$ENV_DIR/}. Install it and re-run --only ssh."
-            return 0
-        fi
-        # A passphrase needs either a terminal or SSH_CONFIG_PASS_FILE (the same
-        # variable scripts/export-ssh-config.sh uses). Without one, skip rather
-        # than hang: bootstrap.sh -y and CI run with no terminal.
-        if [ "$HAVE_TTY" -eq 0 ] && [ -z "${SSH_CONFIG_PASS_FILE:-}" ]; then
-            warn "No terminal and no SSH_CONFIG_PASS_FILE; skipping ${enc#$ENV_DIR/}. Re-run: setup-env.sh --only ssh"
-            continue
-        fi
-        if ! confirm "Decrypt ${enc#$ENV_DIR/} (gpg will ask for the passphrase)?" Y; then
-            ok "Skipped ${enc#$ENV_DIR/}."
-            continue
-        fi
-        tmp="$(mktemp)" || { warn "Cannot create a temporary file; skipping ${enc#$ENV_DIR/}."; continue; }
-        if gpg_decrypt_to "$tmp" "$enc"; then
-            if [ -f "$dst" ] && cmp -s "$tmp" "$dst"; then
-                rm -f "$tmp"
-                ok "$dst already up to date"
-            else
-                [ -f "$dst" ] && backup "$dst"
-                mv "$tmp" "$dst" && chmod 600 "$dst" \
-                    && { ok "Wrote $dst"; setup_log "SSH decrypted ${enc#$ENV_DIR/} -> $dst"; }
-            fi
-            grep -qsE "^[[:space:]]*Include[[:space:]]+config\.d/$name([[:space:]]|$)" "$ssh_src/config" \
-                || warn "${ssh_src#"$ENV_DIR"/}/config has no 'Include config.d/$name' line, so ssh will not read it."
-        else
-            rm -f "$tmp"
-            warn "Could not decrypt ${enc#$ENV_DIR/} (wrong passphrase?). Nothing was written."
-            setup_log "FAILED SSH decrypt ${enc#$ENV_DIR/}"
-        fi
-    done
-    [ "$found" -eq 1 ] || return 0
+    if [ ! -f "$src" ]; then
+        warn "$src not found; skipping hosts.conf."
+        return 0
+    fi
+    mkdir -p "$HOME/.ssh/config.d" && chmod 700 "$HOME/.ssh/config.d" \
+        && cp "$src" "$dst" && chmod 600 "$dst" \
+        && { ok "Wrote $dst"; setup_log "SSH wrote $dst"; }
 }
 
 # With --authorize-keys, append the repo's published public keys to
