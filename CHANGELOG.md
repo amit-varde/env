@@ -5,6 +5,12 @@
 ### Breaking
 - feat!: the Claude Code plugin is `gu@good-utils`, not `gu@gu`, because the good-utils marketplace was renamed. Run `env-install gu` on each machine: it removes the old marketplace, adds it again and keeps your `wtf.yaml`. Scripts or settings that name `gu@gu` need the new id
 
+### Features
+- feat(alias): `clean-bak-files` deletes `*.bak` and `*.bak-*` files in the current directory, hidden ones too
+- feat(alias): `dl` and `docs` jump to Downloads and Documents
+- feat(shell): an interactive shell sources home Unix env files such as `~/.alias`, then `./.env` at start and after `cd`, and prints `loading local .env at <pwd>`
+- feat(shell): `bckup`, `env-install`, `pydev-install` and `gu-update-all` load from `lib/`, so a stale `~/.config/env/aliases` copy cannot keep an old version of those functions
+
 ## v0.5.0
 
 ### Features

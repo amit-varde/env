@@ -36,7 +36,7 @@ Each one prints its own usage with `-h`.
 
 Dev-tool installers are **not** in `bin/`. They live under `tools/` (`install.sh`
 and `install_<name>.sh`). After you source `env.sh`, use the shell functions
-`env-install` and `pydev-install` (see [Shell](shell.md#install-helpers-tools--alias)
+`env-install` and `pydev-install` (see [Shell](shell.md#install-helpers-tools--lib)
 and [Tools](setup.md#tools)).
 
 Names marked *alias* are defined in `skel/dotfiles/alias`, so they work in your interactive

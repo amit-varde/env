@@ -83,9 +83,13 @@ check "found the last alias in the alias file to probe for" \
 # --- the init-*.bash probe table ---------------------------------------------
 # module|kind|what proves it ran.  fn = defines this function, var = exports a
 # non-empty variable, list = this colon list contains that entry.
-INIT_TABLE='init-editor|var|EDITOR
+INIT_TABLE='init-bckup|fn|bckup
+init-editor|var|EDITOR
 init-go-projects|fn|go_project
+init-gu-update|fn|gu-update-all
+init-install|fn|env-install
 init-iterm2|elsewhere|group 5 below, which needs a fake HOME
+init-local-env|fn|_env_load_local_env
 init-nvm|var|NVM_DIR
 init-paths|list|MANPATH:/usr/local/man
 init-project-aliases|fn|gen_project_aliases
