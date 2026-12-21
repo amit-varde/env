@@ -118,7 +118,7 @@ git submodule, and audits that pin with `gu pins`.
 | `scripts/` | The publishing side: `export-*` scrubbers and `install-ssh-keys.sh`; `fetch-gu.sh` (the scanners for CI) and `shell-files.sh` (what CI lints) |
 | `skel/ssh/` | Shared SSH config installed into `~/.ssh`: `config` (an explicit index), `config.d/` (one file per host, plaintext git-ignored, `*.conf.gpg` published), `pubkeys/*.pub` published on purpose, and `perms.sh` |
 | `skel/dotfiles/` | `zshrc`, `bashrc`, `cshrc`, `vimrc`, `gitconfig.template` and `alias` (aliases and small functions; copied to `~/.config/env/aliases`, which `env.sh` sources last). The installed copies also carry a generated block that sources your own `~/.alias*`-style files (`DOTFILE_*` in `config/env.conf`) |
-| `skel/cursor/` | Shared Cursor settings and extension list (`cursor-sync` applies them) |
+| `skel/cursor/` | Shared Cursor settings, extension list and project rules (`cursor-sync` applies them) |
 | `skel/claude/` | Claude Code user settings, Code Mode default, and skills (copied into `~/.claude`; see [Claude Code](docs/claude-code.md)) |
 | `docs/` | These docs |
 | `.github/` | CI, the reusable [Claude pull request review](docs/claude-review.md) workflow, and `caller-templates/`, the file a repo copies to turn it on |

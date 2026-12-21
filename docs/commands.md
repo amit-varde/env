@@ -9,7 +9,7 @@ the script's header comment.
 |---|---|
 | `default-browser` | Switch the default browser (macOS: Chrome / Choosy) |
 | `cursor-ide [--check\|--restart\|--no-fix\|--agent] [args]` | Open Cursor in IDE mode, fixing the saved mode first when needed. `--agent` switches to Agents mode instead (alias `cursor`; see [Cursor](cursor.md)) |
-| `cursor-sync [status\|apply\|export]` | Copy the repo's `cursor/` settings into Cursor's User folder and install its extensions (see [Cursor](cursor.md)) |
+| `cursor-sync [status\|apply\|export\|rules]` | Copy the repo's `cursor/` settings into Cursor's User folder and install its extensions; `rules` copies `skel/cursor/rules/` into projects (see [Cursor](cursor.md)) |
 | `env-toolcheck.sh [--reset] [-q]` | Dev tools as recorded in `~/.setup-env.manifest` against the machine now; `DRIFT` lines where they differ (exit 1). `--reset` rebuilds the manifest from a fresh check. See [Setup](setup.md#re-running-the-change-log-and-the-tool-manifest) |
 | `env-reconcile [--all] [--import [--dry-run]] [path ...]` | Which copies setup made from `skel/` should come back into this checkout. Reads `~/.config/env/installed.tsv`. `--import` copies only a copy you changed while the repo file is still what was installed; it skips SSH host files, the generated dotfile block, and anything the secret scan flags. Exit 1 when an import, a review or a conflict remains (see [Setup](setup.md)) |
 | `env-doctor [-q]` | Read-only health report: shell wiring, `PATH`, `.env.host`, prerequisites, Claude skills, [Code Mode](claude-code.md), SSH links, Cursor settings and IDE mode, Desktop shortcuts, tools. `warn`/`FAIL` lines say how to fix them; exit 1 only on `FAIL` (see [Setup](setup.md#checking-a-machine)) |

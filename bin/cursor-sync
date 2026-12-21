@@ -8,6 +8,7 @@
 #     skel/cursor/settings.json      -> Cursor User/settings.json
 #     cursor/keybindings.json   -> Cursor User/keybindings.json (optional)
 #     skel/cursor/extensions.txt     -> extensions to install (one id per line)
+#     skel/cursor/rules/*.mdc        -> <project>/.cursor/rules/ ("rules" subcommand)
 #   "apply" copies the two JSON files into Cursor's User folder and installs
 #   missing extensions. "export" goes the other way: it copies your current
 #   Cursor files and extension list back into cursor/ so you can commit them.
@@ -26,11 +27,17 @@
 #   status     Show the state of each file and the extension list (default)
 #   apply      Copy the files and install missing extensions
 #   export     Copy your Cursor files and extension list into cursor/
+#   rules      Copy skel/cursor/rules/*.mdc into a project's .cursor/rules/.
+#              Cursor has no user-level rules file, so rules are per project.
+#              Targets: the DIRs given, else the git repo you are in, or with
+#              --all every git repo directly under $WORK. A differing rule is
+#              asked about (or left alone without a terminal; --force replaces).
 #
 # OPTIONS:
 #   --copy           accepted and ignored: apply always copies
 #   --no-extensions  apply/export: leave extensions alone
-#   --force          apply: replace a differing file without asking (backup kept)
+#   --all            rules: every git repo directly under $WORK
+#   --force          apply/rules: replace a differing file without asking (backup kept)
 #   --dry-run        Show what would be done; change nothing
 #   -h, --help       Show this help
 #
@@ -49,6 +56,8 @@
 #   cursor-sync                  # status
 #   cursor-sync apply            # copy settings, install extensions
 #   cursor-sync apply --dry-run
+#   cursor-sync rules            # rules into the repo you are in
+#   cursor-sync rules --all      # ... into every repo under $WORK
 #   cursor-sync export           # then: git -C "$BU" diff cursor/
 #   cursor-sync -h | --help
 #
@@ -67,18 +76,21 @@ SRC="$BU/skel/cursor"
 FILES=(settings.json keybindings.json)
 STAMP="$(date +%Y%m%d-%H%M%S)"
 
-CMD=""; EXT=1; FORCE=0; DRY=0
+CMD=""; EXT=1; FORCE=0; DRY=0; ALL=0; DIRS=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        status|apply|export) [ -z "$CMD" ] || { err "One subcommand only."; exit 2; }; CMD="$1" ;;
+        status|apply|export|rules) [ -z "$CMD" ] || { err "One subcommand only."; exit 2; }; CMD="$1" ;;
         --copy) ;;
         --no-extensions) EXT=0 ;;
         --force) FORCE=1 ;;
         --dry-run) DRY=1 ;;
-        *) err "Unknown argument: $1 (try --help)"; exit 2 ;;
+        --all) ALL=1 ;;
+        -*) err "Unknown argument: $1 (try --help)"; exit 2 ;;
+        *) DIRS+=("$1") ;;
     esac
     shift
 done
+[ "${#DIRS[@]}" -eq 0 ] || [ "$CMD" = rules ] || { err "Unknown argument: ${DIRS[0]} (try --help)"; exit 2; }
 CMD="${CMD:-status}"
 USER_DIR="$(cursor_user_dir)"
 rc=0
@@ -222,6 +234,31 @@ cmd_export() {
     fi
 }
 
+cmd_rules() {
+    local d rule n=0 dirs=("${DIRS[@]}")
+    local -a rules=()
+    while IFS= read -r rule; do rules+=("$rule"); done < <(find "$SRC/rules" -maxdepth 1 -name '*.mdc' -type f 2>/dev/null | sort)
+    [ "${#rules[@]}" -gt 0 ] || { warn "No rules in skel/cursor/rules/; nothing to copy."; return; }
+    if [ "$ALL" -eq 1 ]; then
+        local g
+        for g in "${WORK:-$HOME/work}"/*/.git; do [ -e "$g" ] && dirs+=("$(dirname "$g")"); done
+    fi
+    if [ "${#dirs[@]}" -eq 0 ]; then
+        d="$(git rev-parse --show-toplevel 2>/dev/null)" || { err "Not in a git repo: give a DIR or use --all."; exit 2; }
+        dirs=("$d")
+    fi
+    [ "$FORCE" -eq 1 ] && INSTALL_FORCE=1
+    for d in "${dirs[@]}"; do
+        [ -d "$d" ] || { warn "$d is not a folder; skipped."; rc=1; continue; }
+        info "Cursor rules -> $d/.cursor/rules"
+        for rule in "${rules[@]}"; do
+            install_file "$rule" "$d/.cursor/rules/$(basename "$rule")" 644 managed || rc=1
+            n=$((n+1))
+        done
+    done
+    [ "$n" -gt 0 ] || warn "Nothing to do."
+}
+
 # In --dry-run, lines that report an action say what would happen.
 ok_line() {
     if [ "$DRY" -eq 1 ]; then
@@ -234,5 +271,6 @@ case "$CMD" in
     status) cmd_status ;;
     apply)  cmd_apply ;;
     export) cmd_export ;;
+    rules)  cmd_rules ;;
 esac
 exit "$rc"
