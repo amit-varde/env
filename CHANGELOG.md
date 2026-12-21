@@ -10,6 +10,8 @@
 - feat(alias): `dl` and `docs` jump to Downloads and Documents
 - feat(shell): an interactive shell sources home Unix env files such as `~/.alias`, then `./.env` at start and after `cd`, and prints `loading local .env at <pwd>`
 - feat(shell): `bckup`, `env-install`, `pydev-install` and `gu-update-all` load from `lib/`, so a stale `~/.config/env/aliases` copy cannot keep an old version of those functions
+- feat(claude): add the `karpathy-guidelines` skill and a "Coding behavior" section in `skel/claude/CLAUDE.md.example`, from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT). Cursor reads the skill from `~/.claude/skills`
+- feat(cursor): `cursor-sync rules [DIR...|--all]` copies the rules in `skel/cursor/rules/` (the Karpathy guidelines) into projects' `.cursor/rules/`, since Cursor has no user-level rules file
 
 ## v0.5.0
 

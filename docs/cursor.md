@@ -77,6 +77,26 @@ cursor-sync export          # copy your current settings and extensions into cur
   to take the repo's.
 - `setup-env.sh` runs `cursor-sync apply` in its Cursor step.
 
+## Rules: `cursor-sync rules`
+
+Cursor has no user-level rules file (user rules live in its settings screen), so
+shared rules are copied into each project's `.cursor/rules/`. The rules are the
+`*.mdc` files in `skel/cursor/rules/`; today that is `karpathy-guidelines.mdc`
+(`alwaysApply: true`, from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), MIT).
+
+```bash
+cursor-sync rules              # into the git repo you are in
+cursor-sync rules DIR...       # into those folders
+cursor-sync rules --all        # into every git repo directly under $WORK
+cursor-sync rules --dry-run
+```
+
+A rule you have not changed is updated when the repo's changes; one you edited
+is asked about (left alone without a terminal; `--force` replaces it, with a
+`.bak-<time>` backup). Nothing is linked. This repo's own `.cursor/rules/` is
+such a copy, and `tests/test-cursor-rules.sh` keeps it equal to `skel/`.
+Commit the copy in a project only if you want its other contributors to get it.
+
 To change the shared baseline, edit `skel/cursor/settings.json` (it is plain JSON
 that Cursor reads), or change a setting in Cursor, run `cursor-sync export` and
 commit the diff.
