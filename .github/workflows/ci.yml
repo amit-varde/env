@@ -220,6 +220,11 @@ jobs:
       - name: the yaml subset is read exactly, with and without lists
         run: ./tests/test-yaml-subset.sh
 
+      # cursor-sync rules puts skel/cursor/rules into projects; this repo's own
+      # .cursor/rules copy must match.
+      - name: cursor rules are copied into projects
+        run: ./tests/test-cursor-rules.sh
+
       # config/branchset_rules.yaml protects this repo. The package's gh_ruleset.sh
       # applies it, so what that tool would SEND is what is checked.
       - name: the rulesets protect the branch and the tags

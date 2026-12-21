@@ -15,6 +15,13 @@ Edit the bracketed parts for your employer/account. Keep this file free of compa
 - Follow each repo's own CLAUDE.md / README conventions first; this file is the fallback.
 - Prefer standard tooling already in the repo over adding dependencies.
 
+## Coding behavior (Karpathy guidelines)
+Source: https://github.com/multica-ai/andrej-karpathy-skills (MIT). Bias toward caution over speed; for trivial tasks, use judgment. The full text is the `karpathy-guidelines` skill.
+1. **Think before coding.** State assumptions; if unsure, ask. Present multiple interpretations instead of picking silently. Say so if a simpler approach exists. If something is unclear, stop and name it.
+2. **Simplicity first.** Minimum code that solves the problem: no unrequested features, no single-use abstractions, no speculative configurability, no error handling for impossible cases. If 200 lines could be 50, rewrite.
+3. **Surgical changes.** Touch only what the request needs. Do not "improve" adjacent code, comments or formatting; match existing style. Mention unrelated dead code, do not delete it. Remove only the orphans your own change created.
+4. **Goal-driven execution.** Turn tasks into verifiable goals (bug fix = failing test first, then make it pass). For multi-step work state a short plan with a check per step, and loop until verified.
+
 ## Communication
 - Team tracking lives in [Jira / Linear / GitHub Issues]; chat in [Slack / Teams]. Prefer short async updates with a link over long threads.
 
