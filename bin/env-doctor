@@ -100,15 +100,15 @@ if [ -e "$BU/.git" ] && [ -n "$top" ] && [ "$(phys "$top")" = "$(phys "$BU")" ] 
 elif [ -e "$BU/.git" ] && [ -n "$top" ] && [ "$(phys "$top")" = "$(phys "$BU")" ]; then
     br="$(git -C "$BU" rev-parse --abbrev-ref HEAD 2>/dev/null)"
     good "git clone on branch ${br:-?}"
-    # A fork: the original is the `upstream` remote (bootstrap.sh --fork, /gu:fork-sync). No network here:
+    # A fork: the original is the `upstream` remote (bootstrap.sh --fork, /gu-gh-fork-sync). No network here:
     # behind is counted from the last fetch.
     if up="$(git -C "$BU" remote get-url upstream 2>/dev/null)"; then
         case "$(git -C "$BU" remote get-url --push upstream 2>/dev/null)" in
-            *no_push*) good "fork of $up; pushing to it is disabled (send changes with /gu:fork-sync)" ;;
+            *no_push*) good "fork of $up; pushing to it is disabled (send changes with /gu-gh-fork-sync)" ;;
             *) warn "fork of $up, but pushing to it is enabled. Fix: gu fork wire $BU" ;;
         esac
         n="$(git -C "$BU" rev-list --count origin/HEAD..upstream/HEAD 2>/dev/null || true)"
-        [ -n "$n" ] && [ "$n" -gt 0 ] && warn "$n commit(s) in the original not in your fork (as of the last fetch). Pull them with /gu:fork-sync"
+        [ -n "$n" ] && [ "$n" -gt 0 ] && warn "$n commit(s) in the original not in your fork (as of the last fetch). Pull them with /gu-gh-fork-sync"
     fi
 else
     warn "$BU is not a git clone: updates need a real clone (re-run bootstrap.sh into an empty folder)"
@@ -446,7 +446,7 @@ if have claude; then
     plugin="$(gu_pkg_conf package.plugin)"
     listed="$(claude plugin list 2>/dev/null)" || listed=""
     case "$listed" in
-        *"$plugin"*) good "Claude Code plugin $plugin (the /gu:* skills)" ;;
+        *"$plugin"*) good "Claude Code plugin $plugin (the /gu-* skills)" ;;
         *) warn "Claude Code plugin $plugin not installed. Fix: ./setup-env.sh --only gu" ;;
     esac
 fi

@@ -2,13 +2,13 @@
 # File: env/release.yaml
 # Description: How the next release version is chosen for this repo.
 # -----------------------------------------------------------------------------
-# Read by `gu release` and the /gu:release skill (the gu package, good-utils).
+# Read by `gu release` and the /gu-gh-release skill (the gu package, good-utils).
 # Without release_schema they print "suggested: (none)" and ask you for a
 # version. It sits at the repo root, not in config/, because gu looks for it
 # there. Parsed, not sourced, so it cannot run commands.
 #
 # Only these two keys are read here. The release itself is cut with
-# /gu:release, which tags the commit CI has passed and publishes the notes.
+# /gu-gh-release, which tags the commit CI has passed and publishes the notes.
 #
 #   release_dirs     The directories this release covers. Only "." (the whole
 #                    repo) is supported.

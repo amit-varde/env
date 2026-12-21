@@ -908,7 +908,7 @@ env_wire_upstream() {
         git -C "$dir" remote add upstream "$url" || { warn "Could not add the upstream remote."; return 0; }
     fi
     git -C "$dir" remote set-url --push upstream no_push--send-changes-with-a-PR || return 0
-    ok "upstream = $(git -C "$dir" remote get-url upstream); pushing to it is disabled (use /gu:fork-sync)"
+    ok "upstream = $(git -C "$dir" remote get-url upstream); pushing to it is disabled (use /gu-gh-fork-sync)"
 }
 
 # env_wire_upstream_logged DIR [OWNER/NAME]: env_wire_upstream, logging it when it adds the remote.
@@ -1296,7 +1296,7 @@ do_claude() {
     install_step claude optin
 }
 
-# The published gu package: the gu command and tools, and the /gu:* skills.
+# The published gu package: the gu command and tools, and the /gu-* skills.
 do_gu() {
     step "gu (git utils) from its published package"
     need_checkout || return 0

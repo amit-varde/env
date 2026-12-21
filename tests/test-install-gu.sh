@@ -9,6 +9,9 @@
 # downloaded. A real brew or claude on the machine is never run: the fakes come
 # first on PATH, and the "no claude" case runs with a PATH that holds neither.
 #
+# The fake claude keeps a marketplace's name and source. state/added-name is the
+# name the repository publishes, which "marketplace add" gives it.
+#
 # It also checks that the two places that name the plugin agree:
 # skel/claude/settings.json and config/gu.yaml.
 #
@@ -41,17 +44,39 @@ case "\$1" in
   upgrade)           exit 0 ;;
 esac
 EOS
-# claude: plugin marketplace add|list|update, plugin install|list|update|uninstall.
+# claude: plugin marketplace add|list|update|remove, plugin install|list|update|uninstall.
+# state/mp-<name> is an added marketplace (its content: its --json fields),
+# state/plugin-<id> an installed plugin.
 # state/fail-plugin makes "plugin install" fail, as a dropped network would.
 cat > "$T/claude-bin/claude" <<EOS
 #!/bin/sh
 echo "\$*" >> "$T/claude.log"
+S="$T/state"
 case "\$*" in
-  "plugin marketplace list")   [ -f "$T/state/marketplace" ] && printf '  > gu\n    Source: Git\n'; exit 0 ;;
-  "plugin marketplace add "*)  : > "$T/state/marketplace" ;;
-  "plugin list")               [ -f "$T/state/plugin" ] && echo "  > gu@gu"; exit 0 ;;
-  "plugin install "*)          [ -f "$T/state/fail-plugin" ] && exit 1; : > "$T/state/plugin" ;;
-  "plugin uninstall "*)        rm -f "$T/state/plugin" ;;
+  "plugin marketplace list")
+    for f in "\$S"/mp-*; do [ -f "\$f" ] && printf '  > %s\\n    Source: Git\\n' "\${f##*/mp-}"; done ;;
+  "plugin marketplace list --json")
+    sep="["
+    for f in "\$S"/mp-*; do
+      [ -f "\$f" ] || continue
+      printf '%s{"name":"%s",%s}' "\$sep" "\${f##*/mp-}" "\$(cat "\$f")"; sep=","
+    done
+    [ "\$sep" = "[" ] && printf '['; echo "]" ;;
+  "plugin marketplace add "*)
+    [ -f "\$S/fail-add" ] && exit 1
+    n=good-utils; [ -f "\$S/added-name" ] && n="\$(cat "\$S/added-name")"
+    printf '"source":"github","repo":"%s"' "\$4" > "\$S/mp-\$n" ;;
+  "plugin marketplace remove "*) [ -f "\$S/fail-remove" ] && exit 1; rm -f "\$S/mp-\$4" ;;
+  "plugin list")
+    for f in "\$S"/plugin-*; do [ -f "\$f" ] && echo "  > \${f##*/plugin-}"; done ;;
+  "plugin install "*)
+    [ -f "\$S/fail-plugin" ] && exit 1
+    [ -f "\$S/mp-\${3#*@}" ] || exit 1
+    : > "\$S/plugin-\$3" ;;
+  # As the real one does, it deletes the plugin's data folder too.
+  "plugin uninstall "*)
+    rm -f "\$S/plugin-\$3"
+    rm -rf "\${CLAUDE_CONFIG_DIR:-\$HOME/.claude}/plugins/data/\${3%@*}-\${3#*@}" ;;
 esac
 exit 0
 EOS
@@ -76,7 +101,7 @@ check() {
 }
 contains() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 logged() { grep -qxF -- "$2" "$T/$1.log" 2>/dev/null; }
-changes() { grep -cE '^(install|upgrade|reinstall|plugin (install|update|uninstall)|plugin marketplace (add|update))' "$T/brew.log" "$T/claude.log" 2>/dev/null | awk -F: '{ n += $NF } END { print n + 0 }'; }
+changes() { grep -cE '^(install|upgrade|reinstall|plugin (install|update|uninstall)|plugin marketplace (add|update|remove))' "$T/brew.log" "$T/claude.log" 2>/dev/null | awk -F: '{ n += $NF } END { print n + 0 }'; }
 reset() { rm -f "$T"/*.log "$T"/state/*; }
 forget_logs() { rm -f "$T"/*.log; }
 # run ARGS...: the installer with every fake; run_no_claude without claude.
@@ -88,7 +113,7 @@ reset; run
 check "it exits 0"                         '[ "$rc" -eq 0 ]'
 check "the formula is installed by its full name" 'logged brew "install amit-varde/tap/gu"'
 check "the marketplace is added"           'logged claude "plugin marketplace add amit-varde/good-utils"'
-check "the plugin is installed"            'logged claude "plugin install gu@gu"'
+check "the plugin is installed"            'logged claude "plugin install gu@good-utils"'
 
 echo "run again"
 forget_logs; run
@@ -97,20 +122,20 @@ check "it exits 0 and changes nothing"     '[ "$rc" -eq 0 ] && [ "$(changes)" -e
 echo "update"
 forget_logs; run --update
 check "the formula is upgraded"            'logged brew "upgrade amit-varde/tap/gu"'
-check "the marketplace is refreshed"       'logged claude "plugin marketplace update gu"'
-check "the plugin is updated"              'logged claude "plugin update gu@gu"'
+check "the marketplace is refreshed"       'logged claude "plugin marketplace update good-utils"'
+check "the plugin is updated"              'logged claude "plugin update gu@good-utils"'
 
 echo "reinstall"
 forget_logs; run --reinstall
 check "the formula is reinstalled"         'logged brew "reinstall amit-varde/tap/gu"'
-check "the plugin is removed and installed" 'logged claude "plugin uninstall gu@gu" && logged claude "plugin install gu@gu"'
+check "the plugin is removed and installed" 'logged claude "plugin uninstall gu@good-utils" && logged claude "plugin install gu@good-utils"'
 
 echo "a half-done install"
 reset; : > "$T/state/fail-plugin"; run
 check "a failed plugin install is exit 1"  '[ "$rc" -eq 1 ]'
 check "the formula is in all the same"     '[ -f "$T/state/formula" ]'
 rm -f "$T/state/fail-plugin"; forget_logs; run
-check "the next run finishes it"           '[ "$rc" -eq 0 ] && [ -f "$T/state/plugin" ]'
+check "the next run finishes it"           '[ "$rc" -eq 0 ] && [ -f "$T/state/plugin-gu@good-utils" ]'
 check "and installs only what was missing" '! logged brew "install amit-varde/tap/gu" && [ "$(changes)" -eq 1 ]'
 
 echo "no claude"
@@ -133,6 +158,72 @@ forget_logs; : > "$T/state/fail-curl"; run --update
 check "a failed download runs nothing"     '[ "$rc" -eq 1 ] && [ ! -f "$T/installer.log" ]'
 rm -rf "$HOME/.local"
 
+echo "the marketplace was renamed from gu"
+data="$HOME/.claude/plugins/data"
+# old_machine SOURCE-FIELDS: a marketplace named gu, gu@gu and the user's file.
+old_machine() {
+  reset; rm -rf "$HOME/.claude"
+  printf '%s' "$1" > "$T/state/mp-gu"
+  : > "$T/state/plugin-gu@gu"
+  : > "$T/state/formula"
+  mkdir -p "$data/gu-gu"; echo "mine: 1" > "$data/gu-gu/wtf.yaml"
+}
+ours='"source":"github","repo":"amit-varde/good-utils"'
+moved() { [ ! -f "$T/state/mp-gu" ] && [ ! -f "$T/state/plugin-gu@gu" ] \
+  && [ -f "$T/state/mp-good-utils" ] && [ -f "$T/state/plugin-gu@good-utils" ]; }
+# The claude calls that change something, in order.
+calls() { grep -E '^plugin (install|uninstall|marketplace (add|remove)) ' "$T/claude.log" | tr '\n' ';'; }
+
+old_machine "$ours"; run
+check "it exits 0 and moves to the new name" '[ "$rc" -eq 0 ] && moved'
+check "old plugin, old marketplace, add, install: in that order" '[ "$(calls)" = "plugin uninstall gu@gu;plugin marketplace remove gu;plugin marketplace add amit-varde/good-utils;plugin install gu@good-utils;" ]'
+check "the user's wtf.yaml is copied"      '[ "$(cat "$data/gu-good-utils/wtf.yaml")" = "mine: 1" ]'
+forget_logs; run
+check "a second run changes nothing"       '[ "$rc" -eq 0 ] && [ "$(changes)" -eq 0 ]'
+
+old_machine "$ours"; mkdir -p "$data/gu-good-utils"; echo "new: 1" > "$data/gu-good-utils/wtf.yaml"; run --update
+check "--update moves too"                 '[ "$rc" -eq 0 ] && moved'
+check "a wtf.yaml that is there is not overwritten" '[ "$(cat "$data/gu-good-utils/wtf.yaml")" = "new: 1" ]'
+old_machine "$ours"; run --reinstall
+check "--reinstall moves too"              '[ "$rc" -eq 0 ] && moved'
+old_machine '"source":"git","url":"git@github.com:Amit-Varde/good-utils.git"'; run
+check "a git URL of the repository is the same source" '[ "$rc" -eq 0 ] && moved'
+
+old_machine "$ours"; CLAUDE_CONFIG_DIR="$T/cfg"; export CLAUDE_CONFIG_DIR
+mkdir -p "$T/cfg/plugins/data/gu-gu"; echo "cfg: 1" > "$T/cfg/plugins/data/gu-gu/wtf.yaml"; run
+check "CLAUDE_CONFIG_DIR is where the file is copied" '[ "$(cat "$T/cfg/plugins/data/gu-good-utils/wtf.yaml")" = "cfg: 1" ] && [ ! -e "$data/gu-good-utils" ]'
+unset CLAUDE_CONFIG_DIR
+
+old_machine "$ours"; run --dry-run
+check "--dry-run names the steps"          '[ "$rc" -eq 0 ] && contains "$out" "[dry-run] claude plugin uninstall gu@gu" && contains "$out" "[dry-run] claude plugin marketplace remove gu" && contains "$out" "[dry-run] claude plugin install gu@good-utils"'
+check "and changes nothing"                '[ "$(changes)" -eq 0 ] && [ ! -e "$data/gu-good-utils" ]'
+
+old_machine "$ours"; : > "$T/state/fail-remove"; run
+check "a failed remove is exit 1 and adds nothing" '[ "$rc" -eq 1 ] && ! logged claude "plugin marketplace add amit-varde/good-utils"'
+rm -f "$T/state/fail-remove"; run
+check "the next run finishes the move"     '[ "$rc" -eq 0 ] && moved'
+old_machine "$ours"; : > "$T/state/fail-add"; run
+check "a failed add is exit 1"             '[ "$rc" -eq 1 ] && [ ! -f "$T/state/mp-gu" ]'
+rm -f "$T/state/fail-add"; run
+check "the next run adds and installs"     '[ "$rc" -eq 0 ] && moved'
+old_machine "$ours"; echo gu > "$T/state/added-name"; run
+check "a repository not renamed yet: the old plugin is put back" '[ "$rc" -eq 1 ] && [ -f "$T/state/plugin-gu@gu" ] && contains "$out" "still publishes"'
+check "with the user's wtf.yaml, and no copy left to go stale" '[ "$(cat "$data/gu-gu/wtf.yaml")" = "mine: 1" ] && [ ! -e "$data/gu-good-utils/wtf.yaml" ]'
+
+old_machine '"source":"github","repo":"someone-else/gu"'; run
+check "a gu from another source is left alone" '[ "$rc" -eq 0 ] && [ -f "$T/state/mp-gu" ] && [ -f "$T/state/plugin-gu@gu" ] && contains "$out" "left alone"'
+check "the new one is installed beside it" '[ -f "$T/state/plugin-gu@good-utils" ] && [ ! -e "$data/gu-good-utils" ]'
+mkdir -p "$T/checkout"; git -C "$T/checkout" init -q; git -C "$T/checkout" remote add origin https://github.com/amit-varde/good-utils.git
+old_machine "\"source\":\"directory\",\"path\":\"$T/checkout\""; run
+check "a checkout of the repository is not replaced" '[ "$rc" -eq 1 ] && [ "$(changes)" -eq 0 ] && contains "$out" "$T/checkout/setup.sh"'
+git -C "$T/checkout" remote set-url origin https://github.com/someone-else/gu.git; run
+check "another folder is left alone"       '[ "$rc" -eq 0 ] && [ -f "$T/state/mp-gu" ]'
+
+reset; rm -rf "$HOME/.claude"; mkdir -p "$HOME/.claude"
+printf '{"enabledPlugins":{"gu@gu":true}}' > "$HOME/.claude/settings.json"; run
+check "an old id left in settings.json is named, not edited" 'contains "$out" "still names gu@gu" && grep -q "gu@gu" "$HOME/.claude/settings.json"'
+rm -rf "$HOME/.claude"
+
 echo "detection: present means the package and the plugin"
 # A package tree as Homebrew and the installer lay it out.
 mkdir -p "$T/pkg/bin" "$T/pkg/plugins/gu/bin"
@@ -146,7 +237,7 @@ present() {
 }
 reset
 check "package without the plugin is not present" '! present "$T/claude-bin:/usr/bin:/bin" "$T/pkg" >/dev/null'
-: > "$T/state/plugin"
+: > "$T/state/plugin-gu@good-utils"
 check "with the plugin it is, at its version" '[ "$(present "$T/claude-bin:/usr/bin:/bin" "$T/pkg")" = 9.9.9 ]'
 check "a plugin without the package is not present" '! present "$T/claude-bin:/usr/bin:/bin" "$T/no-such" >/dev/null'
 check "without claude the package is enough" 'present "/usr/bin:/bin" "$T/pkg" >/dev/null'
@@ -158,8 +249,8 @@ echo "setup-env.sh's gu step runs the same installer"
 step_gu() { out="$(PATH="$T/bin:$T/claude-bin:/usr/bin:/bin" GU_PKG_DIR="$T/no-such" bash -c '
   source "$BU/lib/common.bash"; source "$BU/lib/gu-pkg.bash"; confirm() { return 0; }; gu_pkg_install' 2>&1)"; rc=$?; }
 reset; SETUP_ENV_LOG="$T/setup-env.log" step_gu
-check "it installs the formula and the plugin" 'logged brew "install amit-varde/tap/gu" && logged claude "plugin install gu@gu"'
-reset; : > "$T/state/plugin"; forget_logs
+check "it installs the formula and the plugin" 'logged brew "install amit-varde/tap/gu" && logged claude "plugin install gu@good-utils"'
+reset; : > "$T/state/plugin-gu@good-utils"; forget_logs
 out="$(PATH="$T/claude-bin:/usr/bin:/bin" GU_PKG_DIR="$T/pkg" bash -c 'source "$BU/lib/common.bash"; source "$BU/lib/gu-pkg.bash"; gu_pkg_install' 2>&1)"
 check "with both there it installs nothing" 'contains "$out" "are installed" && [ "$(changes)" -eq 0 ]'
 mkdir -p "$T/pkg/lib"; echo x > "$T/pkg/lib/x.bash"

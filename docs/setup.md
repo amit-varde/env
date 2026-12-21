@@ -116,7 +116,7 @@ says so, so you know the copies hold that branch's files.
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
 | SSH (`ssh`) | Copies `skel/ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; decrypts each published `skel/ssh/config.d/*.conf.gpg` into `~/.ssh/config.d`, and warns when `skel/ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
 | Claude Code (`claude`) | Copies `skel/claude/settings.json` and every skill in `skel/claude/skills/` into `~/.claude`; offers the model routing rule (default no). A `~/.claude` that is still a link to `skel/claude/` is made a real folder if you say so. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
-| gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@gu`, from the names in `config/gu.yaml` ([gu](setup.md#gu)) |
+| gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@good-utils`, from the names in `config/gu.yaml` ([gu](setup.md#gu)) |
 | Cursor (`cursor`) | Runs `cursor-sync apply` (settings copy, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
 | Tools (`tools`) | Pick from a numbered menu: `m` missing, `u` update installed, `a` reinstall all, `0` none, or tools by number or name. Or pass `--tools` with `--tools-mode`. Nothing changes unless you choose it ([details](#tools)) |
 | Desktop shortcuts (`shortcuts`) | Optional (default no): runs `create-work-shortcuts` ([details](#desktop-shortcuts)) |
@@ -588,15 +588,15 @@ python` when you want the same stack as the rest of the tools.
 | `gh` | brew | official release tarball in `~/.local/share/gh`, linked from `~/.local/bin` (no root) |
 | `shellcheck` | brew | package manager (root); `ShellCheck` on Fedora/EPEL. The linter the [CI](#ci) gate runs |
 | `claude` | brew cask | Anthropic's installer script, under `~/.local` |
-| `gu` | Homebrew formula `amit-varde/tap/gu`, plus the Claude Code plugin `gu@gu` | the same with brew; without it the package's installer, under `~/.local`, plus the plugin |
+| `gu` | Homebrew formula `amit-varde/tap/gu`, plus the Claude Code plugin `gu@good-utils` | the same with brew; without it the package's installer, under `~/.local`, plus the plugin |
 | `macvim`, `docker`, `iterm2`, `cursor`, `vscode` | brew casks | skipped; it prints where to get it |
 
 #### gu
 
 `tools/install_gu.sh` installs [good-utils](https://github.com/amit-varde/good-utils):
-the `gu` command and the shell tools, and the Claude Code plugin with the `/gu:*`
+the `gu` command and the shell tools, and the Claude Code plugin with the `/gu-*`
 skills. `setup-env.sh`'s `gu` step runs the same installer. What it installs from
-(formula, installer, marketplace, plugin) is in [`config/gu.yaml`](../config/gu.yaml).
+(formula, installer, marketplace, plugin, old marketplace name) is in [`config/gu.yaml`](../config/gu.yaml).
 
 - **Present means both halves.** `env-toolcheck.sh` and the menu count `gu` as
   installed only when the package and, where `claude` exists, the plugin are
@@ -607,13 +607,28 @@ skills. `setup-env.sh`'s `gu` step runs the same installer. What it installs fro
   is killed part way is run again and installs only what is missing. Without
   `claude` the plugin is skipped with a message: install claude, then
   `env-install gu`.
+- **The marketplace was renamed from `gu` to `good-utils`,** so `gu@gu` is now
+  `gu@good-utils`. Claude Code cannot rename a marketplace it has added, so
+  `env-install gu` (any mode) moves a machine that still has `gu` from
+  `amit-varde/good-utils`: it copies your
+  `plugins/data/gu-gu/wtf.yaml` (under `$CLAUDE_CONFIG_DIR`, else `~/.claude`)
+  to `gu-good-utils/` without overwriting, uninstalls `gu@gu`, removes `gu`,
+  adds the marketplace again and installs `gu@good-utils`. Restart Claude Code
+  sessions afterwards. `--dry-run` prints the steps and changes nothing.
+  - A marketplace `gu` from any other source is left alone.
+  - A `gu` added from your own good-utils checkout is not replaced: the run
+    stops and names that checkout's `setup.sh`, which moves it.
+  - A run that stops part way is run again. The move needs `python3`.
+  - A settings file that names `gu@gu` although `gu` was never added is
+    reported, not edited. `setup-env.sh` replaces `~/.claude/settings.json`
+    only while it is its unedited copy; it merges nothing.
 
 | Question | Answer |
 |---|---|
 | Update | `env-install gu --mode update` (both halves) |
 | If the install fails | The installer names what failed. Run it again: it installs only what is still missing |
 | If `gu` is missing later | `env-doctor` FAILs, the pre-commit hook refuses the commit, and the export scripts stop and name the fix |
-| Remove | `brew uninstall gu` (without Homebrew, the package installer's `--uninstall`); `claude plugin uninstall gu@gu` |
+| Remove | `brew uninstall gu` (without Homebrew, the package installer's `--uninstall`); `claude plugin uninstall gu@good-utils` |
 | State | `gu` keeps repo locks in `<gitdir>/gu-lock/` |
 
 The command reference lives with the code, in the
@@ -714,7 +729,7 @@ create-work-shortcuts --prune      # drop shortcuts whose directory is gone
 
 1. Add the entry to `CHANGELOG.md` in a pull request. Nothing writes it for you;
    a change that breaks a machine or a consumer goes under **Breaking**.
-2. Once it is on `main`, run `/gu:release` in Claude Code. It suggests the
+2. Once it is on `main`, run `/gu-gh-release` in Claude Code. It suggests the
    version, drafts the notes from what merged, then tags and publishes.
 
 The tag is what another repo pins as a git submodule; `gu pins` audits that pin.

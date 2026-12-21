@@ -25,7 +25,7 @@ package (`env-install gu`), which puts them on `PATH`:
 
 | Command | Description |
 |---|---|
-| `gu` | git and GitHub utilities (`gu help`): the command behind the `/gu:*` skills. `wt` and `wt-*` are env's short spellings of `gu worktree` (see [Worktree flow](worktree-flow.md)) |
+| `gu` | git and GitHub utilities (`gu help`): the command behind the `/gu-*` skills. `wt` and `wt-*` are env's short spellings of `gu worktree` (see [Worktree flow](worktree-flow.md)) |
 | `env-scan`, `env-scan-commits` | The secret, PII and commit-identity scans ([Privacy](privacy.md#the-scan)) |
 | `env-check`, `env-check-path` | Check environment variables and `PATH` entries (aliases `check-env`, `check-path`) |
 | `fname`, `fu-open`, `fu-split-file`, `fu-dos2unix` | Resolve a path, open a file, split a file, convert line endings |

@@ -5,7 +5,7 @@
 # gu-update-all [-n|--dry-run] [-y|--yes]: update every repo under $WORK.
 # A function because `gu update` takes one repo at a time. It fetches and plans
 # them all with `gu ws`, then runs `gu update` only where that is a plain
-# fast-forward; everything else is listed and left alone (/gu:update-all walks
+# fast-forward; everything else is listed and left alone (/gu-git-update-all walks
 # through those). It never forces, stashes, resets or pushes. If it is stopped
 # part way, run it again: repos already updated are skipped.
 # Exit: 0 nothing left to do, or you answered no; 1 bad option, gu failed, or
@@ -30,7 +30,7 @@ gu-update-all() {
     todo="$(printf '%s\n' "$plan" | awk -F'|' 'NR > 1 && !/^ / && ($13 == "FF" || $13 == "DEFAULT") { print $1 "|" $13 "|" $14 }')"
     other="$(printf '%s\n' "$plan" | awk -F'|' 'NR > 1 && !/^ / && $13 != "FF" && $13 != "DEFAULT" && $13 != "CURRENT" { print "  " $1 " (" $13 ($12 == "" ? "" : ": " $12) ")" }')"
     if [ -n "$other" ]; then
-        printf 'Left alone (see /gu:update-all):\n%s\n' "$other"
+        printf 'Left alone (see /gu-git-update-all):\n%s\n' "$other"
         rc=2
     fi
     [ -n "$todo" ] || { echo "Nothing to fast-forward."; return "$rc"; }
