@@ -8,7 +8,20 @@
 _TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../lib/common.bash
 source "$_TOOLS_DIR/../lib/common.bash"
+# shellcheck source=../lib/yaml-subset.bash
+declare -F yaml_subset_parse >/dev/null 2>&1 || source "$_TOOLS_DIR/../lib/yaml-subset.bash"
+AI_TOOLS_CONF="$_TOOLS_DIR/../config/ai-tools.yaml"
 unset _TOOLS_DIR
+
+# ai_tool_conf KEY: print one value of config/ai-tools.yaml (graphify.package,
+# caveman.min_node ...). Exit 1, with a message, when the key is missing, so an
+# installer never runs with an empty package name.
+ai_tool_conf() {
+  local v
+  v="$(yaml_subset_parse "$AI_TOOLS_CONF" 0 | awk -F'\t' -v k="$1" '$1 == k { print $2 }')"
+  [ -n "$v" ] || { echo "config/ai-tools.yaml has no $1" >&2; return 1; }
+  printf '%s\n' "$v"
+}
 
 case "$(uname -s)" in Darwin) OS_NAME=mac ;; Linux) OS_NAME=linux ;; *) OS_NAME=other ;; esac
 
@@ -54,6 +67,11 @@ INSTALL_ORDER=(
   # 10. gu (good-utils): command and shell tools, and its Claude Code plugin,
   #     so it comes after claude
   gu
+
+  # 11. AI coding tools that wire themselves into Claude Code. graphify needs
+  #     uv or pipx; caveman needs Node (nvm), and both need claude first.
+  graphify
+  caveman
 )
 
 # Tools that only install on macOS. On Linux their installer prints how to get

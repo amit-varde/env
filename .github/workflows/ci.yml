@@ -243,6 +243,15 @@ jobs:
       - name: install_aihero_scripts.sh modes and refusals
         run: ./tests/test-install-aihero-scripts.sh
 
+      # install_graphify.sh and install_caveman.sh run third-party installers
+      # (uv or pipx, and npx). The tests put fakes of those on PATH, so the
+      # commands, the Node and terminal checks and the half-done install are
+      # checked and nothing is downloaded.
+      - name: install_graphify.sh and install_caveman.sh
+        run: |
+          ./tests/test-install-graphify.sh
+          ./tests/test-install-caveman.sh
+
       # /usr/bin/git on macOS is an Xcode stub that command -v finds even when
       # it refuses to run, so the shared install_formula helper would call it
       # "already installed". The test puts a failing git stub on PATH and a

@@ -1,0 +1,23 @@
+# -----------------------------------------------------------------------------
+# File: env/config/ai-tools.yaml
+# Description: Where the graphify and caveman installers get their packages.
+# -----------------------------------------------------------------------------
+# Read by tools/install_graphify.sh and tools/install_caveman.sh through
+# ai_tool_conf in tools/lib.sh and lib/yaml-subset.bash (lists off). Parsed, not
+# sourced, so it cannot run commands. Both tools are third party, Apache-2.0:
+#   graphify  https://github.com/Graphify-Labs/graphify
+#   caveman   https://github.com/JuliusBrussee/caveman
+# To pin a version, put it in the package value (graphifyy==0.9.0, or
+# "@caveman-ai/cli@5.1.0") in a pull request, so the change is reviewed.
+# -----------------------------------------------------------------------------
+
+graphify:
+  package: graphifyy            # the PyPI name has two y's; uv tool / pipx install it
+  command: graphify             # the executable that means "installed"
+  skill_marker: skills/graphify/SKILL.md  # under the Claude config dir; set by `graphify install`
+  min_python: "3.11.5"          # upstream supports 3.11.5 to 3.14
+
+caveman:
+  package: "@caveman-ai/cli@latest"  # run through npx; upstream asks for @latest
+  command: caveman
+  min_node: "22.13.0"           # the CLI refuses an older Node

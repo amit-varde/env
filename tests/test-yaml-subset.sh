@@ -63,6 +63,7 @@ flat() { with_lists "$2" | awk -F'\t' -v k="$1" '$1 == k { print $2 }'; }
 echo "env's own settings files"
 check "config/gu.yaml parses with lists on"             'with_lists "$REPO/config/gu.yaml" >/dev/null'
 check "config/install.yaml parses with lists off" 'no_lists "$REPO/config/install.yaml" >/dev/null'
+check "config/ai-tools.yaml parses with lists off" 'no_lists "$REPO/config/ai-tools.yaml" >/dev/null'
 check "config/branchset_rules.yaml parses with lists on" 'with_lists "$REPO/config/branchset_rules.yaml" >/dev/null'
 check "tests/common-drift.yaml parses with lists on" 'with_lists "$REPO/tests/common-drift.yaml" >/dev/null'
 

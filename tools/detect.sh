@@ -54,6 +54,8 @@ tool_present() {
     vscode)    command -v code >/dev/null 2>&1 || [ -d "/Applications/Visual Studio Code.app" ] ;;
     claude)    command -v claude >/dev/null 2>&1 ;;
     gu)        gu_pkg_present ;;
+    graphify)  command -v graphify >/dev/null 2>&1 ;;
+    caveman)   command -v caveman >/dev/null 2>&1 ;;
     *)         return 1 ;;
   esac
 }
@@ -89,6 +91,8 @@ tool_version() {
     vscode)    v="$(_app_version "/Applications/Visual Studio Code.app")" ;;
     claude)    v="$(claude --version 2>/dev/null | awk '{print $1}')" ;;
     gu)        v="$("$(gu_pkg_find gu)" --version 2>/dev/null | awk '{print $NF}')" ;;
+    graphify)  v="$(graphify --version 2>/dev/null | awk 'NR == 1 {print $NF}')" ;;
+    caveman)   v="$(caveman --version 2>/dev/null | awk 'NR == 1 {print $NF}')" ;;
   esac
   # The manifest is colon-separated, one line per tool: keep the version to one field.
   v="${v//:/_}"; v="${v// /}"

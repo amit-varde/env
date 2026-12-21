@@ -310,6 +310,15 @@ shellcheck`, then:
   `claude` and `curl`: install, re-run, update, a half-done install, no
   `claude`, setup's `gu` step, and `skel/claude/settings.json` agreeing with
   `config/gu.yaml`
+- `tests/test-install-graphify.sh` — `tools/install_graphify.sh` with fake `uv`,
+  `pipx`, `graphify`, `claude` and `python3`: a fresh install, a re-run that
+  changes nothing, an install killed between the package and the skill, no
+  `claude`, update, reinstall, pipx with a Python that is too old, neither
+  installer, a failing installer, and a package that is not on `PATH` afterwards
+- `tests/test-install-caveman.sh` — `tools/install_caveman.sh` with fake `node`,
+  `npx` and `caveman`: the exact `npx` command, an installed caveman left alone,
+  update and reinstall, the Node 22.13 floor (including `8.19` against `22.13`),
+  no terminal (exit 3), a failing `npx`, and `--dry-run` with no Node
 - `tests/test-env-reconcile.sh` — `env-reconcile` judges recorded copies: a
   local edit is imported without the dotfile block, a newer repo file is kept,
   both sides changing is a conflict, a home path or a token is not written,
@@ -586,6 +595,8 @@ python` when you want the same stack as the rest of the tools.
 | `shellcheck` | brew | package manager (root); `ShellCheck` on Fedora/EPEL. The linter the [CI](#ci) gate runs |
 | `claude` | brew cask | Anthropic's installer script, under `~/.local` |
 | `gu` | Homebrew formula `amit-varde/tap/gu`, plus the Claude Code plugin `gu@good-utils` | the same with brew; without it the package's installer, under `~/.local`, plus the plugin |
+| `graphify` | `uv tool install graphifyy` (or `pipx`), then `graphify install` for the Claude Code `/graphify` skill | the same |
+| `caveman` | `npx @caveman-ai/cli@latest` (Node 22.13+; interactive) | the same |
 | `macvim`, `docker`, `iterm2`, `cursor`, `vscode` | brew casks | skipped; it prints where to get it |
 
 #### gu
@@ -634,6 +645,76 @@ the `wt` and `wt-*` aliases, short spellings of `gu worktree`
 ([Worktree flow](worktree-flow.md)). Scripts find the tools through
 `lib/gu-pkg.bash`: `GU_PKG_DIR` (a good-utils checkout, used by CI and for
 testing), then `PATH`, then `bin_dirs` of `config/gu.yaml`.
+
+#### graphify
+
+`tools/install_graphify.sh` installs [graphify](https://github.com/Graphify-Labs/graphify)
+(Apache-2.0): the `graphify` command, which turns a codebase into a queryable
+knowledge graph, and its `/graphify` skill for Claude Code. Then, in a project,
+type `/graphify .` in Claude Code. Where the package comes from is in
+[`config/ai-tools.yaml`](../config/ai-tools.yaml).
+
+- **Two halves.** The package (`uv tool install graphifyy`; the PyPI name has two
+  y's) and the skill (`graphify install`, written into the Claude config dir).
+  uv is used when it is on `PATH`, else pipx. pipx runs on the `python3` on
+  `PATH`, which must be 3.11.5 or newer; uv fetches a Python that fits. With
+  neither, the installer stops and prints how to get one.
+- **No `claude`:** the package installs and the skill step is skipped with a
+  message. Install claude, then `env-install graphify --mode update`.
+- **Modes.** `install` leaves an installed graphify alone, except that it
+  registers the skill when the package is there and the skill is not. `update`
+  runs `uv tool upgrade` (or `pipx upgrade`) and `graphify install` again.
+  `reinstall` rebuilds the tool environment (`uv tool install --reinstall`,
+  `pipx reinstall`) and registers the skill again. Neither needs
+  `--allow-destructive`: nothing of yours lives in the tool environment, and the
+  `graphify-out/` folders in your projects are not touched.
+- **Failure and recovery.** A run that fails or is killed between the two halves
+  is run again: it sees the command and no skill, and runs only `graphify
+  install`. A package that installed but is not on `PATH` is reported with the
+  fix (`uv tool update-shell` or `pipx ensurepath`, then a new shell).
+- **Present** means `graphify` is on `PATH`.
+
+| Question | Answer |
+|---|---|
+| Update | `env-install graphify --mode update` |
+| Remove | `graphify uninstall`, then `uv tool uninstall graphifyy` (or `pipx uninstall graphifyy`) |
+| State | uv's or pipx's tool environment, and the skill under `~/.claude/skills/graphify/` |
+| Privacy | Code is parsed locally. Docs, PDFs and images use your assistant's model for a semantic pass; see the [upstream README](https://github.com/Graphify-Labs/graphify#readme) |
+
+#### caveman
+
+`tools/install_caveman.sh` runs the installer of
+[caveman](https://github.com/JuliusBrussee/caveman) (Apache-2.0): `npx
+@caveman-ai/cli@latest`. Caveman makes coding agents answer shorter and read
+less, and wires itself into every agent it finds. Settings are in
+[`config/ai-tools.yaml`](../config/ai-tools.yaml).
+
+- **Needs Node 22.13 or newer** (`env-install nvm`, then `nvm install 22`; the
+  installer loads nvm itself when `node` is not on `PATH`) **and a terminal.**
+  Upstream's installer lists the agents it found and the files it will change,
+  and waits for Enter. With no terminal the installer prints the command and
+  exits 3 (skipped, not failed), so a `-y` run never hangs on it.
+- **It edits agent settings.** For Claude Code that is hooks and a status line in
+  `~/.claude/settings.json`. `setup-env.sh` replaces that file only while it is
+  its own unedited copy, so run caveman's installer after setup, not before, or
+  expect setup to ask. Caveman's optional "Auto" routing talks to Caveman Cloud
+  only after `caveman login`; `caveman off routing` stops it.
+- **Modes.** `install` leaves an installed caveman alone. `update` and
+  `reinstall` run the same `@latest` command again: upstream says an older copy
+  on the machine wins unless `@latest` is named.
+- **Failure and recovery.** A run that fails or is killed part way is run again;
+  upstream's installer is safe to re-run. `caveman doctor` lists one problem per
+  line with its fix.
+- **Present** means `caveman` is on `PATH`. Whether upstream's installer puts the
+  command on `PATH` by itself was not verified here: if `env-install --list` still
+  says missing after a successful run, `npm install -g @caveman-ai/cli`.
+
+| Question | Answer |
+|---|---|
+| Update | `env-install caveman --mode update` |
+| What is on | `caveman status` |
+| Remove | Upstream's uninstall; see its [README](https://github.com/JuliusBrussee/caveman#readme) |
+| State | Each agent's config dir, and `~/.config/caveman/` |
 
 #### `git` on macOS
 
