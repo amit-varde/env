@@ -310,6 +310,16 @@ jobs:
       - name: clean-temp-files removes whatever matches
         run: ./tests/test-clean-temp-files.sh
 
+      # Same zsh glob trap as clean-temp-files: one unmatched pattern must not
+      # stop the other from deleting. Hidden *.bak-* copies are included.
+      - name: clean-bak-files removes whatever matches
+        run: ./tests/test-clean-bak-files.sh
+
+      # Interactive shells source ./.env after cd. A non-interactive load of
+      # env.sh must not, or a script would pick up a project's secrets.
+      - name: interactive shells load a local .env after cd
+        run: ./tests/test-local-env.sh
+
       # Each gu-* and wt* alias must name a command the pinned gu release has,
       # and gu-update-all must only ever fast-forward.
       - name: gu aliases match the gu release, and load from the right file

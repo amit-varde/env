@@ -14,7 +14,7 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ALIASES="$REPO/skel/dotfiles/alias"
+INSTALL_LIB="$REPO/lib/init-install.bash"
 T="$(mktemp -d "${TMPDIR:-/tmp}/env-install.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
@@ -22,7 +22,7 @@ check() {
     if [ "$2" -eq 0 ]; then echo "  ok   $1"; pass=$((pass + 1)); else echo "  FAIL $1 ${3:-}"; fail=$((fail + 1)); fi
 }
 
-[ -f "$ALIASES" ] || { echo "no alias file at $ALIASES"; exit 1; }
+[ -f "$INSTALL_LIB" ] || { echo "no install helpers at $INSTALL_LIB"; exit 1; }
 
 # The fake installer prints one "<argument>" per argument, on one line.
 mkdir -p "$T/tools"
@@ -35,7 +35,7 @@ EOF
 chmod +x "$T/tools/install.sh"
 
 # run <shell> [flags] -- <env-install arguments>: sets OUT and RC. BU is changed
-# after the alias file is loaded, so the function finds the fake installer.
+# after the install helpers are loaded, so the function finds the fake installer.
 run() {
     local shell=()
     while [ "$1" != "--" ]; do shell+=("$1"); shift; done
@@ -48,7 +48,7 @@ run() {
         shift
         BU="$FAKE_BU"
         env-install "$@"
-    ' _ "$ALIASES" "$@" 2>&1)"
+    ' _ "$INSTALL_LIB" "$@" 2>&1)"
     RC=$?
 }
 

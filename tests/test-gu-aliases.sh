@@ -63,7 +63,7 @@ in_shell() {
     local sh="$1" script="$2" flags; shift 2
     if [ "$sh" = zsh ]; then flags="-f"; else flags="--noprofile --norc"; fi
     # shellcheck disable=SC2086
-    "$sh" $flags -c 'source "$ALIAS_FILE" || exit 98; '"$script" _ "$@"
+    "$sh" $flags -c 'source "$ALIAS_FILE" || exit 98; source "$BU/lib/init-gu-update.bash" || exit 97; '"$script" _ "$@"
 }
 export ALIAS_FILE="$ALIAS"
 

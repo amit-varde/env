@@ -25,7 +25,7 @@ package (`env-install gu`), which puts them on `PATH`:
 
 | Command | Description |
 |---|---|
-| `gu` | git and GitHub utilities (`gu help`): the command behind the `/gu:*` skills. `wt` and `wt-*` are env's short spellings of `gu worktree` (see [Worktree flow](worktree-flow.md)) |
+| `gu` | git and GitHub utilities (`gu help`): the command behind the `/gu-*` skills. `wt` and `wt-*` are env's short spellings of `gu worktree` (see [Worktree flow](worktree-flow.md)) |
 | `env-scan`, `env-scan-commits` | The secret, PII and commit-identity scans ([Privacy](privacy.md#the-scan)) |
 | `env-check`, `env-check-path` | Check environment variables and `PATH` entries (aliases `check-env`, `check-path`) |
 | `fname`, `fu-open`, `fu-split-file`, `fu-dos2unix` | Resolve a path, open a file, split a file, convert line endings |
@@ -36,7 +36,7 @@ Each one prints its own usage with `-h`.
 
 Dev-tool installers are **not** in `bin/`. They live under `tools/` (`install.sh`
 and `install_<name>.sh`). After you source `env.sh`, use the shell functions
-`env-install` and `pydev-install` (see [Shell](shell.md#install-helpers-tools--alias)
+`env-install` and `pydev-install` (see [Shell](shell.md#install-helpers-tools--lib)
 and [Tools](setup.md#tools)).
 
 Names marked *alias* are defined in `skel/dotfiles/alias`, so they work in your interactive
