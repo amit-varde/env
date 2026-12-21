@@ -235,8 +235,10 @@ cmd_export() {
 }
 
 cmd_rules() {
-    local d rule n=0 dirs=("${DIRS[@]}")
-    local -a rules=()
+    local d rule n=0
+    local -a rules=() dirs=()
+    # bash 3.2 (macOS) treats "${empty[@]}" as unset under set -u, so guard it.
+    [ "${#DIRS[@]}" -eq 0 ] || dirs=("${DIRS[@]}")
     while IFS= read -r rule; do rules+=("$rule"); done < <(find "$SRC/rules" -maxdepth 1 -name '*.mdc' -type f 2>/dev/null | sort)
     [ "${#rules[@]}" -gt 0 ] || { warn "No rules in skel/cursor/rules/; nothing to copy."; return; }
     if [ "$ALL" -eq 1 ]; then
