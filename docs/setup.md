@@ -344,6 +344,14 @@ shellcheck`, then:
   under `zsh` and `bash`, even when the other patterns match nothing, prints
   nothing, leaves shell options alone and spares directories, hidden files other
   than `*~` and everything below `.`
+- `tests/test-clean-bak-files.sh` — `clean-bak-files` removes `*.bak` and
+  `*.bak-*` files in `.`, hidden ones too, under `zsh` and `bash`, even when
+  the other pattern matches nothing, and spares directories and everything
+  below `.`
+- `tests/test-local-env.sh` — an interactive `zsh` or `bash` sources typical
+  home Unix env files when they exist, sources `./.env` at start and after
+  `cd`, prints `loading local .env at <pwd>`, leaves a directory without
+  `.env` silent, and does not load `.env` from a non-interactive `env.sh`
 - `tests/test-gu-aliases.sh` — every `gu-*` and `wt*` alias names a command the
   installed gu has; `gu-update-all` fast-forwards only what can be, and changes
   nothing without a yes; `env.sh` loads your copy of the aliases when there is
@@ -405,6 +413,7 @@ package. Without one, run `scripts/fetch-gu.sh`, which clones the release CI
 uses and prints the `GU_PKG_DIR` and `PATH` to set.
 
 `tests/test-alias.sh`, `tests/test-clean-temp-files.sh`,
+`tests/test-clean-bak-files.sh`, `tests/test-local-env.sh`,
 `tests/test-env-install.sh` and `tests/test-env-load.sh` need `zsh`, which the
 workflow installs on the Linux runner (macOS has it as the default shell). All
 skip their zsh half when `zsh` is missing and no `CI` variable is set, so a
@@ -443,7 +452,7 @@ instead of failing.
 | 3 | `lib/common.bash` | Shared functions (`info`, `warn`, `editor_open`, ...) and color variables from `lib/term-colors.bash` |
 | 4 | `.env.host` | Per-machine paths (not in git) |
 | 5 | `lib/init-*.bash` | Every module, picked up automatically |
-| 6 | `~/.config/env/aliases`, else `skel/dotfiles/alias` | Aliases and small functions |
+| 6 | `~/.config/env/aliases`, else `skel/dotfiles/alias` | Aliases, plus `so` |
 
 ## Tools
 
@@ -459,7 +468,7 @@ instead of failing.
 | `tools/detect.sh` | `tool_present`, `tool_version` and `manifest_write` (the `~/.setup-env.manifest` file; see [Re-running](#re-running-the-change-log-and-the-tool-manifest)) |
 
 Nothing install-related lives in `bin/`. After `env.sh` loads, `env-install` and
-`pydev-install` in `skel/dotfiles/alias` forward to `install.sh` and `install_pydev.sh`. In
+`pydev-install` in `lib/init-install.bash` forward to `install.sh` and `install_pydev.sh`. In
 scripts, call `"$BU/tools/install.sh"` directly.
 
 ### The menu
