@@ -65,3 +65,9 @@ allow:
   - '^Amit Varde <amit@bazinga-labs\.com>$'  # env-scan:ignore - a real address is the point of this line
   # GitHub itself, as the committer of merge commits made through the web UI.
   - '^GitHub <noreply@github\.com>$'
+  # Claude Code, the author and committer of commits a Claude session pushes to a
+  # branch of this repo, such as the claude/* branches it opens. Its address is the
+  # fixed Anthropic noreply address, so it carries no employer or personal domain.
+  # Added 2026-12-21 after a pull request failed this gate for it; before that the
+  # rule was to rewrite such commits under the owner's identity.
+  - '^Claude <noreply@anthropic\.com>$'
