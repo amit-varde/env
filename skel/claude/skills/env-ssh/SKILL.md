@@ -15,13 +15,14 @@ repo. Every change is shown first, confirmed, and reversible.
 | Path | In git | Role |
 |---|---|---|
 | `<env>/skel/ssh/config` | yes | Index; copied to `~/.ssh/config`, or to `~/.ssh/config.env` beside a config of the user's own. Lists every file by name, then `Host *` |
-| `<env>/skel/ssh/config.d/*.conf.gpg` | yes | Published host files, encrypted |
+| `<env>/skel/ssh/config.d/hosts.conf.template` | yes | Starter comments; setup copies this to `~/.ssh/config.d/hosts.conf` when that file is missing |
 | `<env>/skel/ssh/config.d/host.conf.template` | yes | Starting point for a host file |
 | `<env>/skel/ssh/pubkeys/*.pub` | yes | The one place exported public keys live, named `<user>.<host>.<label>.pub`. Written **only** by `scripts/export-ssh-pub.sh` |
 | `<env>/ssh/*.pub` | no | Leftovers from the removed `adopt-keys`. Nothing reads these; `release-keys` puts them back |
 | `~/.ssh/config.d/` | - | A real folder: what the Includes read |
 | `~/.ssh/config.d/local.conf` | - | The user's `User` / `IdentityFile`; Included **first**, so it wins |
-| `~/.ssh/config.d/<host>.conf` | - | One file per host: `Host`, `HostName`, shared options only |
+| `~/.ssh/config.d/hosts.conf` | - | The user's host list: `Host`, `HostName`, shared options only |
+| `~/.ssh/config.d/<host>.conf` | - | Optional extra host file, Included by name |
 
 Rules to keep in mind:
 - `skel/ssh/config` uses one explicit `Include config.d/<file>` line per file, never
@@ -222,8 +223,9 @@ files yourself (normal file edits work):
    repo is shared.
 4. Add a comment line describing the host and `Include config.d/<alias>.conf`;
    without it ssh ignores the file. Ask where: in `<REPO_CFG>` under "2. Hosts"
-   for a host to publish (then `install-config --apply`, and encrypt it with
-   `scripts/export-ssh-config.sh`), or in `~/.ssh/config` for this machine only.
+   (then `install-config --apply`) if every machine should Include that name,
+   or in `~/.ssh/config` for this machine only. Host blocks can also go in
+   `<CONF_D>/hosts.conf`, which the repo config already Includes.
 5. Check: `bash "$S" status` (no `NOT INCLUDED`/`MISSING`) and
    `bash "$S" verify <alias>`.
 6. Offer to commit it with the /gu-git-push skill if the user wants.
@@ -274,5 +276,5 @@ Show `user@hostname` and the keys per host and flag missing keys. Ask before
 Re-run `perms` (new files such as backups or a rewritten `local.conf`
 must be locked down too) and `status`, and report in a few lines what changed, where the backups are
 (`*.bak-<timestamp>`), and anything left for the user to do. If repo files
-changed (`skel/ssh/config`, `skel/ssh/config.d/<host>.conf`, `.gitignore`), say they are
-uncommitted and offer the /gu-git-push skill. `local.conf` is never committed.
+changed (`skel/ssh/config`, `.gitignore`), say they are uncommitted and offer the
+/gu-git-push skill. `local.conf` and `hosts.conf` are never committed.

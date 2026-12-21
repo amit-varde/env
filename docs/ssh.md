@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `skel/ssh/config` | yes | `~/.ssh/config`, or `~/.ssh/config.env` beside your own | The index. Names every file ssh reads, in order, then the `Host *` defaults |
 | `skel/ssh/config.d/host.conf.template` | yes | `~/.ssh/config.d/` | Starting point for a new host file |
-| `skel/ssh/config.d/*.conf.gpg` | yes | decrypted into `~/.ssh/config.d/` | The published, encrypted form of a host file ([Privacy](privacy.md)) |
+| `skel/ssh/config.d/hosts.conf.template` | yes | copied to `~/.ssh/config.d/hosts.conf` when that file is missing | Starter comments for your host list; no hostnames |
 | `skel/ssh/pubkeys/*.pub` | yes | | Public keys published on purpose, one file per key, named `<user>.<host>.<label>.pub` ([Privacy](privacy.md)) |
 | `ssh/*.pub` | no (git-ignored) | | Leftovers from the removed `/env-ssh adopt-keys`, which moved keys here and linked them back from `~/.ssh`. Nothing reads these; `/env-ssh release-keys` puts them back |
 | `skel/ssh/perms.sh` | yes | `~/.ssh/perms.sh` | `~/.ssh` permission report; `--verify` / `--fix` |
@@ -18,7 +18,8 @@ Only on your machine, in `~/.ssh/config.d/`, a real folder:
 | File | Role |
 |---|---|
 | `local.conf` | Your `User` and `IdentityFile`, written by `setup-env.sh` or `/env-ssh user` |
-| `*.conf` | Your host files, plaintext |
+| `hosts.conf` | Your host list. Setup writes the template here only when the file is missing; after that you edit it |
+| `*.conf` | Any extra host files, plaintext |
 
 If you already have a `~/.ssh/config` of your own, setup leaves it, installs
 env's as `~/.ssh/config.env` and offers to add `Include config.env` as its first
@@ -28,7 +29,7 @@ line.
 
 ```
 Include config.d/local.conf          # 1. yours: User, IdentityFile
-Include config.d/hosts.conf          # 2. one file per host
+Include config.d/hosts.conf          # 2. your host list
 Include config.d/<alias>.conf
 Host *                               # 3. defaults
 ```
@@ -50,22 +51,20 @@ How ssh reads these files:
 
 ### Add a host
 
-1. Copy `~/.ssh/config.d/host.conf.template` to `~/.ssh/config.d/<alias>.conf`
-   and edit its header, `Host` and `HostName` lines.
-2. Add `Include config.d/<alias>.conf` with a one-line comment that says what the
-   host is:
-   - a host to publish: in the repo's `skel/ssh/config` under "2. Hosts", then
-     `./setup-env.sh --only ssh`;
-   - a host only for this machine: in `~/.ssh/config`. The copy then counts as
+1. Edit `~/.ssh/config.d/hosts.conf` and add a `Host` / `HostName` block.
+   Setup writes a starter file there only when `hosts.conf` is missing.
+2. Or keep one file per host: copy `~/.ssh/config.d/host.conf.template` to
+   `~/.ssh/config.d/<alias>.conf`, edit it, and add
+   `Include config.d/<alias>.conf` with a one-line comment:
+   - in the repo's `skel/ssh/config` under "2. Hosts", then
+     `./setup-env.sh --only ssh`, if every machine should Include that name;
+   - or in `~/.ssh/config` for this machine only. The copy then counts as
      edited, so a later change to the repo's `skel/ssh/config` asks before replacing
      it.
 3. Check it: `ssh -G <alias> | grep -E '^(user|hostname|identityfile) '`.
-4. To publish it, run `./scripts/export-ssh-config.sh` and commit the
-   `.conf.gpg` it writes - never the plaintext. It encrypts only the files the
-   repo's `skel/ssh/config` Includes. See [Privacy](privacy.md).
 
-Host files carry no hostnames or internal names into git unless you encrypt and
-commit them on purpose. That is deliberate: this repo is public.
+Host files stay on the machine. This repo is public, so hostnames are never
+committed. See [Privacy](privacy.md).
 
 ## `/env-ssh` (Claude Code skill)
 
@@ -97,23 +96,17 @@ ssh ignores it. Carry its `User`/`IdentityFile` into `local.conf` with
 
 A later layout linked `~/.ssh/config` and `~/.ssh/config.d` into the repo.
 `setup-env.sh --only ssh` (or `install-config`) turns both into copies:
-`config.d` is copied whole, `local.conf` and decrypted hosts included, then
+`config.d` is copied whole, `local.conf` and your host files included, then
 swapped in for the link. The originals stay in the checkout, and the run names
 them so you can delete them.
 
-## Encrypted host files
+## Host list
 
-A host file you want on every machine but not in public goes in as GPG:
-
-```
-./scripts/export-ssh-config.sh      # ~/.ssh/config.d/<alias>.conf -> skel/ssh/config.d/<alias>.conf.gpg
-```
-
-The passphrase is yours to keep in a password manager, never in this repo. On a
-new machine, `setup-env.sh`'s ssh step decrypts every
-`config.d/*.conf.gpg` into `~/.ssh/config.d/`, so the plaintext never lands in
-the checkout. `skel/ssh/config` has to list the decrypted name with an `Include` line
-or ssh will not read it.
+`~/.ssh/config.d/hosts.conf` is the host list ssh reads through
+`Include config.d/hosts.conf`. On a machine that does not have that file yet,
+`setup-env.sh`'s ssh step copies `skel/ssh/config.d/hosts.conf.template` there.
+An existing `hosts.conf` is left alone. Copy the file yourself if you want the
+same hosts on another machine.
 
 ## Keys
 

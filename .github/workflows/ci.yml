@@ -363,8 +363,6 @@ jobs:
       # A real install against this checkout, into a HOME whose path contains a
       # space. Skips `repo` (nothing to clone: the checkout is the repo) and
       # `tools` (it would install Homebrew and friends onto the runner).
-      # The ssh step finds no terminal and no SSH_CONFIG_PASS_FILE, so it skips
-      # decrypting the published *.conf.gpg instead of hanging on a passphrase.
       - name: setup-env.sh into a HOME with a space, then env-doctor
         run: |
           set -eu

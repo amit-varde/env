@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Breaking
+- feat!: SSH host files are no longer published. `setup-env.sh` no longer decrypts `skel/ssh/config.d/*.conf.gpg`, and `scripts/export-ssh-config.sh` is gone. Keep hosts in `~/.ssh/config.d/hosts.conf`; setup copies a starter template there only when that file is missing
 - feat!: the Claude Code plugin is `gu@good-utils`, not `gu@gu`, because the good-utils marketplace was renamed. Run `env-install gu` on each machine: it removes the old marketplace, adds it again and keeps your `wtf.yaml`. Scripts or settings that name `gu@gu` need the new id
 
 ### Features

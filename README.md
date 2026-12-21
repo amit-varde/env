@@ -56,7 +56,7 @@ Settings: [`config/gu.yaml`](config/gu.yaml).
 
 **Set up a machine** — `bootstrap.sh` → `setup-env.sh` → `env-doctor`.
 `setup-env.sh` is the only installer: shell wiring, the pre-commit hook, host
-paths, dotfiles, SSH (including decrypting published host config and linking
+paths, dotfiles, SSH (including your host list in `~/.ssh/config.d/hosts.conf` and
 `~/.ssh/perms.sh`), Claude Code settings and skills, Cursor, dev tools and
 Desktop shortcuts. Every step asks first, backs up what it replaces, and is
 recorded in `~/.setup-env.log`. Re-running is safe and is how you add a tool
@@ -73,8 +73,8 @@ env-scan-commits --conf config/identities.yaml   # author/committer identities, 
 ```
 
 Nothing moves from `_review/` into the repo on its own: you read it and decide.
-[Privacy](docs/privacy.md) covers the whole flow, including keys and encrypted
-host config.
+[Privacy](docs/privacy.md) covers the whole flow, including keys and SSH host
+config.
 
 **Cut a release** — add the entry to `CHANGELOG.md` in a pull request, then run
 `/gu-gh-release` in Claude Code to tag and publish it. It suggests the version from
@@ -87,10 +87,10 @@ git submodule, and audits that pin with `gu pins`.
 | Topic | What's in it |
 |---|---|
 | [Setup](docs/setup.md) | `bootstrap.sh` and `setup-env.sh` steps and options, supported platforms, tools, `env-doctor`, and how `env.sh` loads everything |
-| [Privacy](docs/privacy.md) | What must never be committed and what enforces it: the scan, the pre-commit hook, CI, the export scrubbers, encrypted host config and SSH keys |
+| [Privacy](docs/privacy.md) | What must never be committed and what enforces it: the scan, the pre-commit hook, CI, the export scrubbers, SSH host config and SSH keys |
 | [Commands](docs/commands.md) | The tools in `bin/` |
 | [Shell functions and aliases](docs/shell.md) | `env-install`, `pydev-install`, `go_project`, `brewup`, logging helpers, init modules, every alias |
-| [SSH](docs/ssh.md) | Shared `skel/ssh/config`, per-machine overrides, encrypted host files, keys, `/env-ssh` |
+| [SSH](docs/ssh.md) | Shared `skel/ssh/config`, per-machine overrides, the local host list, keys, `/env-ssh` |
 | [Cursor](docs/cursor.md) | `cursor-ide` (open in IDE mode) and `cursor-sync` (shared settings) |
 | [Claude Code](docs/claude-code.md) | Shared `skel/claude/settings.json`, Code Mode default, local opt-out, permissions, sandbox, and `env-doctor` checks |
 | [Claude Code skills](docs/claude-skills.md) | The skills env ships in `skel/claude/skills/`, and the `/gu-*` skills that come with the gu plugin |
@@ -116,7 +116,7 @@ git submodule, and audits that pin with `gu pins`.
 | `bin/` | Commands, on `PATH` |
 | `lib/` | Shell modules (`init-*.bash` load automatically, `init-prompt.bash` among them), and shared libraries: `common.bash`, `install-files.bash` (copies files into your home directory), `gu-pkg.bash` (finds the installed gu package), `yaml-subset.bash` (the one yaml parser) |
 | `scripts/` | The publishing side: `export-*` scrubbers and `install-ssh-keys.sh`; `fetch-gu.sh` (the scanners for CI) and `shell-files.sh` (what CI lints) |
-| `skel/ssh/` | Shared SSH config installed into `~/.ssh`: `config` (an explicit index), `config.d/` (one file per host, plaintext git-ignored, `*.conf.gpg` published), `pubkeys/*.pub` published on purpose, and `perms.sh` |
+| `skel/ssh/` | Shared SSH config installed into `~/.ssh`: `config` (an explicit index), `config.d/` (templates; plaintext host files git-ignored), `pubkeys/*.pub` published on purpose, and `perms.sh` |
 | `skel/dotfiles/` | `zshrc`, `bashrc`, `cshrc`, `vimrc`, `gitconfig.template` and `alias` (aliases and small functions; copied to `~/.config/env/aliases`, which `env.sh` sources last). The installed copies also carry a generated block that sources your own `~/.alias*`-style files (`DOTFILE_*` in `config/env.conf`) |
 | `skel/cursor/` | Shared Cursor settings, extension list and project rules (`cursor-sync` applies them) |
 | `skel/claude/` | Claude Code user settings, Code Mode default, and skills (copied into `~/.claude`; see [Claude Code](docs/claude-code.md)) |
@@ -126,7 +126,7 @@ git submodule, and audits that pin with `gu pins`.
 ## Privacy rules baked in
 
 - Private keys are not stored in this repo. `scripts/install-ssh-keys.sh` reads them from 1Password and writes `~/.ssh/id_<type>`, matching by fingerprint and refusing a mismatch. The scan fails on key headers.
-- Host-specific SSH config is edited in `skel/ssh/config.d/` and published only as `*.conf.gpg`. Plaintext `*.conf` is git-ignored. Your plaintext host files live in `~/.ssh/config.d/`, outside the repo.
+- Host-specific SSH config lives in `~/.ssh/config.d/hosts.conf`, outside the repo. Plaintext `skel/ssh/config.d/*.conf` is git-ignored. Setup writes a starter `hosts.conf` only when that file is missing.
 - Prefer a fresh key per employer/account (`ssh-keygen -t ed25519 -C ""`): one public key reused everywhere lets anyone correlate your accounts.
 - Credentials belong in a secrets manager or the OS keychain, not in rc files or `settings.json` `env`.
 - Never copy: `~/.claude.json`, `.credentials*`, `projects/`, `history`, `todos/`, `shell-snapshots/`, `statsig/`, MCP configs containing tokens.

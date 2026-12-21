@@ -474,7 +474,7 @@ _ssh_include_env() {
 
 # ssh_conf_d REPO SSH_HOME: SSH_HOME/config.d is a real folder. skel/ssh/config
 # Includes config.d/<file> relative to SSH_HOME, and your user, key and
-# decrypted hosts live there, outside the repo.
+# host list live there, outside the repo.
 ssh_conf_d() {
     local repo="$1" dir="$2/config.d" src
     src="$(env_ssh_src "$repo")/config.d"

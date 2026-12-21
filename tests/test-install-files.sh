@@ -13,11 +13,11 @@
 #   - a link of your own is left alone; so is an ssh config of your own, which
 #     gets an Include of config.env
 #   - a swap of a linked folder that was killed part way is finished
-#   - env-doctor, /env-ssh, cursor-sync and export-ssh-config agree with all
-#     of the above
+#   - env-doctor, /env-ssh and cursor-sync agree with all of the above
+#   - a fresh ssh install writes hosts.conf from the template; an existing
+#     hosts.conf is left alone
 #
-# No network, no gpg key and no Cursor: gpg is faked, the published .gpg files
-# are dropped from the clone, and cursor-sync is pointed at a temporary folder.
+# No network and no Cursor: cursor-sync is pointed at a temporary folder.
 #
 # Usage: tests/test-install-files.sh
 # Exit:  0 all checks passed, 1 a check failed
@@ -55,7 +55,7 @@ REPO="$T/repo"
 build_repo() {
   rm -rf "$REPO"; mkdir -p "$REPO"
   cp -R "$SRC_TREE/." "$REPO/" || return 1
-  rm -rf "$REPO/.git" "$REPO/.claude" "$REPO"/skel/ssh/config.d/*.gpg
+  rm -rf "$REPO/.git" "$REPO/.claude"
   git -C "$REPO" init -q && git -C "$REPO" add -A \
     && git -C "$REPO" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -q -m tree
 }
@@ -64,7 +64,7 @@ commit_repo() {
 }
 build_repo >/dev/null 2>&1 || { echo "could not build a repo to test" >&2; exit 1; }
 
-unset ENV_DIR ENV_SSH_ENV_DIR ENV_SSH_SSH_HOME ENV_STATE_FILE XDG_CONFIG_HOME SSH_CONFIG_PASS_FILE
+unset ENV_DIR ENV_SSH_ENV_DIR ENV_SSH_SSH_HOME ENV_STATE_FILE XDG_CONFIG_HOME
 # HAVE_TTY=0: run from a terminal, no tool here may stop to ask.
 export BU="$REPO" USER=tester SHELL=/bin/zsh HAVE_TTY=0
 export SETUP_ENV_LOG="$T/setup-env.log" SETUP_ENV_MANIFEST="$T/setup-env.manifest"
@@ -79,6 +79,7 @@ check "setup-env.sh exits 0" '[ "$rc" -eq 0 ]'
 check "~/.ssh/config is a copy, mode 600" 'same "$REPO/skel/ssh/config" "$HOME/.ssh/config" && [ "$(mode_of "$HOME/.ssh/config")" = 600 ]'
 check "~/.ssh/config.d is a folder of its own" 'real_dir "$HOME/.ssh/config.d"'
 check "local.conf is written there" 'grep -q "User tester" "$HOME/.ssh/config.d/local.conf"'
+check "hosts.conf is seeded from the template, mode 600" 'same "$REPO/skel/ssh/config.d/hosts.conf.template" "$HOME/.ssh/config.d/hosts.conf" && [ "$(mode_of "$HOME/.ssh/config.d/hosts.conf")" = 600 ]'
 check "perms.sh is a copy, mode 700" 'same "$REPO/skel/ssh/perms.sh" "$HOME/.ssh/perms.sh" && [ "$(mode_of "$HOME/.ssh/perms.sh")" = 700 ]'
 check "Claude settings are a copy" 'same "$REPO/skel/claude/settings.json" "$HOME/.claude/settings.json"'
 check "the env-ssh skill is a copy" 'real_dir "$HOME/.claude/skills/env-ssh" && same "$REPO/skel/claude/skills/env-ssh/SKILL.md" "$HOME/.claude/skills/env-ssh/SKILL.md"'
@@ -275,20 +276,13 @@ cs export >/dev/null
 check "export brings it into the repo" 'grep -q "my change" "$REPO/skel/cursor/settings.json"'
 unset CURSOR_USER_DIR
 
-echo "export-ssh-config reads ~/.ssh/config.d"
-build_repo >/dev/null 2>&1
-new_home export
-mkdir -p "$HOME/.ssh/config.d" "$T/fakebin"
-printf '#!/bin/sh\nwhile [ $# -gt 1 ]; do [ "$1" = -o ] && out="$2"; shift; done\ncat "$1" > "$out"\n' > "$T/fakebin/gpg"
-chmod +x "$T/fakebin/gpg"
-echo "host file" > "$HOME/.ssh/config.d/hosts.conf"
-echo "secret" > "$HOME/.ssh/config.d/local.conf"
-echo "private" > "$HOME/.ssh/config.d/unlisted.conf"
-out="$(PATH="$T/fakebin:$PATH" bash "$REPO/scripts/export-ssh-config.sh" 2>&1)"; rc=$?
-check "exits 0" '[ "$rc" -eq 0 ]'
-check "the Included host is encrypted into the repo" '[ "$(cat "$REPO/skel/ssh/config.d/hosts.conf.gpg")" = "host file" ]'
-check "local.conf is never published" '[ ! -e "$REPO/skel/ssh/config.d/local.conf.gpg" ]'
-check "nor a file ssh/config does not list" '[ ! -e "$REPO/skel/ssh/config.d/unlisted.conf.gpg" ]'
+echo "an existing hosts.conf is left alone"
+new_home keep-hosts
+mkdir -p "$HOME/.ssh/config.d"
+printf 'Host mine\n    HostName mine.example\n' > "$HOME/.ssh/config.d/hosts.conf"
+setup ssh >/dev/null
+check "setup does not replace it" 'grep -q "HostName mine.example" "$HOME/.ssh/config.d/hosts.conf"'
+check "and does not write the template over it" '! same "$REPO/skel/ssh/config.d/hosts.conf.template" "$HOME/.ssh/config.d/hosts.conf"'
 
 echo
 echo "passed $pass, failed $fail"

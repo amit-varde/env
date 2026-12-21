@@ -13,8 +13,8 @@
 #   conflict  both changed since the install
 #   review    it would be an import, but the copy has a secret, a home path, an
 #             email, or a blocklist term, so it is not written
-#   skip      an SSH host file (anything in config.d except host.conf.template);
-#             those are published only by scripts/export-ssh-config.sh
+#   skip      an SSH host file (anything in config.d except the templates);
+#             those stay on the machine and are never imported
 #   block     the only difference is the dotfile block setup writes into the
 #             rc files; hidden unless --all
 #   current   the copy matches the repo; hidden unless --all
@@ -147,10 +147,10 @@ from_env_checkout() {
     return 1
 }
 
-# SSH host files stay out of the repo. The template is the one exception.
+# SSH host files stay out of the repo. The templates are the exception.
 is_host_file() {
     case "$1" in
-        */config.d/host.conf.template) return 1 ;;
+        */config.d/host.conf.template|*/config.d/hosts.conf.template) return 1 ;;
         */config.d/*) return 0 ;;
     esac
     return 1
