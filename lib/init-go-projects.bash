@@ -105,6 +105,9 @@ go_project() {
     if [[ -n "${PROJECT_NAME:-}" ]]; then
         info "Deactivating current project: $PROJECT_NAME"
         deactivate 2>/dev/null || info "No virtual environment to deactivate."
+        # Not a deactivate of yours: let the venv loader activate again.
+        _ENV_VENV_ACTIVE=""
+        _ENV_VENV_DIR=""
         unset PROJECT_NAME
         unset PROJECT_WORKSPACE
     fi

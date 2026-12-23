@@ -3,10 +3,12 @@
 ## Unreleased
 
 ### Breaking
+- feat!: a project's `./.env` is no longer sourced without approval unless `ENV_AUTOLOAD=1`; unset asks y/N and remembers the answer. `setup-env.sh` adds `ENV_AUTOLOAD=1` to your rc block, which keeps loading without asking. Run `./setup-env.sh --only shell` after pulling
 - feat!: SSH host files are no longer published. `setup-env.sh` no longer decrypts `skel/ssh/config.d/*.conf.gpg`, and `scripts/export-ssh-config.sh` is gone. Keep hosts in `~/.ssh/config.d/hosts.conf`; setup copies a starter template there only when that file is missing
 - feat!: the Claude Code plugin is `gu@good-utils`, not `gu@gu`, because the good-utils marketplace was renamed. Run `env-install gu` on each machine: it removes the old marketplace, adds it again and keeps your `wtf.yaml`. Scripts or settings that name `gu@gu` need the new id
 
 ### Features
+- feat(shell): `cd` into a project activates its `.venv` or `venv` and deactivates it on leaving; `env-allow` and `env-deny` manage approvals; names in `config/autoload.yaml`
 - feat(tools): `env-install graphify` installs [graphify](https://github.com/Graphify-Labs/graphify) (`uv tool install graphifyy`, else `pipx`) and registers its `/graphify` Claude Code skill; `env-install caveman` runs [caveman](https://github.com/JuliusBrussee/caveman)'s `npx @caveman-ai/cli@latest` (Node 22.13+, interactive, so it is skipped with the command printed when there is no terminal). Both are in `INSTALL_ORDER` after `gu`, so the menu, `--list`, `env-toolcheck` and the manifest list them. Package names and the Node floor are in the new `config/ai-tools.yaml`
 - feat(alias): `clean-bak-files` deletes `*.bak` and `*.bak-*` files in the current directory, hidden ones too
 - feat(alias): `dl` and `docs` jump to Downloads and Documents
