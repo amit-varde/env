@@ -34,6 +34,11 @@ Install dev tools with `env-install` (interactive) or see [Tools](docs/setup.md#
 knowledge graph with a `/graphify` skill ([graphify](docs/setup.md#graphify)) and
 shorter, cheaper agent sessions ([caveman](docs/setup.md#caveman)).
 
+`cd` into a project activates its `.venv` or `venv` and loads its `./.env`. Both
+run as you: setup writes `ENV_AUTOLOAD=1` (load without asking) into your rc
+file; set it to `0` to be asked first
+([Project venv and .env](docs/shell.md#project-venv-and-env)).
+
 Before your first commit, create `.blocklist.local` in the main checkout with
 your own employer, project and host names, one regular expression per line
 ([format](docs/privacy.md#your-own-terms)). That file is what the scan checks
