@@ -339,7 +339,7 @@ mode_set() {
     fi
 
     # 4. Only now is there something worth keeping a copy of. backup() records
-    #    it in ~/.setup-env.log, like every other change this repo makes. A file
+    #    it in setup-env.log, like every other change this repo makes. A file
     #    this command created moments ago is not worth a backup of its own.
     [ "$wrote" -eq 1 ] || backup "$HOST_FILE"
     cat "$new" > "$HOST_FILE" || { rm -f "$new"; usage_err "cannot write $HOST_FILE"; }

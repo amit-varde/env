@@ -30,10 +30,7 @@ export WORK="$HOME/work"
 alias ll='ls -lah'
 # 'so' is a shell-aware function in the repo's alias file, sourced via env.sh.
 
-# ~/.alias used to be sourced here, as the one variant this file knew about.
-# setup-env.sh now writes a block below that sources every variant you have
-# (.alias, .aliases, .alias.local, .company.alias, .exports, .functions, ...),
-# from the DOTFILE_* globs in the repo's config/env.conf. Run `setup-env.sh --only
-# dotfiles` to add or refresh it, and `env-doctor` to see what it matches.
+# Your own variants (.alias, .aliases, .exports, .functions, ...) are sourced by
+# env.sh from ~/.config/env/, by the DOTFILE_* globs in the repo's config/env.conf.
 
 [ -f "$HOME/.bashrc.local" ] && . "$HOME/.bashrc.local"

@@ -158,7 +158,7 @@ run_installers() {
       *) err "failed: $t"; [ "$DRY" -eq 0 ] && setup_log "FAILED $t (installer exit non-zero)"; fail=1; continue ;;
     esac
     [ "$DRY" -eq 1 ] && continue
-    # Log what changed, so $HOME/.setup-env.log shows which tools moved when.
+    # Log what changed, so setup-env.log shows which tools moved when.
     if tool_present "$t"; then
       case "$mode" in
         install)   if [ "$before" = N ]; then setup_log "INSTALLED $t version=$(tool_version "$t")"

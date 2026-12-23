@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env/tests/test-dotfile-include.sh
-# Description: the dotfile-variant block -- discovery, order, safety, and the
-#              generated rc blocks running under real bash, zsh and tcsh.
+# Description: the dotfile variants -- discovery, order, safety, env.sh sourcing
+#              them under real bash and zsh, and the csh block under tcsh.
 # -----------------------------------------------------------------------------
 # Your own ~/.alias, ~/.aliases, ~/.alias.local, ~/.company.alias, ~/.exports
-# and the rest are sourced by a block setup-env.sh writes into each installed rc
-# file, from the DOTFILE_* globs in config/env.conf. That block runs at EVERY login in
-# three dialects, so the ways it can go wrong are the expensive kind:
+# and the rest are sourced by env.sh (bash, zsh) and by a block setup-env.sh
+# writes into ~/.cshrc (csh), from the DOTFILE_* globs in config/env.conf. That
+# runs at EVERY login, so the ways it can go wrong are the expensive kind:
 #
 #   1. discovery: which files the globs match, in which order (.local last), and
 #      that a literal name matching nothing is silently absent, not an error;
@@ -16,15 +16,16 @@
 #      own .bak-<timestamp> copies and ~/.env.host are not sourced either. The
 #      same two config/env.conf lists feed the report AND the block, so they cannot
 #      disagree;
-#   3. the generated blocks parse and behave, under real bash, zsh and tcsh, in
-#      a $HOME whose path contains a space. tcsh's `foreach` splits on spaces
+#   3. env.sh and the csh block parse and behave, under real bash, zsh and tcsh,
+#      in a $HOME whose path contains a space. tcsh's `foreach` splits on spaces
 #      with no way to quote, so its block must source NOTHING there rather than
 #      source a wrong path;
 #   4. upsert_block is idempotent and keeps the rc file's own `.local` line last;
 #   5. a glob carrying a shell metacharacter is refused, not written into an rc
-#      file: config/env.conf is parsed and never sourced, and that has to stay true of
-#      the file it generates;
-#   6. setup-env.sh --only dotfiles end to end in a throwaway HOME.
+#      file: config/env.conf is parsed and never sourced, and that has to stay
+#      true of the file it generates;
+#   6. setup-env.sh --only dotfiles removes an older bash/zsh block, but only
+#      where env.sh takes over, in a throwaway HOME.
 #
 # NOT covered: "owned by someone else". Creating a file owned by another user
 # needs root, so only the permission half of the ownership check is exercised.
@@ -62,8 +63,10 @@ is()    { [ "$1" = "$2" ] && echo 0 || echo 1; }
 # A home with a space in its path: the hard case, and the one the repo already
 # holds env.sh to (tests/test-env-load.sh check 6).
 H="$T/home with space"
-mkdir -p "$H"
-mk() { printf '%s\n' "$2" > "$H/$1"; }
+unset XDG_CONFIG_HOME
+D="$H/.config/env"
+mkdir -p "$D"
+mk() { printf '%s\n' "$2" > "$D/$1"; }
 
 echo "1. discovery: what the globs match, and in what order"
 mk .alias          'ENV_ORDER="${ENV_ORDER}-alias"'
@@ -72,8 +75,8 @@ mk .company.alias  'ENV_ORDER="${ENV_ORDER}-company"'
 mk .exports        'ENV_ORDER="${ENV_ORDER}-exports"'
 mk .functions      'ENV_ORDER="${ENV_ORDER}-functions"'
 mk .alias.local    'ENV_ORDER="${ENV_ORDER}-local"'
-cand="$(dotfile_candidates "$H")"
-srcs="$(printf '%s\n' "$cand" | sed -n 's/^source|//p' | sed "s|$H/||" | tr '\n' ' ')"
+cand="$(dotfile_candidates "$H/.config/env")"
+srcs="$(printf '%s\n' "$cand" | sed -n 's/^source|//p' | sed "s|$D/||" | tr '\n' ' ')"
 check "sources .alias"            "$(has "$srcs" ".alias ")" "$srcs"
 check "sources .aliases"          "$(has "$srcs" ".aliases ")" "$srcs"
 check "sources .company.alias"    "$(has "$srcs" ".company.alias ")" "$srcs"
@@ -89,63 +92,66 @@ check "each file is listed once"  "$(is "$n_local" 1)" "$cand"
 
 echo "2. safety: what must never be sourced"
 mk .aliasd         'ENV_ORDER="${ENV_ORDER}-WORLDWRITABLE"'
-chmod 666 "$H/.aliasd"
+chmod 666 "$D/.aliasd"
 mk .alias.swp      'ENV_ORDER="${ENV_ORDER}-SWAP"'
 mk .alias.bak-20250101-000000 'ENV_ORDER="${ENV_ORDER}-BACKUP"'
 mk .env.host       'ENV_ORDER="${ENV_ORDER}-ENVHOST"'
-cand="$(dotfile_candidates "$H")"
+cand="$(dotfile_candidates "$H/.config/env")"
 check "world-writable is skipped, with a reason" \
-    "$(has "$cand" "skip:group- or world-writable|$H/.aliasd")" "$cand"
-check "an editor swap file is debris"   "$(has "$cand" "debris|$H/.alias.swp")" "$cand"
-check "a .bak-<timestamp> copy is debris" "$(has "$cand" "debris|$H/.alias.bak-20250101-000000")" "$cand"
-check ".env.host is debris (env.sh sources it)" "$(has "$cand" "debris|$H/.env.host")" "$cand"
+    "$(has "$cand" "skip:group- or world-writable|$D/.aliasd")" "$cand"
+check "an editor swap file is debris"   "$(has "$cand" "debris|$D/.alias.swp")" "$cand"
+check "a .bak-<timestamp> copy is debris" "$(has "$cand" "debris|$D/.alias.bak-20250101-000000")" "$cand"
+check ".env.host is debris (env.sh sources it)" "$(has "$cand" "debris|$D/.env.host")" "$cand"
 check "none of those four is 'source'" \
     "$(lacks "$(printf '%s\n' "$cand" | sed -n 's/^source|//p')" ".aliasd")" "$cand"
 
-echo "3. the generated blocks parse"
-dotfile_block sh  > "$T/block.bash"
-dotfile_block zsh > "$T/block.zsh"
-dotfile_block csh > "$T/block.csh"
-check "bash -n accepts the bash block" "$(bash -n "$T/block.bash" 2>/dev/null; echo $?)"
+echo "3. the csh block, and env.sh itself, parse"
+dotfile_block > "$T/block.csh"
+check "bash -n accepts env.sh" "$(bash -n "$REPO/env.sh" 2>/dev/null; echo $?)"
 if command -v zsh >/dev/null 2>&1; then
-    check "zsh -n accepts the zsh block" "$(zsh -n "$T/block.zsh" 2>/dev/null; echo $?)"
-else
-    echo "  --   zsh not installed; its block is not parsed here"
+    check "zsh -n accepts env.sh" "$(zsh -n "$REPO/env.sh" 2>/dev/null; echo $?)"
 fi
-check "the bash block carries the markers" "$(has "$(cat "$T/block.bash")" "$DOTFILE_END")"
+check "the csh block carries the markers" "$(has "$(cat "$T/block.csh")" "$DOTFILE_END")"
 check "the csh block guards a \$HOME with a space" \
     "$(has "$(cat "$T/block.csh")" 'if ( ! ( "$HOME" =~ "* *" ) ) then')"
 
-echo "4. the blocks behave, in a \$HOME with a space"
-cp "$T/block.bash" "$H/.bashrc"
-cp "$T/block.zsh"  "$H/.zshrc"
-order_bash="$(HOME="$H" bash --noprofile --rcfile "$H/.bashrc" -ic 'printf %s "$ENV_ORDER"' 2>/dev/null)"
+echo "4. env.sh sources them, in a \$HOME with a space"
+printf 'source "%s/env.sh"\n' "$REPO" > "$H/.bashrc"
+cp "$H/.bashrc" "$H/.zshrc"
+in_bash() { HOME="$H" bash --noprofile --rcfile "$H/.bashrc" -ic "$1" 2>/dev/null; }
+in_zsh()  { HOME="$H" ZDOTDIR="$H" zsh -ic "$1" 2>/dev/null; }
+# shellcheck disable=SC2016  # expanded by the shell under test
+show='printf %s "${ENV_ORDER:-none}"'
+order_bash="$(in_bash "$show")"
 check "bash: order is .alias .aliases .company .exports .functions, .local last" \
     "$(is "$order_bash" "-alias-aliases-company-exports-functions-local")" "got '$order_bash'"
 check "bash: the world-writable file was not sourced" "$(lacks "$order_bash" WORLDWRITABLE)" "$order_bash"
 check "bash: the swap file was not sourced"           "$(lacks "$order_bash" SWAP)" "$order_bash"
 check "bash: the .bak- copy was not sourced"          "$(lacks "$order_bash" BACKUP)" "$order_bash"
 check "bash: .env.host was not sourced"               "$(lacks "$order_bash" ENVHOST)" "$order_bash"
-off_bash="$(HOME="$H" ENV_DOTFILES_OFF=1 bash --noprofile --rcfile "$H/.bashrc" -ic 'printf %s "${ENV_ORDER:-none}"' 2>/dev/null)"
+printf 'exec 3>&-\n' > "$D/.alias"
+check "a file that closes a descriptor does not stop the rest" "$(is "$(in_bash "$show")" "${order_bash#-alias}")"
+printf 'ENV_ORDER="${ENV_ORDER}-alias"\n' > "$D/.alias"
+off_bash="$(ENV_DOTFILES_OFF=1 in_bash "$show")"
 check "bash: ENV_DOTFILES_OFF=1 sources nothing" "$(is "$off_bash" none)" "got '$off_bash'"
+script="$(HOME="$H" bash --noprofile --norc -c 'source "$1/env.sh" >/dev/null 2>&1; printf %s "${ENV_ORDER:-none}"' _ "$REPO")"
+check "a non-interactive shell sources nothing" "$(is "$script" none)" "got '$script'"
 if command -v zsh >/dev/null 2>&1; then
-    order_zsh="$(HOME="$H" ZDOTDIR="$H" zsh -ic 'printf %s "$ENV_ORDER"' 2>/dev/null)"
+    order_zsh="$(in_zsh "$show")"
     check "zsh: the same order as bash"       "$(is "$order_zsh" "$order_bash")" "got '$order_zsh'"
-    off_zsh="$(HOME="$H" ZDOTDIR="$H" ENV_DOTFILES_OFF=1 zsh -ic 'printf %s "${ENV_ORDER:-none}"' 2>/dev/null)"
+    off_zsh="$(ENV_DOTFILES_OFF=1 in_zsh "$show")"
     check "zsh: ENV_DOTFILES_OFF=1 sources nothing" "$(is "$off_zsh" none)" "got '$off_zsh'"
-    # The block flips null_glob; it must put it back, or later globs in the
-    # user's own rc behave differently than they did before.
-    ng="$(HOME="$H" ZDOTDIR="$H" zsh -ic 'if [[ -o null_glob ]]; then printf on; else printf off; fi' 2>/dev/null)"
-    check "zsh: null_glob is restored afterwards" "$(is "$ng" off)" "got '$ng'"
+    ng="$(in_zsh 'if [[ -o null_glob || -o sh_word_split ]]; then printf on; else printf off; fi')"
+    check "zsh: shell options are left as they were" "$(is "$ng" off)" "got '$ng'"
 fi
 
 echo "5. tcsh: a space in \$HOME means source nothing, not the wrong path"
 if command -v tcsh >/dev/null 2>&1; then
     # tcsh resolves ~ from the passwd entry, not $HOME, so source the block by hand.
     # Probes log to a file: csh expands $VAR even in a branch it does not take.
-    CH="$T/plainhome"; mkdir -p "$CH"
+    CH="$T/plainhome"; mkdir -p "$CH/.config/env"
     for n in alias company.alias alias.local alias.swp env.host; do
-        printf 'echo %s >> "$HOME/.probe.log"\n' "$n" > "$CH/.$n"
+        printf 'echo %s >> "$HOME/.probe.log"\n' "$n" > "$CH/.config/env/.$n"
     done
     cp "$T/block.csh" "$CH/.cshrc"
     HOME="$CH" tcsh -f -c 'source "$HOME/.cshrc"' >/dev/null 2>&1
@@ -156,7 +162,7 @@ if command -v tcsh >/dev/null 2>&1; then
     check "tcsh: .env.host was not sourced"     "$(lacks "$got" "env.host")" "$got"
     cp "$T/block.csh" "$H/.cshrc"
     rm -f "$H/.probe.log"
-    for n in alias company.alias; do printf 'echo %s >> "$HOME/.probe.log"\n' "$n" > "$H/.$n"; done
+    for n in alias company.alias; do printf 'echo %s >> "$HOME/.probe.log"\n' "$n" > "$D/.$n"; done
     HOME="$H" tcsh -f -c 'source "$HOME/.cshrc"' >/dev/null 2>&1
     check "tcsh: a \$HOME with a space sources nothing" \
         "$([ ! -f "$H/.probe.log" ] && echo 0 || echo 1)" "$(cat "$H/.probe.log" 2>/dev/null)"
@@ -170,11 +176,11 @@ fi
 echo "6. upsert_block: idempotent, and the rc's own .local line stays last"
 RC="$T/rc"
 printf '# my rc\nexport A=1\n[ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"\n' > "$RC"
-st="$(dotfile_block sh | upsert_block "$RC" "$DOTFILE_BEGIN" "$DOTFILE_END" '.zshrc.local')"
+st="$(dotfile_block | upsert_block "$RC" "$DOTFILE_BEGIN" "$DOTFILE_END" '.zshrc.local')"
 check "first write says 'added'" "$(is "$st" added)" "$st"
 check "the block went in BEFORE the .local line" \
     "$(is "$(awk '/\.zshrc\.local/{print NR; exit}' "$RC")" "$(wc -l < "$RC" | tr -d ' ')")" "$(cat "$RC")"
-st="$(dotfile_block sh | upsert_block "$RC" "$DOTFILE_BEGIN" "$DOTFILE_END" '.zshrc.local')"
+st="$(dotfile_block | upsert_block "$RC" "$DOTFILE_BEGIN" "$DOTFILE_END" '.zshrc.local')"
 check "writing the same block again says 'unchanged'" "$(is "$st" unchanged)" "$st"
 check "exactly one begin marker" "$(is "$(grep -cF "$DOTFILE_BEGIN" "$RC")" 1)" "$(cat "$RC")"
 check "the rc's own lines survive" "$(has "$(cat "$RC")" 'export A=1')"
@@ -184,7 +190,7 @@ check "a different body says 'updated' and replaces in place" \
     "$(is "$(grep -cF "$DOTFILE_BEGIN" "$RC")" 0)" "$(cat "$RC")"
 # No .local line: append.
 RC2="$T/rc2"; printf 'export B=2\n' > "$RC2"
-st="$(dotfile_block sh | upsert_block "$RC2" "$DOTFILE_BEGIN" "$DOTFILE_END" '.nothing.local')"
+st="$(dotfile_block | upsert_block "$RC2" "$DOTFILE_BEGIN" "$DOTFILE_END" '.nothing.local')"
 check "with no .local line it appends" "$(is "$st" added)" "$st"
 check "  and the rc's own line is still first" "$(is "$(head -1 "$RC2")" 'export B=2')"
 
@@ -194,33 +200,56 @@ printf 'DOTFILE_ALIAS=.alias .evil$(touch "%s/pwned");rm\n' "$T" > "$CONF"
 printf 'DOTFILE_EXCLUDE=\nDOTFILE_SKIP_SUFFIX=\n' >> "$CONF"
 # stdout is the block, stderr the warnings: the point is that the glob is in the
 # warning and NOT in the block, so the two streams have to stay apart.
-blk="$(ENV_CONF="$CONF" dotfile_block sh 2>"$T/block.err")"
+blk="$(ENV_CONF="$CONF" dotfile_block 2>"$T/block.err")"
 err="$(cat "$T/block.err")"
 check "the bad glob is refused"      "$(has "$err" "contains a shell metacharacter")" "$err"
 check "it is not in the block"       "$(lacks "$blk" 'touch')" "$blk"
 check "nor is the rest of it"        "$(lacks "$blk" 'pwned')" "$blk"
-check "the good glob still is"       "$(has "$blk" '"$HOME"/.alias')" "$blk"
+check "the good glob still is"       "$(has "$blk" '$HOME/.config/env/.alias')" "$blk"
 check "and nothing ran"              "$([ -e "$T/pwned" ] && echo 1 || echo 0)"
 
-echo "8. setup-env.sh --only dotfiles, end to end"
-SH_HOME="$T/setuphome"; mkdir -p "$SH_HOME"
-printf 'ENV_ORDER="${ENV_ORDER}-alias"\n' > "$SH_HOME/.alias"
-printf '# mine\n[ -f "$HOME/.bashrc.local" ] && . "$HOME/.bashrc.local"\n' > "$SH_HOME/.bashrc"
-out="$(HOME="$SH_HOME" SETUP_ENV_LOG="$T/setup.log" SETUP_ENV_MANIFEST="$T/setup.manifest" \
-       bash "$REPO/setup-env.sh" -y --only dotfiles -d "$REPO" </dev/null 2>&1)"
+echo "8. setup-env.sh --only dotfiles removes the old bash/zsh block"
+SH_HOME="$T/setuphome"; mkdir -p "$SH_HOME/.config/env"
+printf '# mine\n' > "$SH_HOME/.cshrc"
+printf 'ENV_ORDER="${ENV_ORDER}-home"\n' > "$SH_HOME/.exports"
+# A copy that is its own main checkout: from a worktree, setup wires the main one.
+CO="$T/checkout"; mkdir -p "$CO"
+tar -C "$REPO" --exclude=.git --exclude=.claude -cf - . | tar -C "$CO" -xf -
+printf 'ENV_ORDER="${ENV_ORDER}-alias"\n' > "$SH_HOME/.config/env/.alias"
+old_block="$(printf '%s\nfor f in "$HOME"/.alias; do . "$f"; done\n%s' "$DOTFILE_BEGIN" "$DOTFILE_END")"
+printf '# mine\n[ -f "%s/env.sh" ] && source "%s/env.sh"\n%s\n# after\n' "$CO" "$CO" "$old_block" > "$SH_HOME/.bashrc"
+printf '# no env.sh here\n%s\n' "$old_block" > "$SH_HOME/.zshrc"
+dots() { HOME="$SH_HOME" XDG_CONFIG_HOME="$SH_HOME/.config" SETUP_ENV_LOG="$T/setup.log" \
+    SETUP_ENV_MANIFEST="$T/setup.manifest" \
+    bash "$CO/setup-env.sh" -y --only dotfiles -d "$CO" </dev/null 2>&1; }
+out="$(dots)"
 check "setup-env.sh --only dotfiles exits 0" "$?" "$out"
-check "it reports adding the block"   "$(has "$out" "dotfile-variant block")" "$out"
-check "~/.bashrc now has the block"   "$(grep -qsF "$DOTFILE_BEGIN" "$SH_HOME/.bashrc" && echo 0 || echo 1)"
-check "the user's own line survived"  "$(grep -qsF '# mine' "$SH_HOME/.bashrc" && echo 0 || echo 1)"
-check "the block is before .bashrc.local" \
-    "$(is "$(awk '/bashrc\.local/{print NR; exit}' "$SH_HOME/.bashrc")" "$(wc -l < "$SH_HOME/.bashrc" | tr -d ' ')")" \
-    "$(cat "$SH_HOME/.bashrc")"
+check "~/.bashrc loses the block"  "$(grep -qF "$DOTFILE_BEGIN" "$SH_HOME/.bashrc" && echo 1 || echo 0)" "$(cat "$SH_HOME/.bashrc")"
+check "the user's own lines survive" \
+    "$(grep -qF '# mine' "$SH_HOME/.bashrc" && grep -qF '# after' "$SH_HOME/.bashrc" && echo 0 || echo 1)"
+check "an rc that does not source env.sh keeps its block" \
+    "$(grep -qF "$DOTFILE_BEGIN" "$SH_HOME/.zshrc" && echo 0 || echo 1)" "$out"
 got="$(HOME="$SH_HOME" bash --noprofile --rcfile "$SH_HOME/.bashrc" -ic 'printf %s "${ENV_ORDER:-none}"' 2>/dev/null)"
-check "a new bash sources ~/.alias through it" "$(is "$got" "-alias")" "got '$got'"
-# Re-running must not add a second block.
-HOME="$SH_HOME" SETUP_ENV_LOG="$T/setup.log" SETUP_ENV_MANIFEST="$T/setup.manifest" \
-    bash "$REPO/setup-env.sh" -y --only dotfiles -d "$REPO" </dev/null >/dev/null 2>&1
-check "re-running leaves exactly one block" "$(is "$(grep -cF "$DOTFILE_BEGIN" "$SH_HOME/.bashrc")" 1)"
+check "a new bash sources ~/.alias once, through env.sh" "$(is "$got" "-alias")" "got '$got'"
+before="$(cat "$SH_HOME/.bashrc")"
+dots >/dev/null
+check "re-running changes nothing" "$(is "$(cat "$SH_HOME/.bashrc")" "$before")"
+check "a file left in \$HOME is reported, not loaded" "$(has "$out" "No longer loaded: $SH_HOME/.exports")" "$out"
+cs="$(cat "$SH_HOME/.cshrc")"
+check "~/.cshrc gets ENV_AUTOLOAD and a source line" \
+    "$(grep -qx 'setenv ENV_AUTOLOAD 1' "$SH_HOME/.cshrc" && grep -qF 'source "$HOME/.config/env/dotfiles.csh"' "$SH_HOME/.cshrc" && echo 0 || echo 1)" "$cs"
+check "  and no loading code" "$(lacks "$cs" foreach)" "$cs"
+check "  which is in the config folder" "$(grep -q foreach "$SH_HOME/.config/env/dotfiles.csh" && echo 0 || echo 1)"
+sed -i.tmp 's/ENV_AUTOLOAD 1/ENV_AUTOLOAD 0/' "$SH_HOME/.cshrc"; dots >/dev/null
+check "  a value you changed is kept" "$(grep -qx 'setenv ENV_AUTOLOAD 0' "$SH_HOME/.cshrc" && echo 0 || echo 1)"
+printf 'ENV_ORDER=fromsettings\n' > "$SH_HOME/.config/env/settings.sh"
+got="$(HOME="$SH_HOME" bash --noprofile --rcfile "$SH_HOME/.bashrc" -ic 'printf %s "$ENV_ORDER"' 2>/dev/null)"
+check "settings.sh is read before the dotfiles" "$(is "$got" "fromsettings-alias")" "got '$got'"
+
+# A block whose end marker is gone must not take the rest of the file with it.
+printf 'source "%s/env.sh"\n%s\n# tail\n' "$CO" "$DOTFILE_BEGIN" > "$SH_HOME/.bashrc"
+dots >/dev/null
+check "an unterminated block is left alone" "$(grep -qF '# tail' "$SH_HOME/.bashrc" && echo 0 || echo 1)"
 
 echo
 echo "passed: $pass   failed: $fail"

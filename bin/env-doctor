@@ -149,7 +149,7 @@ else
 fi
 
 # ---- Dotfile variants ------------------------------------------------------------
-# What the DOTFILE_* globs in config/env.conf actually match in $HOME right now: which
+# What the DOTFILE_* globs in config/env.conf match in ~/.config/env right now: which
 # files a new shell sources, which were skipped and why. The block in each rc
 # file applies the same lists, so this is a report on real behaviour, not a guess.
 section "Dotfile variants (DOTFILE_* in config/env.conf)"
@@ -171,16 +171,20 @@ EOF
     if [ "$df_src" -eq 0 ] && [ "$df_skip" -eq 0 ]; then
         good "no dotfile variants in $HOME (nothing to source)"
     fi
-    # The block has to be IN the rc files for any of the above to happen.
-    df_rc_missing=""
-    for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.cshrc"; do
-        [ -f "$rc" ] || continue
-        grep -qsF "$DOTFILE_BEGIN" "$rc" || df_rc_missing="$df_rc_missing ${rc#$HOME/}"
+    while IFS='|' read -r st path; do
+        [ "$st" = source ] || continue
+        warn "${path#$HOME/} is not loaded from your home folder. Move it to $(env_config_dir)/ to load it."
+    done <<EOF
+$(dotfile_candidates "$HOME")
+EOF
+    # bash and zsh get these from env.sh; only csh needs a block in its rc file.
+    for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
+        if grep -qsF "$DOTFILE_BEGIN" "$rc"; then
+            warn "old dotfile block in ${rc#$HOME/}: env.sh sources those files now. Fix: ./setup-env.sh --only dotfiles"
+        fi
     done
-    if [ -n "$df_rc_missing" ]; then
-        warn "no dotfile-variant block in:$df_rc_missing (those shells source none of the above). Fix: ./setup-env.sh --only dotfiles"
-    else
-        good "every installed rc file has the dotfile-variant block"
+    if [ -f "$HOME/.cshrc" ] && ! grep -qsF "$DOTFILE_BEGIN" "$HOME/.cshrc"; then
+        warn "no dotfile-variant block in .cshrc (csh sources none of the above). Fix: ./setup-env.sh --only dotfiles"
     fi
 fi
 

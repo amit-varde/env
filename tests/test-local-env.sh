@@ -3,14 +3,14 @@
 # File: env/tests/test-local-env.sh
 # Description: interactive shells source home Unix env files and ./.env after cd
 # -----------------------------------------------------------------------------
-# lib/init-local-env.bash loads typical home files (~/.alias and friends) and a
+# env.sh loads typical home files (~/.alias and friends) and a
 # directory's .env when an interactive bash or zsh starts or cds. These checks
 # run in throwaway directories:
 #
 #   1. a non-interactive load of env.sh does not source .env or ~/.alias and
 #      prints nothing;
 #   2. an interactive shell sources ~/.alias, ~/.aliases, ~/.alias.local and
-#      ~/alias.user when they exist, with .alias.local last;
+#      ~/.config/env/alias.user when they exist, with .alias.local last;
 #   3. an interactive shell that starts in a directory with .env prints
 #      "loading local .env at <pwd>" and has the variable;
 #   4. cd into a directory with .env does the same; cd into one without stays
@@ -48,7 +48,7 @@ check() {
 [ -f "$REPO/lib/init-local-env.bash" ] || { echo "no lib/init-local-env.bash"; exit 1; }
 
 HOME_DIR="$T/home"
-mkdir -p "$HOME_DIR"
+mkdir -p "$HOME_DIR/.config/env"
 WITH="$T/with"
 WITHOUT="$T/without"
 mkdir -p "$WITH" "$WITHOUT"
@@ -73,7 +73,7 @@ LOAD="source '$REPO/env.sh'"
 NOTE="loading local .env at "
 
 # --- non-interactive: env.sh must not load .env or home alias files ----------
-printf 'HOME_ALIAS_PROOF=from-alias\n' > "$HOME_DIR/.alias"
+printf 'HOME_ALIAS_PROOF=from-alias\n' > "$HOME_DIR/.config/env/.alias"
 for sh in zsh bash; do
     if [ "$sh" = zsh ] && ! command -v zsh >/dev/null 2>&1; then
         if [ -n "${CI:-}" ]; then
@@ -94,15 +94,15 @@ for sh in zsh bash; do
 ALIAS=" ] && ! grep -q 'loading local .env' "$T/out" && echo 0 || echo 1)" \
         "(out: $(printf '%s' "$OUT" | tr '\n' ' ') err: $(tr '\n' ' ' < "$T/err"))"
 done
-rm -f "$HOME_DIR/.alias"
+rm -f "$HOME_DIR/.config/env/.alias"
 
 probe() { # shell
     local sh="$1"
 
-    printf 'HOME_ORDER="${HOME_ORDER}alias"\n' > "$HOME_DIR/.alias"
-    printf 'HOME_ORDER="${HOME_ORDER}aliases"\n' > "$HOME_DIR/.aliases"
-    printf 'HOME_ORDER="${HOME_ORDER}user"\n' > "$HOME_DIR/alias.user"
-    printf 'HOME_ORDER="${HOME_ORDER}local"\nHOME_ALIAS_PROOF=from-local\n' > "$HOME_DIR/.alias.local"
+    printf 'HOME_ORDER="${HOME_ORDER}alias"\n' > "$HOME_DIR/.config/env/.alias"
+    printf 'HOME_ORDER="${HOME_ORDER}aliases"\n' > "$HOME_DIR/.config/env/.aliases"
+    printf 'HOME_ORDER="${HOME_ORDER}user"\n' > "$HOME_DIR/.config/env/alias.user"
+    printf 'HOME_ORDER="${HOME_ORDER}local"\nHOME_ALIAS_PROOF=from-local\n' > "$HOME_DIR/.config/env/.alias.local"
 
     run_i "$sh" "$WITHOUT" "$LOAD
 printf 'ORDER=%s\nPROOF=%s\n' \"\${HOME_ORDER:-}\" \"\${HOME_ALIAS_PROOF:-}\"
@@ -111,7 +111,7 @@ printf 'ORDER=%s\nPROOF=%s\n' \"\${HOME_ORDER:-}\" \"\${HOME_ALIAS_PROOF:-}\"
         "$(printf '%s\n' "$OUT" | grep -qx 'ORDER=aliasaliasesuserlocal' && printf '%s\n' "$OUT" | grep -qx 'PROOF=from-local' && echo 0 || echo 1)" \
         "(out: $(printf '%s' "$OUT" | tr '\n' ' '))"
 
-    rm -f "$HOME_DIR/.alias" "$HOME_DIR/.aliases" "$HOME_DIR/alias.user" "$HOME_DIR/.alias.local"
+    rm -f "$HOME_DIR/.config/env/.alias" "$HOME_DIR/.config/env/.aliases" "$HOME_DIR/.config/env/alias.user" "$HOME_DIR/.config/env/.alias.local"
 
     run_i "$sh" "$WITH" "$LOAD
 printf 'VAL=%s\n' \"\${LOCAL_ENV_PROOF:-}\"

@@ -20,7 +20,7 @@
 | Code Mode opt-out (one machine) | `skel/claude/settings.local.json` | Copy from `skel/claude/settings.local.json.example`; git-ignored. See [Claude Code](claude-code.md#turn-code-mode-off) |
 | Model routing rule (optional, off) | `skel/claude/rules-available/model-routing.md` | `setup-env.sh --only claude` offers to copy it into `~/.claude/rules/` (default no); `rm` the copy to turn it off. See [Model routing](claude-model-routing.md) |
 | Subagent default model (optional, off) | `env.CLAUDE_CODE_SUBAGENT_MODEL` in `skel/claude/settings.local.json` | What a subagent costs when nothing names a model. See [Model routing](claude-model-routing.md#subagent-default-model) |
-| Your own `~/.alias`, `~/.aliases`, `~/.exports`, `~/.functions` ... | `config/env.conf` (`DOTFILE_*`) | The installed rc files source every dotfile variant you have. Edit the globs, then `setup-env.sh --only dotfiles` to rewrite the block in each rc file. `env-doctor` shows what matched; `ENV_DOTFILES_OFF=1` turns it off for one shell ([details](setup.md#your-own-dotfile-variants)) |
+| Your own `.alias`, `.aliases`, `.exports`, `.functions` ... in `~/.config/env/` | `config/env.conf` (`DOTFILE_*`) | `env.sh` sources every dotfile variant there. Edit the globs, then `setup-env.sh --only dotfiles` for csh. Settings for `env` itself go in `~/.config/env/settings.sh` |
 | vim, git identity | `skel/dotfiles/vimrc`, `skel/dotfiles/gitconfig.template` | `setup-env.sh --only dotfiles` copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. The template shows per-employer `includeIf` identities |
 | Secret-scan terms | `.blocklist.local` (git-ignored; [format](privacy.md#your-own-terms)) | One regex per line (employer, project or personal terms); `env-scan` flags any file that matches |
 | Aliases | `skel/dotfiles/alias` | Loaded last, can use everything else |
@@ -68,11 +68,11 @@ Two things worth knowing:
   and `go_project` deactivates one. Put
   `export PYENV_VIRTUALENV_DISABLE_PROMPT=1` in `.env.host` to stop it touching
   the prompt.
-- **bash on macOS.** `setup-env.sh` adds its `source env.sh` line to
-  `~/.bash_profile` there, which only a *login* shell reads, while the portable
-  `~/.bashrc` is what a `bash` started inside another shell reads. That second
-  shell never loads `env.sh`, so it keeps the plain fallback prompt from
-  `~/.bashrc`. Source `env.sh` from `~/.bashrc` too if you want both.
+- **bash on macOS.** A login shell reads only `~/.bash_profile`, which
+  `setup-env.sh` makes source `~/.bashrc`. The `source env.sh` line lives there,
+  so login and nested shells load the same environment. The portable
+  `~/.bashrc` returns early in non-interactive shells, so `bash -lc` no longer
+  loads `env.sh`.
 
 When you add or rename any of these, update the matching page in `docs/` and
 the index in `README.md`.

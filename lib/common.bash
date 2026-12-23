@@ -375,11 +375,39 @@ pkg_reinstall() { _pkg_do reinstall "$@"; }
 # Numbered step heading. bootstrap.sh has its own step() and is not compared.
 step() { STEP_N=$((STEP_N + 1)); printf '\n%s==> %s. %s%s\n' "$C_B" "$STEP_N" "$*" "$C_0"; }
 
+# env_config_dir -> where env keeps everything of its own: settings.sh, your
+# dotfile variants, the state files and the generated csh code.
+env_config_dir() { printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/env"; }
+
+# env_state_file NAME -> the path of setup's state file NAME (setup-env.log or
+# setup-env.manifest) under ${XDG_CONFIG_HOME:-~/.config}/env, on stdout.
+# Moves an older ~/.NAME there first. The move is `ln` then `rm`: it never
+# overwrites, and a run killed between the two is finished by the next call.
+# When both exist and differ, both are kept and the new one is used. When the
+# move cannot be made (or ~/.NAME is a link you made), the old path is printed.
+env_state_file() {
+    local new="${XDG_CONFIG_HOME:-$HOME/.config}/env/$1" old="$HOME/.$1" tmp
+    if [ -f "$old" ] && [ ! -L "$old" ]; then
+        if [ ! -e "$new" ] && mkdir -p "${new%/*}" 2>/dev/null; then
+            # Across file systems `ln` fails: copy beside the target, then link.
+            if ! ln "$old" "$new" 2>/dev/null; then
+                tmp="$new.tmp-$$"
+                cp -p "$old" "$tmp" 2>/dev/null && ln "$tmp" "$new" 2>/dev/null
+                rm -f "$tmp"
+            fi
+        fi
+        if cmp -s "$old" "$new"; then rm -f "$old"; fi
+    fi
+    if [ ! -e "$new" ] && [ -f "$old" ]; then new="$old"; fi
+    printf '%s\n' "$new"
+}
+
 # setup_log MESSAGE...  -> append "<date> <message>" to $SETUP_ENV_LOG (default
-# ~/.setup-env.log). Records every change setup-env.sh, tools/install.sh and
+# ${XDG_CONFIG_HOME:-~/.config}/env/setup-env.log). Records every change setup-env.sh, tools/install.sh and
 # bin/env-toolcheck.sh make, so you can see which tools were installed when.
 setup_log() {
-    local f="${SETUP_ENV_LOG:-$HOME/.setup-env.log}"
+    local f="${SETUP_ENV_LOG:-$(env_state_file setup-env.log)}"
+    mkdir -p "$(dirname "$f")" 2>/dev/null
     printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$f" 2>/dev/null || true
 }
 
@@ -562,7 +590,8 @@ dotfile_skipped_suffix() {
     local base sfx
     local -a sfxs
     base="$(basename "$1")"
-    conf_array DOTFILE_SKIP_SUFFIX sfxs
+    if [ -n "${2:-}" ]; then eval "sfxs=(\${$2[@]+\"\${$2[@]}\"})"
+    else conf_array DOTFILE_SKIP_SUFFIX sfxs; fi
     for sfx in ${sfxs[@]+"${sfxs[@]}"}; do
         case "$base" in *"$sfx") return 0 ;; esac
     done
@@ -575,7 +604,8 @@ dotfile_excluded() {  # PATH -> 0 when its exact name is in DOTFILE_EXCLUDE
     local base name
     local -a names
     base="$(basename "$1")"
-    conf_array DOTFILE_EXCLUDE names
+    if [ -n "${2:-}" ]; then eval "names=(\${$2[@]+\"\${$2[@]}\"})"
+    else conf_array DOTFILE_EXCLUDE names; fi
     for name in ${names[@]+"${names[@]}"}; do
         [ "$base" = "$name" ] && return 0
     done
@@ -604,12 +634,22 @@ dotfile_unsafe_reason() {
 #   state: source | skip:<reason> | debris
 # Read-only. Takes the home to scan as $1 (default $HOME), so it is testable.
 dotfile_candidates() {
-    local home="${1:-$HOME}" pass glob f reason seen=""
+    local home="${1:-$(env_config_dir)}" pass glob f reason seen=""
     local nullglob_was
     local -a globs
+    # env.sh calls this from zsh too, inside $( ), so nothing leaks to the shell.
+    [ -z "${ZSH_VERSION:-}" ] || emulate -L sh
     conf_array_globs globs
-    nullglob_was="$(shopt -p nullglob)"
-    shopt -s nullglob
+    local -a _df_excl _df_sfx
+    conf_array DOTFILE_EXCLUDE _df_excl
+    conf_array DOTFILE_SKIP_SUFFIX _df_sfx
+    nullglob_was=""
+    if [ -z "${ZSH_VERSION:-}" ]; then
+        nullglob_was="$(shopt -p nullglob)"
+        shopt -s nullglob
+    else
+        setopt nullglob
+    fi
     for pass in 1 2; do
         for glob in ${globs[@]+"${globs[@]}"}; do
             # The ONE deliberate expansion: the pattern text meets the home directory.
@@ -621,7 +661,7 @@ dotfile_candidates() {
                 # A file matched by two globs is sourced once, at its first match.
                 case "|$seen|" in *"|$f|"*) continue ;; esac
                 seen="$seen|$f"
-                if dotfile_excluded "$f" || dotfile_skipped_suffix "$f"; then
+                if dotfile_excluded "$f" _df_excl || dotfile_skipped_suffix "$f" _df_sfx; then
                     printf 'debris|%s\n' "$f"
                     continue
                 fi
@@ -634,21 +674,25 @@ dotfile_candidates() {
     eval "$nullglob_was"
 }
 
-# dotfile_block DIALECT -> the rc block for sh (bash), zsh or csh, on stdout.
-# One renderer per dialect because the three differ exactly where it matters:
-# how an unmatched glob is kept from aborting the loop, and how ownership is
-# tested. The globs and the comment are shared.
+# dotfile_block -> the csh/tcsh rc block, on stdout. bash and zsh need no block:
+# env.sh sources the same files itself, from dotfile_candidates.
 dotfile_block() {
-    local dialect="$1" globs line
+    local globs line
     # Wrapped to ~76 columns with continuations: this lands in someone's rc file,
     # where one 600-column line would be unreadable.
     globs=""
+    # Where the block looks. "$HOME" stays symbolic; dotfile_block_csh unquotes it.
+    local base
+    base="$(env_config_dir)"
+    case "$base" in
+        "$HOME"/*) base="\"\$HOME\"/${base#"$HOME"/}" ;;
+    esac
     local col=0 item
     local -a all
     conf_array_globs all
     for line in ${all[@]+"${all[@]}"}; do
         dotfile_block_quote_ok "$line" || continue
-        item="\"\$HOME\"/$line"
+        item="$base/$line"
         if [ -z "$globs" ]; then
             globs="$item"; col=${#item}
         elif [ $((col + ${#item} + 1)) -gt 76 ]; then
@@ -666,11 +710,7 @@ dotfile_block() {
         printf '%s\n' "$DOTFILE_END"
         return 0
     fi
-    case "$dialect" in
-        csh) dotfile_block_csh "$globs" ;;
-        zsh) dotfile_block_zsh "$globs" ;;
-        *)   dotfile_block_sh  "$globs" ;;
-    esac
+    dotfile_block_csh "$globs"
 }
 
 # A glob goes into shell source, so refuse anything that could end the quoting
@@ -712,7 +752,7 @@ dotfile_block_skip_pattern() {
 
 dotfile_block_doc() {   # the comment every dialect carries, with $1 as the comment leader
     local c="$1"
-    printf '%s Sources your own dotfile variants in $HOME: .alias, .aliases, .alias.local,\n' "$c"
+    printf '%s Sources your own dotfile variants in ~/.config/env: .alias, .aliases, .alias.local,\n' "$c"
     printf '%s .company.alias, .exports, .functions, .path and the rest. GENERATED: the globs\n' "$c"
     printf '%s come from DOTFILE_* in env.conf. Edit them there, then run\n' "$c"
     printf '%s   setup-env.sh --only dotfiles\n' "$c"
@@ -721,61 +761,6 @@ dotfile_block_doc() {   # the comment every dialect carries, with $1 as the comm
     printf '%s Skipped on purpose: not a regular file you own, or group- or world-writable,\n' "$c"
     printf '%s which would otherwise run as you at every login. ENV_DOTFILES_OFF=1 skips the\n' "$c"
     printf '%s lot for one shell; env-doctor lists what is sourced and what was skipped.\n' "$c"
-}
-
-dotfile_block_sh() {    # bash
-    local globs="$1"
-    printf '%s\n' "$DOTFILE_BEGIN"
-    dotfile_block_doc '#'
-    printf 'if [ -z "${ENV_DOTFILES_OFF:-}" ]; then\n'
-    printf '    _env_df_ng="$(shopt -p nullglob)"\n'
-    printf '    shopt -s nullglob\n'
-    printf '    for _env_df_pass in 1 2; do\n'
-    printf '        for _env_df in \\\n            %s; do\n' "$globs"
-    printf '            case "$_env_df" in\n'
-    printf '                *.local) [ "$_env_df_pass" = 2 ] || continue ;;\n'
-    printf '                *)       [ "$_env_df_pass" = 1 ] || continue ;;\n'
-    printf '            esac\n'
-    printf '            # Editor swap files, .bak-<timestamp> copies, encrypted files and the\n'
-    printf '            # rc files themselves: matched by a family glob, never meant to run.\n'
-    printf '            case "${_env_df##*/}" in %s) continue ;; esac\n' "$(dotfile_block_skip_pattern)"
-    printf '            [ -f "$_env_df" ] && [ -O "$_env_df" ] && [ -r "$_env_df" ] || continue\n'
-    printf '            [ -n "$(find "$_env_df" -maxdepth 0 \\( -perm -0020 -o -perm -0002 \\) 2>/dev/null)" ] && continue\n'
-    printf '            . "$_env_df"\n'
-    printf '        done\n'
-    printf '    done\n'
-    printf '    eval "$_env_df_ng"\n'
-    printf '    unset _env_df _env_df_pass _env_df_ng\n'
-    printf 'fi\n'
-    printf '%s\n' "$DOTFILE_END"
-}
-
-dotfile_block_zsh() {
-    local globs="$1"
-    printf '%s\n' "$DOTFILE_BEGIN"
-    dotfile_block_doc '#'
-    printf 'if [ -z "${ENV_DOTFILES_OFF:-}" ]; then\n'
-    printf '    # zsh aborts a loop on an unmatched glob (nomatch) instead of passing the\n'
-    printf '    # pattern through, so null_glob goes on here and back to its old state after.\n'
-    printf '    if [[ -o null_glob ]]; then _env_df_ng=1; else _env_df_ng=0; setopt null_glob; fi\n'
-    printf '    for _env_df_pass in 1 2; do\n'
-    printf '        for _env_df in \\\n            %s; do\n' "$globs"
-    printf '            case "$_env_df" in\n'
-    printf '                *.local) [ "$_env_df_pass" = 2 ] || continue ;;\n'
-    printf '                *)       [ "$_env_df_pass" = 1 ] || continue ;;\n'
-    printf '            esac\n'
-    printf '            # Editor swap files, .bak-<timestamp> copies, encrypted files and the\n'
-    printf '            # rc files themselves: matched by a family glob, never meant to run.\n'
-    printf '            case "${_env_df##*/}" in %s) continue ;; esac\n' "$(dotfile_block_skip_pattern)"
-    printf '            [ -f "$_env_df" ] && [ -O "$_env_df" ] && [ -r "$_env_df" ] || continue\n'
-    printf '            [ -n "$(find "$_env_df" -maxdepth 0 \\( -perm -0020 -o -perm -0002 \\) 2>/dev/null)" ] && continue\n'
-    printf '            source "$_env_df"\n'
-    printf '        done\n'
-    printf '    done\n'
-    printf '    [ "$_env_df_ng" = 1 ] || unsetopt null_glob\n'
-    printf '    unset _env_df _env_df_pass _env_df_ng\n'
-    printf 'fi\n'
-    printf '%s\n' "$DOTFILE_END"
 }
 
 dotfile_block_csh() {
@@ -1090,10 +1075,6 @@ EOF
     setup_log "HOST wrote $ENV_DIR/.env.host (WORK=$W)"
 }
 
-# rc_add_autoload RC -- give an rc block written by an older setup the
-# ENV_AUTOLOAD=1 line. A file that already assigns ENV_AUTOLOAD, or whose
-# source line is not inside setup's marked block, is left as it is. The new
-# file is written beside the old one and renamed over it.
 # rc_sets_autoload RC -- 0 when RC, or the .local file it sources, already
 # assigns ENV_AUTOLOAD outside a comment.
 rc_sets_autoload() {
@@ -1108,20 +1089,155 @@ rc_sets_autoload() {
     return 1
 }
 
+# rc_env_line RC DIR -> the line number where the statement that sources
+# DIR/env.sh starts (comments do not count; DIR may be spelled with ~ or $HOME).
+# Prints nothing when RC does not source it.
+rc_env_line() {
+    local rc="$1" full="$2/env.sh" rel=""
+    [ -f "$rc" ] || return 0
+    case "$full" in "$HOME"/*) rel="${full#"$HOME"/}" ;; esac
+    # ENVIRON, not -v: awk would interpret backslashes in a -v value.
+    _ENV_AW_FULL="$full" _ENV_AW_REL="$rel" awk '
+        BEGIN { full = ENVIRON["_ENV_AW_FULL"]; rel = ENVIRON["_ENV_AW_REL"] }
+        /^[[:space:]]*#/ { cont = 0; next }
+        { if (!cont) start = NR; cont = ($0 ~ /(\\|&&|\|\|)[[:space:]]*$/) }
+        $0 ~ /(^|[[:space:];&|])(source|\.)[[:space:]]/ &&
+            (index($0, full) || (rel != "" && (index($0, "~/" rel) ||
+             index($0, "$HOME/" rel) || index($0, "${HOME}/" rel)))) { print start; exit }
+    ' "$rc"
+}
+
+# rc_parses RC FILE -- 0 when FILE parses in the shell RC belongs to (no shell
+# to ask counts as parsing).
+rc_parses() {
+    local sh=bash
+    case "${1##*/}" in *zsh*|.zprofile) sh=zsh ;; esac
+    command -v "$sh" >/dev/null 2>&1 || return 0
+    "$sh" -n "$2" >/dev/null 2>&1
+}
+
+# rc_add_autoload RC [DIR] -- put ENV_AUTOLOAD=1 above RC's line that sources
+# env.sh: under the marker of setup's own block, else (a line you wrote, sourcing
+# DIR/env.sh) directly above that statement. A file that already assigns it is
+# left alone. The new file is written beside the old one and renamed over it.
 rc_add_autoload() {
-    local rc="$1" real tmp
+    local rc="$1" dir="${2:-}" real tmp at
     rc_sets_autoload "$rc" && return 0
-    grep -qxF '# >>> env (setup-env.sh) >>>' "$rc" 2>/dev/null || return 0
+    at="$(awk '$0 == "# >>> env (setup-env.sh) >>>" { print NR + 1; exit }' "$rc" 2>/dev/null)"
+    if [ -z "$at" ] && [ -n "$dir" ]; then at="$(rc_env_line "$rc" "$dir")"; fi
+    [ -n "$at" ] || return 0
     confirm "Add 'ENV_AUTOLOAD=1' to $rc? (projects' .env and venv load without asking)" Y || return 0
     real="$(realpath "$rc" 2>/dev/null || printf '%s' "$rc")"
     # The file behind a linked rc: a copy of the link would back up nothing.
     backup "$real"
     tmp="$real.env-tmp-$$"
     cp -p "$real" "$tmp" &&
-        awk '{ print } $0 == "# >>> env (setup-env.sh) >>>" { print "ENV_AUTOLOAD=1" }' "$real" > "$tmp" &&
-        mv -f "$tmp" "$real" || { rm -f "$tmp"; warn "Could not update $rc; it was left as it was."; return 1; }
+        awk -v at="$at" 'NR == at { print "ENV_AUTOLOAD=1" } { print }
+            END { if (at == NR + 1) print "ENV_AUTOLOAD=1" }' "$real" > "$tmp" &&
+        { rc_parses "$rc" "$tmp" || ! rc_parses "$rc" "$real"; } &&
+        mv -f "$tmp" "$real" || { rm -f "$tmp"; warn "Could not add ENV_AUTOLOAD=1 to $rc safely; it was left as it was. Add the line yourself."; return 1; }
     ok "Updated $rc"
     setup_log "SHELL added ENV_AUTOLOAD=1 to $rc"
+}
+
+# rc_drop_dotfile_blocks -- remove the dotfile-variant block older setups wrote
+# into ~/.zshrc and ~/.bashrc; env.sh sources those files now. A block stays when
+# that shell does not source env.sh yet, or that env.sh is older than this change
+# (removing it would stop your files from loading), or when its end marker is missing. Idempotent.
+rc_drop_dotfile_blocks() {
+    local rc real tmp
+    # Setup run from a worktree wires the main checkout, which may be behind.
+    grep -qs dotfile_candidates "$ENV_LINK_DIR/env.sh" || return 0
+    for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
+        grep -qF "$DOTFILE_BEGIN" "$rc" 2>/dev/null || continue
+        if [ -z "$(rc_env_line "$rc" "$ENV_LINK_DIR")" ]; then
+            warn "Kept the old dotfile block in $rc: it does not source $ENV_LINK_DIR/env.sh yet (run the shell step)."
+            continue
+        fi
+        real="$(realpath "$rc" 2>/dev/null || printf '%s' "$rc")"
+        backup "$real"
+        tmp="$real.env-tmp-$$"
+        if cp -p "$real" "$tmp" &&
+           awk -v b="$DOTFILE_BEGIN" -v e="$DOTFILE_END" '
+               index($0, b) == 1 { inblock = 1; next }
+               inblock { if (index($0, e) == 1) inblock = 0; next }
+               { print }
+               END { exit inblock }' "$real" > "$tmp" &&
+           mv -f "$tmp" "$real"; then
+            ok "Removed the old dotfile block from $rc (env.sh sources those files now)"
+            setup_log "DOTFILES removed include block from $rc"
+        else
+            rm -f "$tmp"
+            warn "Could not remove the dotfile block from $rc (no end marker?); left as it was."
+        fi
+    done
+}
+
+# rc_wire_env RC [VALUE] -- make RC source env.sh, with ENV_AUTOLOAD=VALUE
+# (default 1; "none" adds no assignment) above the line.
+rc_wire_env() {
+    local RC="$1" value="${2:-1}"
+    # The rc line names ENV_LINK_DIR: a line pointing into a removed worktree
+    # fails the `[ -f ]` guard silently, leaving every login with no environment
+    # and nothing on screen to say why.
+    if [ -n "$(rc_env_line "$RC" "$ENV_LINK_DIR")" ]; then
+        ok "$RC already sources env.sh"
+        rc_add_autoload "$RC" "$ENV_LINK_DIR"
+    elif confirm "Add 'source $ENV_LINK_DIR/env.sh' to $RC?" Y; then
+        backup "$RC"
+        local autoload=1
+        ! rc_sets_autoload "$RC" || autoload=0
+        [ "$value" != none ] || autoload=0
+        {
+            printf '\n# >>> env (setup-env.sh) >>>\n'
+            [ "$autoload" -eq 0 ] || printf 'ENV_AUTOLOAD=%s\n' "$value"
+            printf '[ -f "%s/env.sh" ] && source "%s/env.sh"\n' "$ENV_LINK_DIR" "$ENV_LINK_DIR"
+            printf '# <<< env (setup-env.sh) <<<\n'
+        } >> "$RC"
+        ok "Updated $RC"
+        setup_log "SHELL added source line for $ENV_LINK_DIR/env.sh to $RC"
+    fi
+}
+
+# rc_profile_via_bashrc -- macOS bash logins read ~/.bash_profile: make it only
+# source ~/.bashrc, where the env.sh lines live. Setup's older block there is
+# removed once ~/.bashrc loads env.sh. A line you wrote yourself is not touched.
+rc_profile_via_bashrc() {
+    local bp="$HOME/.bash_profile" brc="$HOME/.bashrc" rest value real tmp
+    local begin='# >>> env (setup-env.sh) >>>' end='# <<< env (setup-env.sh) <<<'
+    local sources='^[^#]*(^|[[:space:];&|])(source|\.)[[:space:]].*'
+    rest="$(mktemp "${TMPDIR:-/tmp}/env-profile.XXXXXX")" || return 1
+    # bash_profile without setup's block.
+    [ ! -f "$bp" ] || awk -v b="$begin" -v e="$end" '
+        $0 == b { on = 1 } !on; $0 == e { on = 0 }' "$bp" > "$rest"
+    if [ -n "$(rc_env_line "$rest" "$ENV_LINK_DIR")" ] || grep -qE "$sources"'\.(bash_)?profile' "$brc" 2>/dev/null; then
+        rm -f "$rest"
+        warn "$bp sources env.sh itself (or ~/.bashrc sources the profile), so it was left as it is."
+        rc_wire_env "$bp"
+        [ ! -f "$brc" ] || rc_wire_env "$brc"
+        return
+    fi
+    # Keep the value you had: inside the old block, else anywhere else in the file.
+    value="$(awk -v b="$begin" -v e="$end" '$0 == b { on = 1 } $0 == e { on = 0 }
+        on && sub(/^ENV_AUTOLOAD=/, "") { print; exit }' "$bp" 2>/dev/null)"
+    ! grep -qE '^[^#]*(^|[^A-Za-z0-9_])ENV_AUTOLOAD=' "$rest" || value=none
+    [ -f "$brc" ] || : > "$brc"
+    rc_wire_env "$brc" "$value"
+    if [ -z "$(rc_env_line "$brc" "$ENV_LINK_DIR")" ]; then rm -f "$rest"; return 0; fi
+    if ! grep -qE "$sources"'\.bashrc' "$rest"; then
+        printf '\n# >>> env bashrc (setup-env.sh) >>>\n[ -f "$HOME/.bashrc" ] && source "$HOME/.bashrc"\n# <<< env bashrc (setup-env.sh) <<<\n' >> "$rest"
+    fi
+    if cmp -s "$rest" "$bp" 2>/dev/null; then rm -f "$rest"; ok "$bp already sources ~/.bashrc"; return 0; fi
+    if ! confirm "Make $bp source ~/.bashrc?" Y; then rm -f "$rest"; return 0; fi
+    real="$(realpath "$bp" 2>/dev/null || printf '%s' "$bp")"
+    [ ! -f "$real" ] || backup "$real"
+    tmp="$real.env-tmp-$$"
+    if { [ ! -f "$real" ] || cp -p "$real" "$tmp"; } && cat "$rest" > "$tmp" && mv -f "$tmp" "$real"; then
+        ok "Updated $bp"; setup_log "SHELL $bp now sources ~/.bashrc"
+    else
+        rm -f "$tmp"; warn "Could not update $bp; it was left as it was."
+    fi
+    rm -f "$rest"
 }
 
 do_shell() {
@@ -1134,25 +1250,16 @@ do_shell() {
         *)    RC="" ; warn "Login shell ${SHELL:-?} is not bash/zsh; add 'source $ENV_LINK_DIR/env.sh' yourself." ;;
     esac
     [ -n "$RC" ] || return 0
-    # The rc line names ENV_LINK_DIR: a line pointing into a removed worktree
-    # fails the `[ -f ]` guard silently, leaving every login with no environment
-    # and nothing on screen to say why.
-    if grep -qsF "$ENV_LINK_DIR/env.sh" "$RC"; then
-        ok "$RC already sources env.sh"
-        rc_add_autoload "$RC"
-    elif confirm "Add 'source $ENV_LINK_DIR/env.sh' to $RC?" Y; then
-        backup "$RC"
-        local autoload=1
-        ! rc_sets_autoload "$RC" || autoload=0
-        {
-            printf '\n# >>> env (setup-env.sh) >>>\n'
-            [ "$autoload" -eq 0 ] || printf 'ENV_AUTOLOAD=1\n'
-            printf '[ -f "%s/env.sh" ] && source "%s/env.sh"\n' "$ENV_LINK_DIR" "$ENV_LINK_DIR"
-            printf '# <<< env (setup-env.sh) <<<\n'
-        } >> "$RC"
-        ok "Updated $RC"
-        setup_log "SHELL added source line for $ENV_LINK_DIR/env.sh to $RC"
+    if [ "$RC" = "$HOME/.bash_profile" ]; then
+        rc_profile_via_bashrc
+    else
+        rc_wire_env "$RC"
+        # An interactive bash that is not a login shell (typing `bash`) reads only
+        # ~/.bashrc, so it needs the line too, whatever the login shell is.
+        if [ "$RC" != "$HOME/.bashrc" ] && [ -f "$HOME/.bashrc" ]; then rc_wire_env "$HOME/.bashrc"; fi
     fi
+    # The dotfiles step runs before this one, so a source line added just now counts.
+    rc_drop_dotfile_blocks
 }
 
 do_ssh() {
@@ -1335,37 +1442,59 @@ do_cursor() {
     fi
 }
 
-# Write (or refresh) the block that sources your own dotfile variants into each
-# installed rc file. Separate from install_step on purpose: that refuses to replace
-# an rc file you have edited, and this block still has to reach that file.
-# Idempotent -- upsert_block replaces its own markers -- so re-running is free.
-do_dotfile_include() {
-    local rcs rc dialect before state found=0 n_src=0 n_skip=0 line st path
-    # rc file : dialect : the line this block must stay in front of, so the rc's
-    # own ".local" source line keeps the last word.
-    rcs="$HOME/.zshrc|zsh|.zshrc.local
-$HOME/.bashrc|sh|.bashrc.local
-$HOME/.cshrc|csh|.cshrc.local"
-
-    while IFS='|' read -r rc dialect before; do
-        [ -n "$rc" ] || continue
-        [ -f "$rc" ] || continue
-        found=1
-        state="$(dotfile_block "$dialect" | upsert_block "$rc" "$DOTFILE_BEGIN" "$DOTFILE_END" "$before")"
-        case "$state" in
-            added)     ok "Added the dotfile-variant block to $rc"; setup_log "DOTFILES added include block to $rc" ;;
-            updated)   ok "Refreshed the dotfile-variant block in $rc"; setup_log "DOTFILES refreshed include block in $rc" ;;
-            unchanged) ok "$rc already has the current dotfile-variant block" ;;
-            *)         warn "Could not write the dotfile-variant block to $rc" ;;
-        esac
-    done <<EOF
-$rcs
-EOF
-
-    if [ "$found" -eq 0 ]; then
-        info "No ~/.zshrc, ~/.bashrc or ~/.cshrc to add the dotfile-variant block to."
-        return 0
+# The dotfile variants. bash and zsh load them from env.sh, so this removes the
+# block older setups wrote, refreshes the csh one, and says what will be loaded.
+# csh_rc_block RC -> the block for ~/.cshrc: ENV_AUTOLOAD and one source line.
+# A value you changed inside the block is kept; one you set elsewhere wins, so
+# the block then leaves it out.
+csh_rc_block() {
+    local rc="$1" value code
+    value="$(awk -v b="$DOTFILE_BEGIN" -v e="$DOTFILE_END" '
+        index($0, b) == 1 { on = 1 } index($0, e) == 1 { on = 0 }
+        on && $1 == "setenv" && $2 == "ENV_AUTOLOAD" { print $3; exit }' "$rc" 2>/dev/null)"
+    if awk -v b="$DOTFILE_BEGIN" -v e="$DOTFILE_END" '
+            index($0, b) == 1 { on = 1 } !on; index($0, e) == 1 { on = 0 }' \
+            "$rc" "$rc.local" 2>/dev/null | grep -qE '^[[:space:]]*setenv[[:space:]]+ENV_AUTOLOAD([[:space:]]|$)'; then
+        value=none
     fi
+    code="$(env_config_dir)/dotfiles.csh"
+    case "$code" in "$HOME"/*) code="\$HOME/${code#"$HOME"/}" ;; esac
+    printf '%s\n' "$DOTFILE_BEGIN"
+    [ "$value" = none ] || printf 'setenv ENV_AUTOLOAD %s\n' "${value:-1}"
+    printf 'if ( -f "%s" ) source "%s"\n' "$code" "$code"
+    printf '%s\n' "$DOTFILE_END"
+}
+
+# The dotfile variants, loaded from the config folder. bash and zsh load them from
+# env.sh, so this removes the block older setups wrote, writes the csh code, and
+# says what will be loaded.
+do_dotfile_include() {
+    local rc="$HOME/.cshrc" state n_src=0 n_skip=0 st path dir code
+    dir="$(env_config_dir)"
+    mkdir -p "$dir" 2>/dev/null || { warn "$dir could not be created; skipping."; return 1; }
+    rc_drop_dotfile_blocks
+    if [ -f "$rc" ]; then
+        code="$dir/dotfiles.csh"
+        # Code first, then the line that sources it; each is replaced by a rename.
+        if dotfile_block > "$code.tmp-$$" && mv -f "$code.tmp-$$" "$code"; then
+            state="$(csh_rc_block "$rc" | upsert_block "$rc" "$DOTFILE_BEGIN" "$DOTFILE_END" '.cshrc.local')"
+        else
+            rm -f "$code.tmp-$$"; state=failed
+        fi
+        case "$state" in
+            added)     ok "Added the source line for $code to $rc"; setup_log "DOTFILES added include block to $rc" ;;
+            updated)   ok "Refreshed the block in $rc"; setup_log "DOTFILES refreshed include block in $rc" ;;
+            unchanged) ok "$rc dotfile-variant block is current" ;;
+            *)         warn "Could not update $rc; it was left as it was." ;;
+        esac
+    fi
+    # Files an older setup loaded from $HOME. Never moved for you: some hold secrets.
+    while IFS='|' read -r st path; do
+        [ "$st" = source ] || continue
+        warn "No longer loaded: $path. To load it, move it: mv '$path' '$dir/'"
+    done <<EOF
+$(dotfile_candidates "$HOME")
+EOF
 
     # Say what those globs actually match on this machine, so the block is never
     # a promise the user has to go and verify.
@@ -1382,7 +1511,7 @@ EOF
     if [ "$n_src" -gt 0 ]; then
         ok "$n_src dotfile variant(s) will be sourced; env-doctor lists them"
     else
-        info "No dotfile variants in $HOME yet. Create ~/.alias (or ~/.exports, ~/.functions ...) and it is picked up."
+        info "No dotfile variants in $(env_config_dir) yet. Create .alias (or .exports, .functions ...) there and it is picked up."
     fi
     [ "$n_skip" -eq 0 ] || info "Patterns live in DOTFILE_* in $ENV_DIR/config/env.conf; re-run --only dotfiles after editing them."
 }
@@ -1548,7 +1677,7 @@ resolve_tools_sel() {
 # --tools LIST [--tools-mode MODE], or not at all. install mode leaves a tool
 # that is already present alone; update and reinstall move it. A tool that
 # cannot do the mode it was given is reported as skipped, with the commands to
-# do it by hand. Every change is logged to ~/.setup-env.log.
+# do it by hand. Every change is logged to setup-env.log (see setup_log).
 do_tools() {
     step "Dev tools (tools/)"
     need_checkout || return 0
@@ -1718,13 +1847,18 @@ setup_env_main() {
     if [ "$ENV_LINK_DIR" != "$ENV_DIR" ]; then
         warn "This is a linked worktree. Files are copied from it ($ENV_DIR), and the rc source line names the main checkout $ENV_LINK_DIR, so it survives this worktree being removed."
     fi
+    local _left
+    for _left in setup-env.log setup-env.manifest; do
+        env_state_file "$_left" >/dev/null
+        [ ! -f "$HOME/.$_left" ] || warn "$HOME/.$_left is still there beside ${XDG_CONFIG_HOME:-$HOME/.config}/env/$_left; setup left both (merge or delete it)."
+    done
     setup_log "SETUP start: repo=$ENV_DIR rc=$ENV_LINK_DIR only=${ONLY:-all} skip=${SKIP:-none} tools=${TOOLS_SEL:-none}"
 
     for s in $STEPS; do
         step_enabled "$s" && "do_$s"
     done
 
-    # Refresh the tool manifest (~/.setup-env.manifest) from what is installed now.
+    # Refresh the tool manifest (setup-env.manifest) from what is installed now.
     if [ -f "$ENV_DIR/tools/detect.sh" ] && . "$ENV_DIR/tools/detect.sh" && manifest_write; then
         ok "Tool manifest: $(manifest_path)"
         setup_log "MANIFEST written: $(manifest_path)"

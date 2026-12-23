@@ -111,7 +111,7 @@ says so, so you know the copies hold that branch's files.
 | Pre-commit scan (`hooks`) | Installs a git pre-commit hook that runs `env-scan --staged`, so a commit carrying a secret, an absolute home path or a term from `.blocklist.local` is refused, and so is every commit while `env-scan` is not installed. A hook written by this step before is replaced without asking ([Privacy](privacy.md#the-two-gates)) |
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
 | Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): copies `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. Copies the [aliases](shell.md#aliases-skeldotfilesalias) to `~/.config/env/aliases` without asking |
-| Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`, with `ENV_AUTOLOAD=1` above it ([Project venv and .env](shell.md#project-venv-and-env)); a block from an older setup gets that line, and a value you set is kept. Runs after `dotfiles` for that reason |
+| Shell (`shell`) | Adds `source <repo>/env.sh` to your login rc (`~/.zshrc` or `~/.bashrc`) and also to `~/.bashrc` when that file exists, so a non-login bash loads it. For a macOS bash login, `~/.bash_profile` only sources `~/.bashrc`. Each gets with `ENV_AUTOLOAD=1` above it ([Project venv and .env](shell.md#project-venv-and-env)); a block from an older setup gets that line, and a value you set is kept. Runs after `dotfiles` for that reason |
 | SSH (`ssh`) | Copies `skel/ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; copies `skel/ssh/config.d/hosts.conf.template` to `~/.ssh/config.d/hosts.conf` when that file is missing. With `--authorize-keys`, also appends `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
 | Claude Code (`claude`) | Copies `skel/claude/settings.json` and every skill in `skel/claude/skills/` into `~/.claude`; offers the model routing rule (default no). A `~/.claude` that is still a link to `skel/claude/` is made a real folder if you say so. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
 | gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@good-utils`, from the names in `config/gu.yaml` ([gu](setup.md#gu)) |
@@ -127,13 +127,17 @@ so to add a tool you skipped the first time, run it again and pick it in the too
 step (or `./setup-env.sh --only tools --tools <name>`). To update what is already
 there: `./setup-env.sh --only tools --tools installed --tools-mode update`.
 
-Two files in your home directory record what happened:
+Two files in `${XDG_CONFIG_HOME:-~/.config}/env/` record what happened:
 
-- **`~/.setup-env.log`**: one dated line per change (`INSTALLED gh version=…`, `LINK …`,
+- **`setup-env.log`**: one dated line per change (`INSTALLED gh version=…`, `LINK …`,
   `BACKUP …`, `SHELL …`, `REPO cloned …`, start and end of each run). Use it to see
   which tools were installed when.
-- **`~/.setup-env.manifest`**: one line per dev tool, `<tool>:<version>:<Y|N>`
+- **`setup-env.manifest`**: one line per dev tool, `<tool>:<version>:<Y|N>`
   (`Y` = installed). It is rewritten at the end of every run.
+
+Older setups kept both as `~/.setup-env.log` and `~/.setup-env.manifest`. The next
+run (or tool install) moves each one once. The move never overwrites: when the
+old and new file both exist and differ, both are kept and setup warns.
 
 `bin/env-toolcheck.sh` compares the manifest with the machine and marks `DRIFT` where
 they disagree (a tool recorded as installed that is gone, or the reverse). Exit 1 on
@@ -145,37 +149,41 @@ tool alone. A real reinstall is not offered yet.
 
 ## Your own dotfile variants
 
-You may already keep aliases and exports in files of your own: `~/.alias`,
-`~/.aliases`, `~/.alias.local`, `~/.aliases.work`, `~/.company.alias`,
-`~/.aliasd`, `~/.exports`, `~/.functions`, `~/.path`. The `dotfiles` step writes
-a marked block into `~/.zshrc`, `~/.bashrc` and `~/.cshrc` that sources every
-one it finds, so you do not have to add a `source` line per file per shell.
+Everything `env` keeps of its own is in `~/.config/env/` (`$XDG_CONFIG_HOME/env`).
+Put your own aliases and exports there: `.alias`, `.aliases`, `.alias.local`,
+`.aliases.work`, `.company.alias`, `.aliasd`, `.exports`, `.functions`, `.path`.
+`env.sh` sources every one it finds in an interactive bash or zsh, after the
+repo's aliases and before a project's venv and `./.env`. In your home folder,
+`env` only adds `ENV_AUTOLOAD` and `source` lines to your rc files.
 
-```text
-# >>> env dotfiles (setup-env.sh) >>>
-...
-# <<< env dotfiles (setup-env.sh) <<<
-```
+**Settings for `env` itself** (`ENV_PROMPT`, `WORK`, `ENV_DOTFILES_OFF`, ...) go
+in `~/.config/env/settings.sh`. It is optional, and `env.sh` reads it before the
+modules that use those settings, so a value set in a dotfile variant is too late
+for them.
+
+**Coming from an older setup:** files such as `~/.exports` or `~/.alias` are no
+longer loaded. `setup-env.sh --only dotfiles` and `env-doctor` name each one; move
+it yourself (`mv ~/.exports ~/.config/env/`).
 
 **The globs live in `config/env.conf`**, as one `DOTFILE_*` list per family (alias,
 profile, env/exports, functions/path), plus `DOTFILE_EXCLUDE` and
 `DOTFILE_SKIP_SUFFIX`. That file is the only place to change them:
 
 ```bash
-$EDITOR config/env.conf          # edit the DOTFILE_* lists
-./setup-env.sh --only dotfiles
+$EDITOR config/env.conf          # edit the DOTFILE_* lists; bash and zsh pick it up in a new shell
+./setup-env.sh --only dotfiles   # csh and tcsh: rewrite the block in ~/.cshrc
 ```
 
-Re-running rewrites the block in place, so the lists and your rc files cannot
-drift. Nothing is read from `config/env.conf` at login — the globs are baked into the
-block — so your rc files keep working with no repo present. The block is added
-even to an rc file you have customized, which a plain copy would refuse to
-touch, and your own `~/.<name>.local` line stays last.
+csh and tcsh cannot source `env.sh`, so the `dotfiles` step writes the loading
+code, with the globs baked in, to `~/.config/env/dotfiles.csh`. `~/.cshrc` gets
+`setenv ENV_AUTOLOAD 1` and one `source` line. Your own `~/.cshrc.local` line
+stays last. The same step removes the block that older setups wrote into
+`~/.zshrc` and `~/.bashrc`; an rc file that does not source `env.sh` yet keeps it.
 
 Things worth knowing:
 
 - **Order** is the `config/env.conf` order, alphabetical within a glob, and every
-  `.local` match last, so `~/.alias.local` still wins over `~/.alias`.
+  `.local` match last, so `.alias.local` still wins over `.alias`.
 - **Only a regular file you own is sourced.** A file that is group- or
   world-writable is skipped: it would otherwise run as you at every login, which
   matters on a shared or NFS home. `env-doctor` names anything skipped and why.
@@ -184,9 +192,9 @@ Things worth knowing:
   which are already sourced by something else.
 - **Write `.*.alias`, not `*.alias`.** A shell glob's `*` never matches a
   leading dot, so `*.alias` would match `notes.alias` and miss `.company.alias`.
-- **`ENV_DOTFILES_OFF=1`** skips the whole block for one shell, which is the
+- **`ENV_DOTFILES_OFF=1`** skips all of them for one shell, which is the
   quickest way to tell whether one of your own files is behind a problem.
-- **tcsh** gets the same block in csh, with two limits it cannot avoid: it
+- **The csh block** has two limits it cannot avoid: it
   cannot test for a group- or world-writable file, and its `foreach` splits on
   whitespace with no way to quote, so with a space in `$HOME` it sources nothing
   rather than source a wrong path. bash and zsh have neither limit.
@@ -459,6 +467,8 @@ instead of failing.
 | 4 | `.env.host` | Per-machine paths (not in git) |
 | 5 | `lib/init-*.bash` | Every module, picked up automatically |
 | 6 | `~/.config/env/aliases`, else `skel/dotfiles/alias` | Aliases, plus `so` |
+| 7 | Your dotfile variants (interactive shells) | [Your own dotfile variants](#your-own-dotfile-variants) |
+| 8 | The project's venv and `./.env` | [Shell](shell.md) |
 
 ## Tools
 
@@ -471,7 +481,7 @@ instead of failing.
 | `tools/install_<name>.sh` | One installer per tool (safe to re-run; `--update` and `--reinstall` do the other two modes) |
 | `tools/install_pydev.sh` | Separate flow: pyenv via pyenv.run, then a default Python (`PYDEV_PYTHON`) |
 | `tools/lib.sh` | Shared helpers and `INSTALL_ORDER` (dependency order) |
-| `tools/detect.sh` | `tool_present`, `tool_version` and `manifest_write` (the `~/.setup-env.manifest` file; see [Re-running](#re-running-the-change-log-and-the-tool-manifest)) |
+| `tools/detect.sh` | `tool_present`, `tool_version` and `manifest_write` (the `setup-env.manifest` file; see [Re-running](#re-running-the-change-log-and-the-tool-manifest)) |
 
 Nothing install-related lives in `bin/`. After `env.sh` loads, `env-install` and
 `pydev-install` in `lib/init-install.bash` forward to `install.sh` and `install_pydev.sh`. In

@@ -98,6 +98,8 @@ before="$(cat "$STATE")"
 out="$(setup)"; rc=$?
 check "exits 0" '[ "$rc" -eq 0 ]'
 check "copies are reported up to date" 'contains "$out" "$HOME/.ssh/config is up to date"'
+printf '# mine\n' >> "$HOME/.bashrc"
+out="$(setup)"
 check "a kept rc file says where your settings go" 'contains "$out" "Machine-specific settings belong in ~/.bashrc.local"'
 check "the record is unchanged but for rc files" '[ "$(printf "%s\n" "$before" | grep -v rc)" = "$(grep -v rc "$STATE")" ]'
 check "no backups of the copies" '[ -z "$(find "$HOME/.claude" "$HOME/.ssh" -name "*.bak-*")" ]'
