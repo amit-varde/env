@@ -106,9 +106,14 @@ done
 unset _env_module
 
 # Restore alias expansion to exactly the state it was in on entry. Keep this
-# last: everything above is inside the window opened near the top of this file.
+# after every load above: all of it is inside the window opened near the top of
+# this file.
 case "$_bu_alias_opt" in
     zsh) setopt aliases ;;
     bash) shopt -s expand_aliases ;;
 esac
 unset _bu_alias_opt
+
+# The project's venv and .env go last: pyenv is on PATH by now, so an activated
+# venv stays in front of its shims, and a project file sees your aliases.
+if declare -f _env_local_start >/dev/null 2>&1; then _env_local_start; fi

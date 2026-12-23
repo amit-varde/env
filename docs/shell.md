@@ -21,7 +21,7 @@ only expansion is paused, and only until the last line of `env.sh`.
 | `gu-update-all [-n] [-y]` | `init-gu-update` | Fetch every repo under `$WORK`, then `gu update` the ones that only need a fast-forward, after asking. Lists the rest and leaves them alone |
 | `go_project <name> [0\|1]` | `init-go-projects` | `cd` to `$WORK/<name>`, set `PROJECT_NAME`, update the prompt, open its workspace in your editor (`$EDITOR_APP`, default Cursor via `cursor-ide`; `0` = don't) |
 | `go-<name>` | `init-project-aliases` | Generated alias per folder in `$WORK` for `go_project <name>` |
-| `_env_load_local_env` | `init-local-env` | In an interactive shell, source typical home Unix env files when they exist (`~/.alias`, `~/.aliases`, `~/.alias.local`, `~/alias.user`, and the other `DOTFILE_*` families), then source `./.env` at start and after `cd` when that file is readable, and print `loading local .env at <pwd>`. Variables stay set after you leave. `.env.host` is not loaded this way |
+| `env-allow [dir]` `env-deny [dir]` | `init-local-env` | In an interactive shell, source typical home Unix env files (`~/.alias`, `~/.aliases`, `~/.alias.local`, `~/alias.user`, and the other `DOTFILE_*` families), then load the project's venv and `./.env` at start and after `cd` ([Project venv and .env](#project-venv-and-env)). These two commands change your answer for a directory |
 | `change_prompt [prefix]` | `init-terminal` | Put a project prefix in front of the prompt, e.g. `(myproj) `. No argument uses `$PROJECT_NAME`, or `NONE`. Works in bash as well as zsh now, and honours its argument; it used to set zsh's `PROMPT` only, and ignore what you passed |
 | `env_prompt_apply [prefix]` `env_prompt_render` `ENV_PROMPT_*` | `init-prompt` | The interactive prompt: the colour of the user, the host and the path, the separator between them, and whether the path is the last directory or all of it. `env-prompt` is the command for it; the settings live in `.env.host` ([Customize](customize.md#prompt), [Commands](commands.md)) |
 | `info` `warn` `err` `debug` `success` `ok` `die` | `common` | Colored log helpers. `ok` is `success`. `die` prints with `err` and exits 1. `warn` shows at the default verbosity; `BU_VERBOSE_LEVEL` 2 adds `debug` |
@@ -29,6 +29,42 @@ only expansion is paused, and only until the last line of `env.sh`.
 | `path_prepend VAR DIR` | `env.sh` | Put `DIR` at the front of a colon list such as `PATH`, once |
 | `EDITOR`, `LANG` | `init-editor` | Editor and locale defaults |
 | — | `init-paths`, `init-pyenv`, `init-nvm`, `init-iterm2` | `PATH`/`MANPATH`, pyenv, nvm and iTerm2 integration if installed. The two that ship one file per shell are loaded per shell: iTerm2's `~/.iterm2_shell_integration.zsh` under zsh and `.bash` under bash, and nvm's `bash_completion` under bash only (`nvm.sh` itself loads in both). For nvm completion under zsh, run `autoload -U +X bashcompinit && bashcompinit` in `~/.zshrc.local` before `env.sh` and source the file yourself |
+
+## Project venv and .env
+
+At start and after `cd`, an interactive `zsh` or `bash` loads, in this order:
+
+1. A virtualenv you activated yourself is left alone.
+2. Otherwise the first of `.venv`, `venv` that holds both `pyvenv.cfg` and
+   `bin/activate`, searched from the current directory up to the git root
+   (current directory only outside a repo). It is deactivated when you leave.
+   If you run `deactivate` yourself it stays off until you leave the project.
+3. Without one, pyenv's `.python-version` applies.
+4. `./.env`, current directory only, so its settings win. Its variables stay set
+   after you leave; deactivating a venv restores the `PATH` from before it.
+
+Folder names and order are in `config/autoload.yaml`. Conda, and Poetry or
+Pipenv environments kept outside the project, are not activated.
+
+**Approval.** A project's `.env` and `activate` run as you.
+
+| `ENV_AUTOLOAD` | What happens |
+|---|---|
+| `1` | Loaded without asking, including in a fresh clone. Setup writes this into your rc file |
+| `0`, or unset | `load <file>? [y/N]`. Yes and no are remembered with a checksum; a changed file is asked about again |
+
+A "no" (from the prompt or `env-deny`) also holds under `1`, until
+`env-allow`. With no terminal to ask on, the file is skipped with one line.
+
+Answers are in `~/.config/env/autoload.tsv` (or `$ENV_AUTOLOAD_STATE`). Delete
+the file to forget them all. An interrupted prompt records and loads nothing.
+
+To be asked instead, set `ENV_AUTOLOAD=0` on the line setup wrote
+above `source .../env.sh`; setup does not overwrite your value, and adds no line when
+`~/.zshrc.local` or `~/.bashrc.local` already sets one.
+
+A path with a control character in it is never loaded, and a store that cannot be
+read loads nothing.
 
 ## Install helpers (`tools/` + `lib`)
 

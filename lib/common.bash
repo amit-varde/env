@@ -1090,6 +1090,40 @@ EOF
     setup_log "HOST wrote $ENV_DIR/.env.host (WORK=$W)"
 }
 
+# rc_add_autoload RC -- give an rc block written by an older setup the
+# ENV_AUTOLOAD=1 line. A file that already assigns ENV_AUTOLOAD, or whose
+# source line is not inside setup's marked block, is left as it is. The new
+# file is written beside the old one and renamed over it.
+# rc_sets_autoload RC -- 0 when RC, or the .local file it sources, already
+# assigns ENV_AUTOLOAD outside a comment.
+rc_sets_autoload() {
+    local f
+    for f in "$1" "$1.local" "$HOME/.zshrc.local" "$HOME/.bashrc.local"; do
+        case "$f" in
+            "$HOME/.zshrc.local") case "$1" in */.zshrc) ;; *) continue ;; esac ;;
+            "$HOME/.bashrc.local") case "$1" in */.bashrc|*/.bash_profile) ;; *) continue ;; esac ;;
+        esac
+        grep -qE '^[^#]*(^|[^A-Za-z0-9_])ENV_AUTOLOAD=' "$f" 2>/dev/null && return 0
+    done
+    return 1
+}
+
+rc_add_autoload() {
+    local rc="$1" real tmp
+    rc_sets_autoload "$rc" && return 0
+    grep -qxF '# >>> env (setup-env.sh) >>>' "$rc" 2>/dev/null || return 0
+    confirm "Add 'ENV_AUTOLOAD=1' to $rc? (projects' .env and venv load without asking)" Y || return 0
+    real="$(realpath "$rc" 2>/dev/null || printf '%s' "$rc")"
+    # The file behind a linked rc: a copy of the link would back up nothing.
+    backup "$real"
+    tmp="$real.env-tmp-$$"
+    cp -p "$real" "$tmp" &&
+        awk '{ print } $0 == "# >>> env (setup-env.sh) >>>" { print "ENV_AUTOLOAD=1" }' "$real" > "$tmp" &&
+        mv -f "$tmp" "$real" || { rm -f "$tmp"; warn "Could not update $rc; it was left as it was."; return 1; }
+    ok "Updated $rc"
+    setup_log "SHELL added ENV_AUTOLOAD=1 to $rc"
+}
+
 do_shell() {
     step "Shell startup file"
     need_checkout || return 0
@@ -1105,10 +1139,14 @@ do_shell() {
     # and nothing on screen to say why.
     if grep -qsF "$ENV_LINK_DIR/env.sh" "$RC"; then
         ok "$RC already sources env.sh"
+        rc_add_autoload "$RC"
     elif confirm "Add 'source $ENV_LINK_DIR/env.sh' to $RC?" Y; then
         backup "$RC"
+        local autoload=1
+        ! rc_sets_autoload "$RC" || autoload=0
         {
             printf '\n# >>> env (setup-env.sh) >>>\n'
+            [ "$autoload" -eq 0 ] || printf 'ENV_AUTOLOAD=1\n'
             printf '[ -f "%s/env.sh" ] && source "%s/env.sh"\n' "$ENV_LINK_DIR" "$ENV_LINK_DIR"
             printf '# <<< env (setup-env.sh) <<<\n'
         } >> "$RC"

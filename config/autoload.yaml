@@ -1,0 +1,17 @@
+# -----------------------------------------------------------------------------
+# File: env/config/autoload.yaml
+# Description: What an interactive shell loads from a project after cd.
+# -----------------------------------------------------------------------------
+# Read once per shell by lib/init-local-env.bash through lib/yaml-subset.bash.
+# Parsed, not sourced, so it cannot run commands. If it cannot be parsed, no
+# venv is activated and every .env is asked about.
+# -----------------------------------------------------------------------------
+
+# Virtualenv folder names, in the order tried. The first that holds both
+# pyvenv.cfg and bin/activate wins.
+venv_dirs:
+  - .venv
+  - venv
+
+# Used when ENV_AUTOLOAD is not set. 1 loads without asking; 0 asks y/N.
+autoload_default: "0"
