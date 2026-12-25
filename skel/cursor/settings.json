@@ -1,4 +1,5 @@
 {
+    "terminal.integrated.defaultLocation": "editor",
     "window.autoDetectColorScheme": false,
     "cursor.composer.queueMessageDefaultBehavior": "steer",
     "cursor.composer.queueManualSendBehavior2": "steer",

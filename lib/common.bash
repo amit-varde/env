@@ -225,6 +225,110 @@ cursor_user_dir() {
     else echo "${XDG_CONFIG_HOME:-$HOME/.config}/Cursor/User"; fi
 }
 
+vscode_user_dir() {
+    if [ -n "${VSCODE_USER_DIR:-}" ]; then echo "$VSCODE_USER_DIR"; return; fi
+    if [ "$(cursor_os)" = mac ]; then echo "$HOME/Library/Application Support/Code/User"
+    else echo "${XDG_CONFIG_HOME:-$HOME/.config}/Code/User"; fi
+}
+
+# editor_present cursor|vscode -> 0 when that editor (or a test override) is here
+editor_present() {
+    local dir
+    case "$1" in
+        cursor)
+            [ -n "${CURSOR_USER_DIR:-}" ] && return 0
+            dir="$(cursor_user_dir)"
+            [ -d /Applications/Cursor.app ] || [ -d "$HOME/Applications/Cursor.app" ] || have cursor || [ -f "$dir/settings.json" ]
+            ;;
+        vscode)
+            [ -n "${VSCODE_USER_DIR:-}" ] && return 0
+            dir="$(vscode_user_dir)"
+            [ -d "/Applications/Visual Studio Code.app" ] || [ -d "$HOME/Applications/Visual Studio Code.app" ] || have code || [ -f "$dir/settings.json" ]
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+# Set terminal.integrated.defaultLocation to editor in one User/settings.json.
+# VS Code and Cursor keep comments in that file, so this edits the text rather
+# than parsing JSON. A missing file is created. A link is left alone.
+# Prints nothing; returns 0 when the file already had the value or now has it.
+editor_set_terminal_editor() {
+    local dst="$1" label="$2" dir tmp rc
+    : "${STAMP:=$(date +%Y%m%d-%H%M%S)}"
+    dir="$(dirname "$dst")"
+    if [ -L "$dst" ]; then
+        warn "$label settings.json is a link; left alone. Fix: replace the link with a real file, then re-run."
+        return 1
+    fi
+    mkdir -p "$dir" || { warn "Could not create $dir"; return 1; }
+    if [ ! -f "$dst" ] || [ ! -s "$dst" ]; then
+        [ -f "$dst" ] && backup "$dst"
+        printf '%s\n' '{' '    "terminal.integrated.defaultLocation": "editor"' '}' > "$dst" \
+            && { ok "Created $label settings so terminals open in the editor"; setup_log "EDITOR $label terminal.integrated.defaultLocation=editor (created $dst)"; return 0; }
+        warn "Could not write $dst"
+        return 1
+    fi
+    if ! have python3; then
+        warn "python3 is needed to edit $dst; $label terminals were left as they are."
+        return 1
+    fi
+    tmp="$dst.env-install.$$"
+    rc=0
+    python3 - "$dst" "$tmp" <<'PY' || rc=$?
+import re, sys
+src, dest = sys.argv[1], sys.argv[2]
+key = "terminal.integrated.defaultLocation"
+text = open(src, encoding="utf-8").read()
+already = re.search(r'"%s"\s*:\s*"editor"' % re.escape(key), text)
+if already:
+    sys.exit(3)
+replaced, n = re.subn(
+    r'("%s"\s*:\s*)("[^"]*"|[^,}\s]+)' % re.escape(key),
+    r'\1"editor"',
+    text,
+    count=1,
+)
+if n:
+    open(dest, "w", encoding="utf-8").write(replaced)
+    sys.exit(0)
+m = re.search(r"\{", text)
+if not m:
+    sys.exit(2)
+rest = text[m.end():]
+if re.match(r"\s*}", rest):
+    new = text[: m.start()] + '{\n    "%s": "editor"\n' % key + rest.lstrip()
+else:
+    new = text[: m.start()] + '{\n    "%s": "editor",' % key + rest
+open(dest, "w", encoding="utf-8").write(new)
+PY
+    case "$rc" in
+        3) rm -f "$tmp"; ok "$label terminals already open in the editor"; return 0 ;;
+        0)
+            backup "$dst" || { rm -f "$tmp"; return 1; }
+            mv -f "$tmp" "$dst" && { ok "$label terminals will open in the editor"; setup_log "EDITOR $label terminal.integrated.defaultLocation=editor ($dst)"; return 0; }
+            rm -f "$tmp"; warn "Could not write $dst"; return 1
+            ;;
+        *)
+            rm -f "$tmp"
+            warn "Could not set $label terminals to open in the editor ($dst)"
+            return 1
+            ;;
+    esac
+}
+
+# Ask (default yes) and, on yes, point Cursor and VS Code terminals at the editor.
+editor_terminal_setup() {
+    local cursor_on=0 vscode_on=0
+    editor_present cursor && cursor_on=1
+    editor_present vscode && vscode_on=1
+    [ "$cursor_on$vscode_on" = 00 ] && return 0
+    confirm "Open new terminals in the editor area (main window) in Cursor and VS Code?" Y || return 0
+    [ "$cursor_on" -eq 1 ] && editor_set_terminal_editor "$(cursor_user_dir)/settings.json" Cursor
+    [ "$vscode_on" -eq 1 ] && editor_set_terminal_editor "$(vscode_user_dir)/settings.json" "VS Code"
+    return 0
+}
+
 cursor_state_db() {
     echo "${CURSOR_STATE_DB:-$(cursor_user_dir)/globalStorage/state.vscdb}"
 }
@@ -1333,6 +1437,9 @@ do_cursor() {
     else
         warn "Cursor is not installed; skipping. Install it (macOS: env-install cursor), then re-run this script."
     fi
+    # After the copy, so a settings.json just written from the repo already has
+    # the key, and a copy the user kept still gets it.
+    editor_terminal_setup
 }
 
 # Write (or refresh) the block that sources your own dotfile variants into each

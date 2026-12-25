@@ -53,6 +53,8 @@ Limits:
 
 ## Settings: `cursor-sync`
 
+`skel/cursor/settings.json` sets `"terminal.integrated.defaultLocation": "editor"`, so a new terminal opens in the editor area (the main window) rather than the panel.
+
 | File in the repo | Goes to (macOS) |
 |---|---|
 | `skel/cursor/settings.json` | `~/Library/Application Support/Cursor/User/settings.json` |
@@ -76,6 +78,12 @@ cursor-sync export          # copy your current settings and extensions into cur
   shows `DIFFERS`. Run `export` to bring them into the repo, or `apply --force`
   to take the repo's.
 - `setup-env.sh` runs `cursor-sync apply` in its Cursor step.
+- After that, setup asks (default yes) whether new terminals should open in the
+  editor area. On yes it sets `"terminal.integrated.defaultLocation": "editor"`
+  in Cursor's `settings.json` and, when VS Code is installed, in
+  `~/Library/Application Support/Code/User/settings.json` (Linux:
+  `~/.config/Code/User/settings.json`). A file it changes is backed up as
+  `<file>.bak-<timestamp>`. A re-run leaves a file that already has the value.
 
 ## Rules: `cursor-sync rules`
 

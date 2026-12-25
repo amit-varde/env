@@ -225,6 +225,12 @@ jobs:
       - name: cursor rules are copied into projects
         run: ./tests/test-cursor-rules.sh
 
+      # setup asks (default yes) and points Cursor and VS Code terminals at the
+      # editor area. The test uses throwaway User folders, so it never touches
+      # the runner's real editor settings.
+      - name: Cursor and VS Code terminals open in the editor
+        run: ./tests/test-editor-terminal.sh
+
       # config/branchset_rules.yaml protects this repo. The package's gh_ruleset.sh
       # applies it, so what that tool would SEND is what is checked.
       - name: the rulesets protect the branch and the tags
