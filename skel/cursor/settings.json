@@ -1,5 +1,11 @@
 {
     "terminal.integrated.defaultLocation": "editor",
+    "editor.minimap.enabled": false,
+    "workbench.editor.enablePreview": false,
+    "workbench.startupEditor": "none",
+    "editor.formatOnSave": true,
+    "workbench.sideBar.location": "left",
+    "claudeCode.preferredLocation": "sidebar",
     "window.autoDetectColorScheme": false,
     "cursor.composer.queueMessageDefaultBehavior": "steer",
     "cursor.composer.queueManualSendBehavior2": "steer",

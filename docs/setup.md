@@ -115,7 +115,7 @@ says so, so you know the copies hold that branch's files.
 | SSH (`ssh`) | Copies `skel/ssh/config` to `~/.ssh/config`, or to `~/.ssh/config.env` with an `Include config.env` added to a config of your own; makes `~/.ssh/config.d` a real folder; writes your user/key to `~/.ssh/config.d/local.conf`; copies `~/.ssh/perms.sh`; copies `skel/ssh/config.d/hosts.conf.template` to `~/.ssh/config.d/hosts.conf` when that file is missing. With `--authorize-keys`, also appends `skel/ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
 | Claude Code (`claude`) | Copies `skel/claude/settings.json` and every skill in `skel/claude/skills/` into `~/.claude`; offers the model routing rule (default no). A `~/.claude` that is still a link to `skel/claude/` is made a real folder if you say so. Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
 | gu (`gu`) | Installs the published `gu` if missing: the command-line tools (`brew install amit-varde/tap/gu`, or the release installer) and the Claude Code plugin `gu@good-utils`, from the names in `config/gu.yaml` ([gu](setup.md#gu)) |
-| Cursor (`cursor`) | Runs `cursor-sync apply` (settings copy, extensions) and warns if Cursor will start in Agents mode. Then asks (default yes) whether to open new terminals in the editor area in Cursor and VS Code ([details](cursor.md)) |
+| Cursor (`cursor`) | Runs `cursor-sync apply` (settings copy, extensions) and warns if Cursor will start in Agents mode. Then asks (default yes) about Cursor and VS Code layout: terminals in the editor, Cmd+T, minimap, preview tabs, startup editor, autosave, Markdown preview, format on save, and Claude Code in the right sidebar ([details](cursor.md)) |
 | Tools (`tools`) | Pick from a numbered menu: `m` missing, `u` update installed, `a` reinstall all, `0` none, or tools by number or name. Or pass `--tools` with `--tools-mode`. Nothing changes unless you choose it ([details](#tools)) |
 | Desktop shortcuts (`shortcuts`) | Optional (default no): runs `create-work-shortcuts` ([details](#desktop-shortcuts)) |
 | Health report (`doctor`) | Runs `env-doctor` |
@@ -407,7 +407,7 @@ shellcheck`, then:
   whether a path is the main checkout
 - `tests/test-bootstrap.sh` — `bootstrap.sh`'s prompts through a pseudo-terminal
   against a local bare repo and a fake `gh` (needs `expect`)
-- `tests/test-editor-terminal.sh` — setup asks (default yes) and sets Cursor and VS Code to open terminals in the editor area, keeps comments, and a re-run changes nothing
+- `tests/test-editor-terminal.sh` — setup asks (default yes) and applies Cursor and VS Code layout defaults (terminals in the editor, Cmd+T, minimap, preview tabs, startup editor, autosave, Markdown preview, format on save, Claude Code in the right sidebar), keeps comments, and a re-run changes nothing
 - `tests/test-create-cursor-shortcut.sh` — macOS only
 - `./setup-env.sh -y --skip repo,tools` twice into a temporary `HOME` whose path
   contains a space, then `env-doctor`. Twice, because the second run must be a

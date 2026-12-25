@@ -51,7 +51,10 @@
 #              or its install.sh without Homebrew) and the Claude Code plugin
 #              with the /gu-* skills. The hooks step's commit scan needs it
 #   cursor     Copies Cursor's settings (cursor-sync), checks IDE mode, and
-#              offers to open Cursor and VS Code terminals in the editor area
+#              offers Cursor/VS Code layout defaults: terminals in the editor,
+#              Cmd+T, minimap, preview tabs, startup editor, autosave,
+#              Markdown preview, format on save, and Claude Code in the
+#              right sidebar
 #   tools      Pick dev tools from a numbered menu (installed or missing, with
 #              versions): m installs the missing ones, u updates the installed
 #              ones, a reinstalls everything, 0 does nothing, or name tools by

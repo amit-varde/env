@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env/tests/test-editor-terminal.sh
-# Description: setup opens Cursor and VS Code terminals in the editor area
+# Description: setup applies Cursor and VS Code layout defaults
 # -----------------------------------------------------------------------------
 # What is proved here, against a throwaway HOME and User folders:
 #   - a missing settings.json is created with the key
@@ -99,6 +99,12 @@ editor_set_terminal_editor "$VSCODE_USER_DIR/settings.json" "VS Code" >/dev/null
 check "a link is left alone" '[ -L "$VSCODE_USER_DIR/settings.json" ] && grep -q mine "$T/real.json" && ! has_editor "$T/real.json"'
 rm -f "$VSCODE_USER_DIR/settings.json"
 
+echo "keeping other keybindings"
+printf '%s\n' '[' '    {"key": "shift+enter", "command": "workbench.action.terminal.sendSequence"},' '    {"key": "cmd+t", "command": "workbench.action.terminal.new"}' ']' > "$VSCODE_USER_DIR/keybindings.json"
+editor_set_terminal_keybinding "$VSCODE_USER_DIR/keybindings.json" "VS Code" >/dev/null
+check "an existing unrelated binding stays" 'grep -q shift+enter "$VSCODE_USER_DIR/keybindings.json"'
+check "terminal.new on the shortcut becomes a pinned editor terminal" 'grep -q createTerminalEditor "$VSCODE_USER_DIR/keybindings.json" && ! grep -q "workbench.action.terminal.new" "$VSCODE_USER_DIR/keybindings.json"'
+
 echo "setup-env.sh --only cursor"
 printf '%s\n' '{' '    "editor.fontSize": 14' '}' > "$VSCODE_USER_DIR/settings.json"
 printf '%s\n' '{' '    "mine": true' '}' > "$CURSOR_USER_DIR/settings.json"
@@ -108,13 +114,28 @@ check "VS Code settings get the key" 'has_editor "$VSCODE_USER_DIR/settings.json
 check "VS Code keeps its other key" 'grep -q "editor.fontSize" "$VSCODE_USER_DIR/settings.json"'
 check "a Cursor settings file that differs from the repo still gets the key" 'has_editor "$CURSOR_USER_DIR/settings.json" && grep -q mine "$CURSOR_USER_DIR/settings.json"'
 check "the repo baseline has the key" 'has_editor "$REPO/skel/cursor/settings.json"'
+check "VS Code hides the minimap" 'grep -q "\"editor.minimap.enabled\": false" "$VSCODE_USER_DIR/settings.json"'
+check "VS Code turns preview tabs off" 'grep -q "\"workbench.editor.enablePreview\": false" "$VSCODE_USER_DIR/settings.json"'
+check "VS Code starts with no editor" 'grep -q "\"workbench.startupEditor\": \"none\"" "$VSCODE_USER_DIR/settings.json"'
+check "VS Code autosaves" 'grep -q "\"files.autoSave\": \"afterDelay\"" "$VSCODE_USER_DIR/settings.json"'
+check "VS Code opens Markdown as preview" 'grep -q "vscode.markdown.preview.editor" "$VSCODE_USER_DIR/settings.json"'
+check "VS Code formats on save" 'grep -q "\"editor.formatOnSave\": true" "$VSCODE_USER_DIR/settings.json"'
+check "VS Code Cmd+T opens a pinned terminal editor" 'grep -q createTerminalEditor "$VSCODE_USER_DIR/keybindings.json" && grep -q pinEditor "$VSCODE_USER_DIR/keybindings.json"'
+check "Cursor gets the same layout keys" 'grep -q "\"editor.minimap.enabled\": false" "$CURSOR_USER_DIR/settings.json" && grep -q createTerminalEditor "$CURSOR_USER_DIR/keybindings.json"'
+check "VS Code keeps Explorer on the left" 'grep -q "\"workbench.sideBar.location\": \"left\"" "$VSCODE_USER_DIR/settings.json"'
+check "VS Code opens Claude Code in the sidebar" 'grep -q "\"claudeCode.preferredLocation\": \"sidebar\"" "$VSCODE_USER_DIR/settings.json"'
+check "the repo baseline opens Claude Code in the sidebar" 'grep -q "\"claudeCode.preferredLocation\": \"sidebar\"" "$REPO/skel/cursor/settings.json"'
 
 vscode_after="$(cat "$VSCODE_USER_DIR/settings.json")"
 cursor_after="$(cat "$CURSOR_USER_DIR/settings.json")"
+vscode_keys="$(cat "$VSCODE_USER_DIR/keybindings.json")"
+cursor_keys="$(cat "$CURSOR_USER_DIR/keybindings.json")"
 out="$(bash "$REPO/setup-env.sh" -y --only cursor </dev/null 2>&1)"; rc=$?
 check "a re-run exits 0" '[ "$rc" -eq 0 ]'
 check "a re-run leaves VS Code settings unchanged" '[ "$(cat "$VSCODE_USER_DIR/settings.json")" = "$vscode_after" ]'
 check "a re-run leaves Cursor settings unchanged" '[ "$(cat "$CURSOR_USER_DIR/settings.json")" = "$cursor_after" ]'
+check "a re-run leaves VS Code keybindings unchanged" '[ "$(cat "$VSCODE_USER_DIR/keybindings.json")" = "$vscode_keys" ]'
+check "a re-run leaves Cursor keybindings unchanged" '[ "$(cat "$CURSOR_USER_DIR/keybindings.json")" = "$cursor_keys" ]'
 
 echo
 echo "passed $pass, failed $fail"

@@ -53,7 +53,7 @@ Limits:
 
 ## Settings: `cursor-sync`
 
-`skel/cursor/settings.json` sets `"terminal.integrated.defaultLocation": "editor"`, so a new terminal opens in the editor area (the main window) rather than the panel.
+`skel/cursor/settings.json` sets the layout defaults setup also offers: terminals in the editor area, minimap off, preview tabs off, no startup editor, autosave, Markdown preview, format on save, Explorer on the left, and Claude Code in the right sidebar.
 
 | File in the repo | Goes to (macOS) |
 |---|---|
@@ -78,12 +78,19 @@ cursor-sync export          # copy your current settings and extensions into cur
   shows `DIFFERS`. Run `export` to bring them into the repo, or `apply --force`
   to take the repo's.
 - `setup-env.sh` runs `cursor-sync apply` in its Cursor step.
-- After that, setup asks (default yes) whether new terminals should open in the
-  editor area. On yes it sets `"terminal.integrated.defaultLocation": "editor"`
-  in Cursor's `settings.json` and, when VS Code is installed, in
-  `~/Library/Application Support/Code/User/settings.json` (Linux:
-  `~/.config/Code/User/settings.json`). A file it changes is backed up as
-  `<file>.bak-<timestamp>`. A re-run leaves a file that already has the value.
+- After that, setup asks (default yes) about Cursor and VS Code layout, one
+  question at a time: terminals in the editor area; Cmd+T (Ctrl+T on Linux)
+  opens a pinned terminal in the editor; hide the minimap; turn off preview
+  tabs; start with no editor; autosave and open Markdown as preview; format on
+  save; keep Explorer on the left and open Claude Code in the right sidebar
+  (`workbench.sideBar.location`: `left`, `claudeCode.preferredLocation`:
+  `sidebar`). `"panel"` would open Claude as an editor tab instead. Each yes
+  writes that choice into the editor's user `settings.json` or
+  `keybindings.json` (macOS Cursor:
+  `~/Library/Application Support/Cursor/User`; VS Code: `.../Code/User`; Linux:
+  `~/.config/Cursor/User` and `~/.config/Code/User`). Other keys and bindings
+  stay. A file it changes is backed up as `<file>.bak-<timestamp>`. A re-run
+  leaves a file that already has the value.
 
 ## Rules: `cursor-sync rules`
 
