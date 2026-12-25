@@ -67,6 +67,14 @@ export PATH="$T/bin:$PATH"
 # shellcheck source=../lib/common.bash
 source "$REPO/lib/common.bash"
 
+if [ "$(cursor_os)" = mac ]; then
+  TERM_SHORTCUT_KEY=cmd+t
+  AI_SHORTCUT_KEY=ctrl+cmd+i
+else
+  TERM_SHORTCUT_KEY=ctrl+t
+  AI_SHORTCUT_KEY=ctrl+alt+i
+fi
+
 echo "editing one settings file"
 missing="$VSCODE_USER_DIR/settings.json"
 editor_set_terminal_editor "$missing" "VS Code" >/dev/null
@@ -100,10 +108,10 @@ check "a link is left alone" '[ -L "$VSCODE_USER_DIR/settings.json" ] && grep -q
 rm -f "$VSCODE_USER_DIR/settings.json"
 
 echo "keeping other keybindings"
-printf '%s\n' '[' '    {"key": "shift+enter", "command": "workbench.action.terminal.sendSequence"},' '    {"key": "cmd+t", "command": "workbench.action.terminal.new"}' ']' > "$VSCODE_USER_DIR/keybindings.json"
+printf '%s\n' '[' '    {"key": "shift+enter", "command": "workbench.action.terminal.sendSequence"},' "    {\"key\": \"$TERM_SHORTCUT_KEY\", \"command\": \"workbench.action.terminal.new\"}" ']' > "$VSCODE_USER_DIR/keybindings.json"
 editor_set_terminal_keybinding "$VSCODE_USER_DIR/keybindings.json" "VS Code" >/dev/null
 check "an existing unrelated binding stays" 'grep -q shift+enter "$VSCODE_USER_DIR/keybindings.json"'
-check "terminal.new on the shortcut becomes a pinned editor terminal" 'grep -q createTerminalEditor "$VSCODE_USER_DIR/keybindings.json" && ! grep -q "workbench.action.terminal.new" "$VSCODE_USER_DIR/keybindings.json"'
+check "terminal.new on the shortcut becomes a pinned editor terminal" 'grep -q createTerminalEditor "$VSCODE_USER_DIR/keybindings.json" && ! grep -q "workbench.action.terminal.new" "$VSCODE_USER_DIR/keybindings.json" && grep -q "$TERM_SHORTCUT_KEY" "$VSCODE_USER_DIR/keybindings.json"'
 
 echo "setup-env.sh --only cursor"
 printf '%s\n' '{' '    "editor.fontSize": 14' '}' > "$VSCODE_USER_DIR/settings.json"
@@ -126,7 +134,7 @@ check "VS Code keeps Explorer on the left" 'grep -q "\"workbench.sideBar.locatio
 check "VS Code opens Claude Code in the sidebar" 'grep -q "\"claudeCode.preferredLocation\": \"sidebar\"" "$VSCODE_USER_DIR/settings.json"'
 check "the repo baseline opens Claude Code in the sidebar" 'grep -q "\"claudeCode.preferredLocation\": \"sidebar\"" "$REPO/skel/cursor/settings.json"'
 check "VS Code defaults the right pane to Claude" 'grep -q "\"claudeCode.preferredLocation\": \"sidebar\"" "$VSCODE_USER_DIR/settings.json" && grep -q "\"chat.disableAIFeatures\": true" "$VSCODE_USER_DIR/settings.json"'
-check "VS Code Cmd+Ctrl+I opens Claude" 'grep -q claude-vscode.sidebar.open "$VSCODE_USER_DIR/keybindings.json"'
+check "VS Code AI shortcut opens Claude" 'grep -q claude-vscode.sidebar.open "$VSCODE_USER_DIR/keybindings.json" && grep -q "$AI_SHORTCUT_KEY" "$VSCODE_USER_DIR/keybindings.json"'
 check "Cursor keybindings are not given the VS Code AI shortcut" '! grep -q claude-vscode.sidebar.open "$CURSOR_USER_DIR/keybindings.json"'
 
 echo "VS Code AI plugin choices"
