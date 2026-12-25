@@ -3,14 +3,14 @@
 # File:        bin/env-toolcheck.sh
 # =============================================================================
 #
-# DESCRIPTION: Which dev tools are installed, from $HOME/.setup-env.manifest
+# DESCRIPTION: Which dev tools are installed, from ~/.config/env/setup-env.manifest
 #   The manifest (written by setup-env.sh and tools/install.sh) has one line per
 #   tool:  <tool>:<version>:<Y|N>.  This prints each tool's manifest state next to
 #   its state on the machine now. A line marked DRIFT means the manifest and the
 #   machine disagree (a tool recorded as installed is gone, or the reverse).
 #   Changes nothing, except --reset.
 #
-#   Reading the log: ~/.setup-env.log has the date of each install and change.
+#   Reading the log: ~/.config/env/setup-env.log has the date of each install and change.
 #
 # OPTIONS:
 #   --reset      Rebuild the manifest from a fresh check of every dev tool, then

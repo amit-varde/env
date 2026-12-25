@@ -82,6 +82,11 @@ export BU_VERBOSE_LEVEL="${BU_VERBOSE_LEVEL:-0}"
 # Host paths (WORK, DL, DOCS, iDrive) before anything that refers to them.
 [[ -f "$BU/.env.host" ]] && source "$BU/.env.host"
 
+# Your settings for env (ENV_PROMPT, WORK, ENV_DOTFILES_OFF ...), before the
+# modules that read them. Optional; setup never writes it.
+_env_module="${XDG_CONFIG_HOME:-$HOME/.config}/env/settings.sh"
+[[ -f "$_env_module" && -r "$_env_module" && -O "$_env_module" ]] && source "$_env_module"
+
 # Shell modules: every lib/init-*.bash, picked up automatically.
 for _env_module in "$BU/lib"/init-*.bash; do
     [[ -f "$_env_module" ]] && source "$_env_module"
@@ -113,6 +118,26 @@ case "$_bu_alias_opt" in
     bash) shopt -s expand_aliases ;;
 esac
 unset _bu_alias_opt
+
+# Your own dotfile variants (.alias, .exports, ... in ~/.config/env/), from the
+# DOTFILE_* lists in config/env.conf. Interactive shells only; ENV_DOTFILES_OFF=1 skips them.
+# They load after the repo's aliases, so yours win. Sourced here, outside any
+# function, so that a `typeset` or `declare` in one of them stays global.
+# _ENV_DOTFILES_LOADING stops a file that sources env.sh from recursing.
+if [[ $- == *i* && -z "${ENV_DOTFILES_OFF:-}" && -z "${_ENV_DOTFILES_LOADING:-}" ]]; then
+    _ENV_DOTFILES_LOADING=1
+    # The whole list is read first: a sourced file may use any descriptor.
+    _env_dfs=()
+    while IFS='|' read -r _env_df_state _env_df; do
+        [[ "$_env_df_state" == source ]] && _env_dfs+=("$_env_df")
+    done <<EOF
+$(ENV_CONF="$BU/config/env.conf" dotfile_candidates)
+EOF
+    for _env_df in ${_env_dfs[@]+"${_env_dfs[@]}"}; do
+        source "$_env_df"
+    done
+    unset _ENV_DOTFILES_LOADING _env_dfs _env_df_state _env_df
+fi
 
 # The project's venv and .env go last: pyenv is on PATH by now, so an activated
 # venv stays in front of its shims, and a project file sees your aliases.

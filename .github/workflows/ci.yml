@@ -279,6 +279,9 @@ jobs:
       - name: tool manifest and change log
         run: ./tests/test-setup-env-tools.sh
 
+      - name: setup state files and ENV_AUTOLOAD
+        run: ./tests/test-setup-state.sh
+
       # A skill's helper kit has no SKILL.md, so it must be linked as a helper,
       # and env-doctor must say so when it is not.
       - name: Claude skills and their helper kits are linked

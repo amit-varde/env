@@ -3,7 +3,7 @@
 # Description: Load home Unix env files, and a project's venv and ./.env
 # =============================================================================
 # In an interactive shell, source the usual home files when they exist
-# (~/.alias, ~/.aliases, ~/.alias.local, ~/alias.user, and the other DOTFILE_*
+# (.alias, .aliases, .alias.local, alias.user in ~/.config/env, and the other DOTFILE_*
 # families this repo already treats as personal Unix env files). .env.host is
 # not loaded here: env.sh already sources that.
 #
@@ -38,67 +38,6 @@
 #
 # USAGE: sourced by env.sh
 # =============================================================================
-
-# _env_source_home_file PATH -- source PATH when it is a readable file you own
-# and not group- or world-writable.
-_env_source_home_file() {
-    [ -f "$1" ] && [ -O "$1" ] && [ -r "$1" ] || return 0
-    [ -n "$(find "$1" -maxdepth 0 \( -perm -0020 -o -perm -0002 \) 2>/dev/null)" ] && return 0
-    # Home files are the user's own; shellcheck cannot follow them.
-    # shellcheck disable=SC1090
-    source "$1"
-}
-
-# _env_home_file_skipped NAME -- 0 when NAME is debris or an rc file.
-_env_home_file_skipped() {
-    case "$1" in
-        .env.host|.profile|.bash_profile|.zprofile|.zshrc|.bashrc|.cshrc|.tcshrc|.zshenv|.zlogin|.zlogout) return 0 ;;
-        *.swp|*.swo|*.swn|*.swx|*.bak|*.orig|*.rej|*.save|*.old|*.tmp|*.gpg|*.asc|*.zwc|*.pyc|*.DS_Store|*~|*.bak-*) return 0 ;;
-    esac
-    return 1
-}
-
-# _env_load_home_unix_files -- source typical home Unix env files, .local last.
-_env_load_home_unix_files() {
-    local pass f base ng=0
-    [ -z "${ENV_DOTFILES_OFF:-}" ] || return 0
-
-    if [ -n "${ZSH_VERSION:-}" ]; then
-        if [[ -o null_glob ]]; then ng=1; else setopt null_glob; fi
-    else
-        shopt -q nullglob && ng=1
-        shopt -s nullglob
-    fi
-
-    for pass in 1 2; do
-        for f in \
-            "$HOME/.alias" "$HOME/.aliases" "$HOME/.aliasd" "$HOME/.alias."* \
-            "$HOME/.aliases."* "$HOME/.aliasd."* "$HOME/."*.alias \
-            "$HOME/."*.aliases "$HOME/alias.user" "$HOME/.alias.user" \
-            "$HOME/.profile."* "$HOME/.profiled" "$HOME/."*.profile \
-            "$HOME/.exports" "$HOME/.exports."* "$HOME/."*.exports \
-            "$HOME/.env."* "$HOME/."*.env \
-            "$HOME/.functions" "$HOME/.funcs" "$HOME/.path" "$HOME/.paths" \
-            "$HOME/.functions."* "$HOME/.funcs."* "$HOME/.path."* \
-            "$HOME/.paths."* "$HOME/."*.functions "$HOME/."*.path
-        do
-            [ -e "$f" ] || continue
-            base="${f##*/}"
-            _env_home_file_skipped "$base" && continue
-            case "$base" in
-                *.local) [ "$pass" = 2 ] || continue ;;
-                *)       [ "$pass" = 1 ] || continue ;;
-            esac
-            _env_source_home_file "$f"
-        done
-    done
-
-    if [ -n "${ZSH_VERSION:-}" ]; then
-        [ "$ng" = 1 ] || unsetopt null_glob
-    else
-        [ "$ng" = 1 ] || shopt -u nullglob
-    fi
-}
 
 # _env_autoload_conf -- read config/autoload.yaml into _ENV_VENV_DIRS (one name
 # per line) and _ENV_AUTOLOAD_DEFAULT.
@@ -317,6 +256,8 @@ _env_load_local_env() {
 
 # _env_local_sync -- everything a directory change loads; .env wins over venv.
 _env_local_sync() {
+    # A `cd` in a dotfile variant runs before the approval store is known.
+    [ -n "${_ENV_LOCAL_STARTED:-}" ] || return 0
     # A project file that runs cd must not load again from inside its own load.
     # Read from the call stack, so that Ctrl-C cannot leave a flag set.
     if [ -n "${ZSH_VERSION:-}" ]; then
@@ -342,6 +283,8 @@ _env_local_start() {
         return 0
     fi
     _ENV_LOCAL_STARTED=1
+    # Here, not at load time: your dotfile variants may set ENV_AUTOLOAD_STATE.
+    _env_autoload_store
     # Inherited from a parent shell that auto-activated it: start clean, so that
     # leaving the project really leaves it.
     if [ -n "${ENV_AUTOLOAD_VENV:-}" ] && [ "${VIRTUAL_ENV:-}" = "$ENV_AUTOLOAD_VENV" ] &&
@@ -411,9 +354,6 @@ case "$-" in
                 }
             fi
             _ENV_LOCAL_ENV_READY=1
-            _env_load_home_unix_files
-            # After the home files, which may set ENV_AUTOLOAD_STATE.
-            _env_autoload_store
         fi
         ;;
 esac

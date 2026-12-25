@@ -4,7 +4,7 @@
 # =============================================================================
 #
 # DESCRIPTION: Detect dev tools (installed or not, and which version) and keep
-#   the manifest $HOME/.setup-env.manifest in step with them. Sourced by
+#   the manifest ${XDG_CONFIG_HOME:-~/.config}/env/setup-env.manifest in step with them. Sourced by
 #   tools/install.sh, setup-env.sh and bin/env-toolcheck.sh. Only manifest_write
 #   changes anything (it rewrites the manifest file); the rest only look.
 #
@@ -29,6 +29,10 @@ _DETECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_DETECT_DIR/lib.sh"
 # shellcheck source=../lib/gu-pkg.bash
 . "$_DETECT_DIR/../lib/gu-pkg.bash"
+# env_state_file (where the manifest lives). Every caller has common.bash loaded
+# already; this is for one that sources detect.sh alone.
+# shellcheck source=../lib/common.bash
+declare -f env_state_file >/dev/null || . "$_DETECT_DIR/../lib/common.bash"
 unset _DETECT_DIR
 
 # tool_present NAME: is it installed? (read-only)
@@ -101,7 +105,7 @@ tool_version() {
 
 # manifest_path: where the manifest lives. SETUP_ENV_MANIFEST overrides it (tests).
 manifest_path() {
-  printf '%s\n' "${SETUP_ENV_MANIFEST:-$HOME/.setup-env.manifest}"
+  printf '%s\n' "${SETUP_ENV_MANIFEST:-$(env_state_file setup-env.manifest)}"
 }
 
 # manifest_write: rewrite the manifest for every tool in INSTALL_ORDER from a fresh

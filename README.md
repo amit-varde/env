@@ -67,7 +67,7 @@ Settings: [`config/gu.yaml`](config/gu.yaml).
 paths, dotfiles, SSH (including your host list in `~/.ssh/config.d/hosts.conf` and
 `~/.ssh/perms.sh`), Claude Code settings and skills, Cursor, dev tools and
 Desktop shortcuts. Every step asks first, backs up what it replaces, and is
-recorded in `~/.setup-env.log`. Re-running is safe and is how you add a tool
+recorded in `~/.config/env/setup-env.log`. Re-running is safe and is how you add a tool
 later.
 
 **Publish a change safely** — export, review, scan, commit.

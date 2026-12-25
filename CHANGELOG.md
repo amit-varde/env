@@ -16,7 +16,14 @@
 - feat(tools): `env-install graphify` installs [graphify](https://github.com/Graphify-Labs/graphify) (`uv tool install graphifyy`, else `pipx`) and registers its `/graphify` Claude Code skill; `env-install caveman` runs [caveman](https://github.com/JuliusBrussee/caveman)'s `npx @caveman-ai/cli@latest` (Node 22.13+, interactive, so it is skipped with the command printed when there is no terminal). Both are in `INSTALL_ORDER` after `gu`, so the menu, `--list`, `env-toolcheck` and the manifest list them. Package names and the Node floor are in the new `config/ai-tools.yaml`
 - feat(alias): `clean-bak-files` deletes `*.bak` and `*.bak-*` files in the current directory, hidden ones too
 - feat(alias): `dl` and `docs` jump to Downloads and Documents
-- feat(shell): an interactive shell sources home Unix env files such as `~/.alias`, then `./.env` at start and after `cd`, and prints `loading local .env at <pwd>`
+- feat!: your dotfile variants (`.alias`, `.exports`, `.env.*` ...) load from `~/.config/env/`, not from your home folder. Move them there; `setup-env.sh --only dotfiles` names each one
+- feat!: the `env dotfiles` block leaves `~/.zshrc` and `~/.bashrc` (`env.sh` loads the files); csh code moves to `~/.config/env/dotfiles.csh`
+- feat!: for a macOS bash login, `~/.bash_profile` only sources `~/.bashrc`
+- feat(shell): settings in `~/.config/env/settings.sh` are read before the modules
+- feat(setup): the shell step also adds the `env.sh` line to `~/.bashrc` when it exists, so a non-login bash loads the environment
+- feat(setup): `setup-env.log` and `setup-env.manifest` live in `~/.config/env/`; the old `~/.setup-env.*` files are moved once
+- fix(setup): `ENV_AUTOLOAD=1` is added above an `env.sh` source line that has no setup marker
+- feat(shell): an interactive shell sources `./.env` at start and after `cd`, and prints `loading local .env at <pwd>`
 - feat(shell): `bckup`, `env-install`, `pydev-install` and `gu-update-all` load from `lib/`, so a stale `~/.config/env/aliases` copy cannot keep an old version of those functions
 - feat(claude): add the `karpathy-guidelines` skill and a "Coding behavior" section in `skel/claude/CLAUDE.md.example`, from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT). Cursor reads the skill from `~/.claude/skills`
 - feat(cursor): `cursor-sync rules [DIR...|--all]` copies the rules in `skel/cursor/rules/` (the Karpathy guidelines) into projects' `.cursor/rules/`, since Cursor has no user-level rules file

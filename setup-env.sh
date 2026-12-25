@@ -76,11 +76,12 @@
 # install one you skipped before (see --tools, or pick from the menu). The same
 # step also updates or rebuilds what is already there; see --tools-mode.
 #
-# Records (in your home directory):
-#   ~/.setup-env.log       one line per change, with the date: tools installed, links,
-#                          backups, shell line, repo clone/pull, and each run's start/end
-#   ~/.setup-env.manifest  every dev tool as  <tool>:<version>:<Y|N>  (Y = installed).
-#                          Check it with bin/env-toolcheck.sh; rebuild with --reset
+# Records (in ${XDG_CONFIG_HOME:-~/.config}/env/; older ~/.setup-env.log and
+# ~/.setup-env.manifest are moved there once):
+#   setup-env.log       one line per change, with the date: tools installed, links,
+#                       backups, shell line, repo clone/pull, and each run's start/end
+#   setup-env.manifest  every dev tool as  <tool>:<version>:<Y|N>  (Y = installed).
+#                       Check it with bin/env-toolcheck.sh; rebuild with --reset
 #
 # Options:
 #   -y, --yes        Accept every default without prompting. Installs no tools unless
@@ -118,7 +119,7 @@
 # block for that shell only), ENV_DIR, ENV_REPO (owner/name), ENV_BRANCH, WORK (default
 # for the WORK question), ENV_JUST_CLONED=1 (set by bootstrap.sh: skip the pull),
 # ENV_UPSTREAM (owner/name of the original, set by bootstrap.sh after forking),
-# SETUP_ENV_LOG (default ~/.setup-env.log), SETUP_ENV_MANIFEST (default ~/.setup-env.manifest)
+# SETUP_ENV_LOG and SETUP_ENV_MANIFEST (default: the two Records files above)
 # -----------------------------------------------------------------------------
 
 set -uo pipefail
