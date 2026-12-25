@@ -537,7 +537,114 @@ editor_terminal_setup() {
         editor_apply_setting_both "workbench.sideBar.location" '"left"'
         editor_apply_setting_both "claudeCode.preferredLocation" '"sidebar"'
     fi
+    vscode_ai_plugin_setup
     return 0
+}
+
+# Bind VS Code's AI shortcut to the chosen plugin. Other bindings stay.
+vscode_set_ai_keybinding() {
+    local dst="$1" choice="$2" key tmp rc
+    : "${STAMP:=$(date +%Y%m%d-%H%M%S)}"
+    if [ "$(cursor_os)" = mac ]; then key="ctrl+cmd+i"; else key="ctrl+alt+i"; fi
+    if [ -L "$dst" ]; then
+        warn "VS Code keybindings.json is a link; left alone. Fix: replace the link with a real file, then re-run."
+        return 1
+    fi
+    mkdir -p "$(dirname "$dst")" || { warn "Could not create $(dirname "$dst")"; return 1; }
+    if ! have python3; then
+        warn "python3 is needed to edit $dst; the VS Code AI shortcut was left as it is."
+        return 1
+    fi
+    tmp="$dst.env-install.$$"
+    rc=0
+    python3 - "$dst" "$tmp" "$key" "$choice" <<'PY' || rc=$?
+import json, os, sys
+src, dest, key, choice = sys.argv[1:5]
+managed = {
+    "workbench.action.chat.open",
+    "-workbench.action.chat.open",
+    "claude-vscode.sidebar.open",
+    "chatgpt.openSidebar",
+}
+if choice == "copilot":
+    wanted = [{"key": key, "command": "workbench.action.chat.open"}]
+elif choice == "claude":
+    wanted = [
+        {"key": key, "command": "-workbench.action.chat.open"},
+        {"key": key, "command": "claude-vscode.sidebar.open"},
+    ]
+else:
+    wanted = [
+        {"key": key, "command": "-workbench.action.chat.open"},
+        {"key": key, "command": "chatgpt.openSidebar"},
+    ]
+if os.path.isfile(src) and os.path.getsize(src) > 0:
+    try:
+        data = json.loads(open(src, encoding="utf-8").read())
+    except ValueError:
+        sys.exit(2)
+    if not isinstance(data, list):
+        sys.exit(2)
+else:
+    data = []
+kept = [item for item in data if not (isinstance(item, dict) and item.get("key") == key and item.get("command") in managed)]
+new = kept + wanted
+if new == data:
+    sys.exit(3)
+open(dest, "w", encoding="utf-8").write(json.dumps(new, indent=4) + "\n")
+PY
+    case "$rc" in
+        3) rm -f "$tmp"; ok "VS Code $key already opens $choice"; return 0 ;;
+        0)
+            [ -f "$dst" ] && backup "$dst"
+            mv -f "$tmp" "$dst" && { ok "VS Code $key opens $choice"; setup_log "EDITOR vscode $key $choice ($dst)"; return 0; }
+            rm -f "$tmp"; warn "Could not write $dst"; return 1
+            ;;
+        *)
+            rm -f "$tmp"
+            warn "Could not set the VS Code AI shortcut ($dst)"
+            return 1
+            ;;
+    esac
+}
+
+# Apply one VS Code AI plugin as the right-pane default.
+vscode_apply_ai_plugin() {
+    local choice="$1" settings keys
+    settings="$(vscode_user_dir)/settings.json"
+    keys="$(vscode_user_dir)/keybindings.json"
+    editor_set_setting "$settings" "VS Code" "workbench.sideBar.location" '"left"'
+    case "$choice" in
+        copilot)
+            editor_set_setting "$settings" "VS Code" "chat.disableAIFeatures" "false"
+            editor_set_setting "$settings" "VS Code" "chatgpt.openOnStartup" "false"
+            ;;
+        claude)
+            editor_set_setting "$settings" "VS Code" "chat.disableAIFeatures" "true"
+            editor_set_setting "$settings" "VS Code" "claudeCode.preferredLocation" '"sidebar"'
+            editor_set_setting "$settings" "VS Code" "chatgpt.openOnStartup" "false"
+            ;;
+        chatgpt)
+            editor_set_setting "$settings" "VS Code" "chat.disableAIFeatures" "true"
+            editor_set_setting "$settings" "VS Code" "claudeCode.preferredLocation" '"panel"'
+            editor_set_setting "$settings" "VS Code" "chatgpt.openOnStartup" "true"
+            ;;
+        *) return 1 ;;
+    esac
+    vscode_set_ai_keybinding "$keys" "$choice"
+}
+
+# VS Code only: pick copilot, claude or chatGPT for the right pane.
+vscode_ai_plugin_setup() {
+    local choice
+    editor_present vscode || return 0
+    choice="$(ask "Preferred VS Code AI plugin (copilot | claude | chatGPT)" claude)"
+    choice="$(printf '%s' "$choice" | tr 'A-Z' 'a-z')"
+    case "$choice" in
+        copilot|claude|chatgpt) ;;
+        *) warn "Unknown VS Code AI plugin '$choice'; using claude."; choice=claude ;;
+    esac
+    vscode_apply_ai_plugin "$choice"
 }
 
 cursor_state_db() {

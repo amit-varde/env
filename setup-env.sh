@@ -54,7 +54,8 @@
 #              offers Cursor/VS Code layout defaults: terminals in the editor,
 #              Cmd+T, minimap, preview tabs, startup editor, autosave,
 #              Markdown preview, format on save, and Claude Code in the
-#              right sidebar
+#              right sidebar. VS Code also asks Preferred VS Code AI plugin
+#              (copilot | claude | chatGPT)
 #   tools      Pick dev tools from a numbered menu (installed or missing, with
 #              versions): m installs the missing ones, u updates the installed
 #              ones, a reinstalls everything, 0 does nothing, or name tools by

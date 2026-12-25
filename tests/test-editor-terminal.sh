@@ -125,6 +125,19 @@ check "Cursor gets the same layout keys" 'grep -q "\"editor.minimap.enabled\": f
 check "VS Code keeps Explorer on the left" 'grep -q "\"workbench.sideBar.location\": \"left\"" "$VSCODE_USER_DIR/settings.json"'
 check "VS Code opens Claude Code in the sidebar" 'grep -q "\"claudeCode.preferredLocation\": \"sidebar\"" "$VSCODE_USER_DIR/settings.json"'
 check "the repo baseline opens Claude Code in the sidebar" 'grep -q "\"claudeCode.preferredLocation\": \"sidebar\"" "$REPO/skel/cursor/settings.json"'
+check "VS Code defaults the right pane to Claude" 'grep -q "\"claudeCode.preferredLocation\": \"sidebar\"" "$VSCODE_USER_DIR/settings.json" && grep -q "\"chat.disableAIFeatures\": true" "$VSCODE_USER_DIR/settings.json"'
+check "VS Code Cmd+Ctrl+I opens Claude" 'grep -q claude-vscode.sidebar.open "$VSCODE_USER_DIR/keybindings.json"'
+check "Cursor keybindings are not given the VS Code AI shortcut" '! grep -q claude-vscode.sidebar.open "$CURSOR_USER_DIR/keybindings.json"'
+
+echo "VS Code AI plugin choices"
+vscode_apply_ai_plugin copilot >/dev/null
+check "copilot keeps Copilot Chat on" 'grep -q "\"chat.disableAIFeatures\": false" "$VSCODE_USER_DIR/settings.json"'
+check "copilot binds Cmd+Ctrl+I to Chat" 'grep -q workbench.action.chat.open "$VSCODE_USER_DIR/keybindings.json" && ! grep -q claude-vscode.sidebar.open "$VSCODE_USER_DIR/keybindings.json"'
+vscode_apply_ai_plugin chatgpt >/dev/null
+check "chatGPT hides Copilot Chat" 'grep -q "\"chat.disableAIFeatures\": true" "$VSCODE_USER_DIR/settings.json"'
+check "chatGPT opens Codex on startup" 'grep -q "\"chatgpt.openOnStartup\": true" "$VSCODE_USER_DIR/settings.json"'
+check "chatGPT binds Cmd+Ctrl+I to Codex" 'grep -q chatgpt.openSidebar "$VSCODE_USER_DIR/keybindings.json" && ! grep -q claude-vscode.sidebar.open "$VSCODE_USER_DIR/keybindings.json"'
+vscode_apply_ai_plugin claude >/dev/null
 
 vscode_after="$(cat "$VSCODE_USER_DIR/settings.json")"
 cursor_after="$(cat "$CURSOR_USER_DIR/settings.json")"

@@ -91,6 +91,11 @@ cursor-sync export          # copy your current settings and extensions into cur
   `~/.config/Cursor/User` and `~/.config/Code/User`). Other keys and bindings
   stay. A file it changes is backed up as `<file>.bak-<timestamp>`. A re-run
   leaves a file that already has the value.
+- VS Code then asks Preferred VS Code AI plugin (`copilot` | `claude` |
+  `chatGPT`, default `claude`). Cmd+Ctrl+I (Ctrl+Alt+I on Linux) opens that
+  plugin. Choosing `claude` or `chatGPT` sets `chat.disableAIFeatures` so the
+  Copilot Chat window stays closed. Choosing `chatGPT` also sets
+  `chatgpt.openOnStartup` so Codex opens in the right pane.
 
 ## Rules: `cursor-sync rules`
 
