@@ -53,6 +53,8 @@ Limits:
 
 ## Settings: `cursor-sync`
 
+`skel/cursor/settings.json` sets the layout defaults setup also offers: terminals in the editor area, minimap off, preview tabs off, no startup editor, autosave, Markdown preview, format on save, Explorer on the left, and Claude Code in the right sidebar.
+
 | File in the repo | Goes to (macOS) |
 |---|---|
 | `skel/cursor/settings.json` | `~/Library/Application Support/Cursor/User/settings.json` |
@@ -76,6 +78,24 @@ cursor-sync export          # copy your current settings and extensions into cur
   shows `DIFFERS`. Run `export` to bring them into the repo, or `apply --force`
   to take the repo's.
 - `setup-env.sh` runs `cursor-sync apply` in its Cursor step.
+- After that, setup asks (default yes) about Cursor and VS Code layout, one
+  question at a time: terminals in the editor area; Cmd+T (Ctrl+T on Linux)
+  opens a pinned terminal in the editor; hide the minimap; turn off preview
+  tabs; start with no editor; autosave and open Markdown as preview; format on
+  save; keep Explorer on the left and open Claude Code in the right sidebar
+  (`workbench.sideBar.location`: `left`, `claudeCode.preferredLocation`:
+  `sidebar`). `"panel"` would open Claude as an editor tab instead. Each yes
+  writes that choice into the editor's user `settings.json` or
+  `keybindings.json` (macOS Cursor:
+  `~/Library/Application Support/Cursor/User`; VS Code: `.../Code/User`; Linux:
+  `~/.config/Cursor/User` and `~/.config/Code/User`). Other keys and bindings
+  stay. A file it changes is backed up as `<file>.bak-<timestamp>`. A re-run
+  leaves a file that already has the value.
+- VS Code then asks Preferred VS Code AI plugin (`copilot` | `claude` |
+  `chatGPT`, default `claude`). Cmd+Ctrl+I (Ctrl+Alt+I on Linux) opens that
+  plugin. Choosing `claude` or `chatGPT` sets `chat.disableAIFeatures` so the
+  Copilot Chat window stays closed. Choosing `chatGPT` also sets
+  `chatgpt.openOnStartup` so Codex opens in the right pane.
 
 ## Rules: `cursor-sync rules`
 

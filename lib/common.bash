@@ -225,6 +225,428 @@ cursor_user_dir() {
     else echo "${XDG_CONFIG_HOME:-$HOME/.config}/Cursor/User"; fi
 }
 
+vscode_user_dir() {
+    if [ -n "${VSCODE_USER_DIR:-}" ]; then echo "$VSCODE_USER_DIR"; return; fi
+    if [ "$(cursor_os)" = mac ]; then echo "$HOME/Library/Application Support/Code/User"
+    else echo "${XDG_CONFIG_HOME:-$HOME/.config}/Code/User"; fi
+}
+
+# editor_present cursor|vscode -> 0 when that editor (or a test override) is here
+editor_present() {
+    local dir
+    case "$1" in
+        cursor)
+            [ -n "${CURSOR_USER_DIR:-}" ] && return 0
+            dir="$(cursor_user_dir)"
+            [ -d /Applications/Cursor.app ] || [ -d "$HOME/Applications/Cursor.app" ] || have cursor || [ -f "$dir/settings.json" ]
+            ;;
+        vscode)
+            [ -n "${VSCODE_USER_DIR:-}" ] && return 0
+            dir="$(vscode_user_dir)"
+            [ -d "/Applications/Visual Studio Code.app" ] || [ -d "$HOME/Applications/Visual Studio Code.app" ] || have code || [ -f "$dir/settings.json" ]
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+# editor_user_settings cursor|vscode -> that editor's User/settings.json
+editor_user_settings() {
+    case "$1" in
+        cursor) echo "$(cursor_user_dir)/settings.json" ;;
+        vscode) echo "$(vscode_user_dir)/settings.json" ;;
+    esac
+}
+
+editor_user_keybindings() {
+    case "$1" in
+        cursor) echo "$(cursor_user_dir)/keybindings.json" ;;
+        vscode) echo "$(vscode_user_dir)/keybindings.json" ;;
+    esac
+}
+
+# Set one simple key in a User/settings.json. VALUE is a JSON token: "editor",
+# false, true. VS Code and Cursor keep comments, so this edits the text rather
+# than parsing JSON. A missing file is created. A link is left alone.
+editor_set_setting() {
+    local dst="$1" label="$2" key="$3" value="$4" dir tmp rc
+    : "${STAMP:=$(date +%Y%m%d-%H%M%S)}"
+    dir="$(dirname "$dst")"
+    if [ -L "$dst" ]; then
+        warn "$label settings.json is a link; left alone. Fix: replace the link with a real file, then re-run."
+        return 1
+    fi
+    mkdir -p "$dir" || { warn "Could not create $dir"; return 1; }
+    if [ ! -f "$dst" ] || [ ! -s "$dst" ]; then
+        [ -f "$dst" ] && backup "$dst"
+        printf '%s\n' '{' "    \"$key\": $value" '}' > "$dst" \
+            && { ok "Created $label settings with $key=$value"; setup_log "EDITOR $label $key=$value (created $dst)"; return 0; }
+        warn "Could not write $dst"
+        return 1
+    fi
+    if ! have python3; then
+        warn "python3 is needed to edit $dst; $label $key was left as it is."
+        return 1
+    fi
+    tmp="$dst.env-install.$$"
+    rc=0
+    python3 - "$dst" "$tmp" "$key" "$value" <<'PY' || rc=$?
+import re, sys
+src, dest, key, value = sys.argv[1:5]
+text = open(src, encoding="utf-8").read()
+token = re.escape(value)
+if re.search(r'"%s"\s*:\s*%s(?=\s*[,}\n])' % (re.escape(key), token), text):
+    sys.exit(3)
+replaced, n = re.subn(
+    r'("%s"\s*:\s*)("[^"]*"|true|false|null|-?\d+(?:\.\d+)?)' % re.escape(key),
+    r'\1' + value,
+    text,
+    count=1,
+)
+if n:
+    open(dest, "w", encoding="utf-8").write(replaced)
+    sys.exit(0)
+m = re.search(r"\{", text)
+if not m:
+    sys.exit(2)
+rest = text[m.end():]
+entry = '"%s": %s' % (key, value)
+if re.match(r"\s*}", rest):
+    new = text[: m.start()] + "{\n    %s\n" % entry + rest.lstrip()
+else:
+    new = text[: m.start()] + "{\n    %s," % entry + rest
+open(dest, "w", encoding="utf-8").write(new)
+PY
+    case "$rc" in
+        3) rm -f "$tmp"; ok "$label $key is already $value"; return 0 ;;
+        0)
+            backup "$dst" || { rm -f "$tmp"; return 1; }
+            mv -f "$tmp" "$dst" && { ok "$label $key=$value"; setup_log "EDITOR $label $key=$value ($dst)"; return 0; }
+            rm -f "$tmp"; warn "Could not write $dst"; return 1
+            ;;
+        *)
+            rm -f "$tmp"
+            warn "Could not set $label $key ($dst)"
+            return 1
+            ;;
+    esac
+}
+
+editor_set_terminal_editor() {
+    editor_set_setting "$1" "$2" "terminal.integrated.defaultLocation" '"editor"'
+}
+
+# Open *.md in the Markdown preview, keeping any other editor associations.
+editor_set_markdown_preview() {
+    local dst="$1" label="$2" dir tmp rc
+    : "${STAMP:=$(date +%Y%m%d-%H%M%S)}"
+    dir="$(dirname "$dst")"
+    if [ -L "$dst" ]; then
+        warn "$label settings.json is a link; left alone. Fix: replace the link with a real file, then re-run."
+        return 1
+    fi
+    mkdir -p "$dir" || { warn "Could not create $dir"; return 1; }
+    if [ ! -f "$dst" ] || [ ! -s "$dst" ]; then
+        [ -f "$dst" ] && backup "$dst"
+        printf '%s\n' '{' '    "workbench.editorAssociations": {' '        "*.md": "vscode.markdown.preview.editor"' '    }' '}' > "$dst" \
+            && { ok "Created $label settings so Markdown opens as preview"; setup_log "EDITOR $label markdown preview (created $dst)"; return 0; }
+        warn "Could not write $dst"
+        return 1
+    fi
+    if ! have python3; then
+        warn "python3 is needed to edit $dst; $label Markdown preview was left as it is."
+        return 1
+    fi
+    tmp="$dst.env-install.$$"
+    rc=0
+    python3 - "$dst" "$tmp" <<'PY' || rc=$?
+import re, sys
+src, dest = sys.argv[1], sys.argv[2]
+text = open(src, encoding="utf-8").read()
+want = '"*.md": "vscode.markdown.preview.editor"'
+if re.search(r'"\*\.md"\s*:\s*"vscode\.markdown\.preview\.editor"', text):
+    sys.exit(3)
+replaced, n = re.subn(
+    r'("\*\.md"\s*:\s*)"[^"]*"',
+    r'\1"vscode.markdown.preview.editor"',
+    text,
+    count=1,
+)
+if n:
+    open(dest, "w", encoding="utf-8").write(replaced)
+    sys.exit(0)
+m = re.search(r'"workbench\.editorAssociations"\s*:\s*\{', text)
+if m:
+    rest = text[m.end():]
+    if re.match(r"\s*}", rest):
+        new = text[: m.end()] + "\n        %s\n    " % want + rest.lstrip()
+    else:
+        new = text[: m.end()] + "\n        %s," % want + rest
+    open(dest, "w", encoding="utf-8").write(new)
+    sys.exit(0)
+m = re.search(r"\{", text)
+if not m:
+    sys.exit(2)
+block = '"workbench.editorAssociations": {\n        %s\n    }' % want
+rest = text[m.end():]
+if re.match(r"\s*}", rest):
+    new = text[: m.start()] + "{\n    %s\n" % block + rest.lstrip()
+else:
+    new = text[: m.start()] + "{\n    %s," % block + rest
+open(dest, "w", encoding="utf-8").write(new)
+PY
+    case "$rc" in
+        3) rm -f "$tmp"; ok "$label Markdown already opens as preview"; return 0 ;;
+        0)
+            backup "$dst" || { rm -f "$tmp"; return 1; }
+            mv -f "$tmp" "$dst" && { ok "$label Markdown opens as preview"; setup_log "EDITOR $label markdown preview ($dst)"; return 0; }
+            rm -f "$tmp"; warn "Could not write $dst"; return 1
+            ;;
+        *)
+            rm -f "$tmp"
+            warn "Could not set $label Markdown preview ($dst)"
+            return 1
+            ;;
+    esac
+}
+
+# Bind the platform terminal shortcut to a pinned terminal in the editor.
+# Other bindings in the file stay. A missing file is created. A link is left alone.
+editor_set_terminal_keybinding() {
+    local dst="$1" label="$2" dir tmp rc key symbols
+    : "${STAMP:=$(date +%Y%m%d-%H%M%S)}"
+    dir="$(dirname "$dst")"
+    if [ "$(cursor_os)" = mac ]; then key="cmd+t"; symbols="ctrl+cmd+t"
+    else key="ctrl+t"; symbols="ctrl+alt+t"; fi
+    if [ -L "$dst" ]; then
+        warn "$label keybindings.json is a link; left alone. Fix: replace the link with a real file, then re-run."
+        return 1
+    fi
+    mkdir -p "$dir" || { warn "Could not create $dir"; return 1; }
+    if ! have python3; then
+        warn "python3 is needed to edit $dst; $label terminal shortcut was left as it is."
+        return 1
+    fi
+    tmp="$dst.env-install.$$"
+    rc=0
+    python3 - "$dst" "$tmp" "$key" "$symbols" <<'PY' || rc=$?
+import json, os, sys
+src, dest, key, symbols = sys.argv[1:5]
+wanted = [
+    {"key": key, "command": "-workbench.action.showAllSymbols"},
+    {"key": symbols, "command": "workbench.action.showAllSymbols"},
+    {
+        "key": key,
+        "command": "runCommands",
+        "args": {"commands": ["workbench.action.createTerminalEditor", "workbench.action.pinEditor"]},
+        "when": "terminalProcessSupported || terminalWebExtensionContributedProfile",
+    },
+]
+if os.path.isfile(src) and os.path.getsize(src) > 0:
+    try:
+        data = json.loads(open(src, encoding="utf-8").read())
+    except ValueError:
+        sys.exit(2)
+    if not isinstance(data, list):
+        sys.exit(2)
+else:
+    data = []
+changed = False
+# An old Cmd+T / Ctrl+T binding that only opened a panel terminal is replaced.
+for item in data:
+    if isinstance(item, dict) and item.get("key") == key and item.get("command") == "workbench.action.terminal.new":
+        item["command"] = "runCommands"
+        item["args"] = {"commands": ["workbench.action.createTerminalEditor", "workbench.action.pinEditor"]}
+        item["when"] = "terminalProcessSupported || terminalWebExtensionContributedProfile"
+        changed = True
+have = {(i.get("key"), i.get("command")) for i in data if isinstance(i, dict)}
+for item in wanted:
+    pair = (item["key"], item["command"])
+    if pair not in have:
+        data.append(item)
+        have.add(pair)
+        changed = True
+if not changed:
+    sys.exit(3)
+open(dest, "w", encoding="utf-8").write(json.dumps(data, indent=4) + "\n")
+PY
+    case "$rc" in
+        3) rm -f "$tmp"; ok "$label $key already opens a pinned terminal in the editor"; return 0 ;;
+        0)
+            [ -f "$dst" ] && backup "$dst"
+            mv -f "$tmp" "$dst" && { ok "$label $key opens a pinned terminal in the editor"; setup_log "EDITOR $label $key terminal editor ($dst)"; return 0; }
+            rm -f "$tmp"; warn "Could not write $dst"; return 1
+            ;;
+        *)
+            rm -f "$tmp"
+            warn "Could not set $label terminal shortcut ($dst)"
+            return 1
+            ;;
+    esac
+}
+
+editor_apply_both() { # FUNCTION SETTINGS_OR_KEYBINDINGS
+    local fn="$1" kind="$2" ed
+    for ed in cursor vscode; do
+        editor_present "$ed" || continue
+        if [ "$kind" = keybindings ]; then
+            "$fn" "$(editor_user_keybindings "$ed")" "$ed"
+        else
+            "$fn" "$(editor_user_settings "$ed")" "$ed"
+        fi
+    done
+}
+
+editor_apply_setting_both() { # KEY VALUE
+    local key="$1" value="$2" ed
+    for ed in cursor vscode; do
+        editor_present "$ed" || continue
+        editor_set_setting "$(editor_user_settings "$ed")" "$ed" "$key" "$value"
+    done
+}
+
+# Ask (default yes) for the Cursor/VS Code layout choices, then apply each yes.
+editor_terminal_setup() {
+    local cursor_on=0 vscode_on=0 shortcut="Cmd+T"
+    editor_present cursor && cursor_on=1
+    editor_present vscode && vscode_on=1
+    [ "$cursor_on$vscode_on" = 00 ] && return 0
+    [ "$(cursor_os)" = mac ] || shortcut="Ctrl+T"
+    if confirm "Open new terminals in the editor area (main window) in Cursor and VS Code?" Y; then
+        editor_apply_setting_both "terminal.integrated.defaultLocation" '"editor"'
+    fi
+    if confirm "Bind $shortcut to a pinned terminal in the editor in Cursor and VS Code?" Y; then
+        editor_apply_both editor_set_terminal_keybinding keybindings
+    fi
+    if confirm "Hide the minimap in Cursor and VS Code?" Y; then
+        editor_apply_setting_both "editor.minimap.enabled" "false"
+    fi
+    if confirm "Turn off preview tabs in Cursor and VS Code so a click keeps the file open?" Y; then
+        editor_apply_setting_both "workbench.editor.enablePreview" "false"
+    fi
+    if confirm "Start Cursor and VS Code with no editor open?" Y; then
+        editor_apply_setting_both "workbench.startupEditor" '"none"'
+    fi
+    if confirm "Autosave files after a delay, and open Markdown as preview, in Cursor and VS Code?" Y; then
+        editor_apply_setting_both "files.autoSave" '"afterDelay"'
+        editor_apply_both editor_set_markdown_preview settings
+    fi
+    if confirm "Format files on save in Cursor and VS Code?" Y; then
+        editor_apply_setting_both "editor.formatOnSave" "true"
+    fi
+    if confirm "Keep Explorer on the left and open Claude Code in the right sidebar in Cursor and VS Code?" Y; then
+        editor_apply_setting_both "workbench.sideBar.location" '"left"'
+        editor_apply_setting_both "claudeCode.preferredLocation" '"sidebar"'
+    fi
+    vscode_ai_plugin_setup
+    return 0
+}
+
+# Bind VS Code's AI shortcut to the chosen plugin. Other bindings stay.
+vscode_set_ai_keybinding() {
+    local dst="$1" choice="$2" key tmp rc
+    : "${STAMP:=$(date +%Y%m%d-%H%M%S)}"
+    if [ "$(cursor_os)" = mac ]; then key="ctrl+cmd+i"; else key="ctrl+alt+i"; fi
+    if [ -L "$dst" ]; then
+        warn "VS Code keybindings.json is a link; left alone. Fix: replace the link with a real file, then re-run."
+        return 1
+    fi
+    mkdir -p "$(dirname "$dst")" || { warn "Could not create $(dirname "$dst")"; return 1; }
+    if ! have python3; then
+        warn "python3 is needed to edit $dst; the VS Code AI shortcut was left as it is."
+        return 1
+    fi
+    tmp="$dst.env-install.$$"
+    rc=0
+    python3 - "$dst" "$tmp" "$key" "$choice" <<'PY' || rc=$?
+import json, os, sys
+src, dest, key, choice = sys.argv[1:5]
+managed = {
+    "workbench.action.chat.open",
+    "-workbench.action.chat.open",
+    "claude-vscode.sidebar.open",
+    "chatgpt.openSidebar",
+}
+if choice == "copilot":
+    wanted = [{"key": key, "command": "workbench.action.chat.open"}]
+elif choice == "claude":
+    wanted = [
+        {"key": key, "command": "-workbench.action.chat.open"},
+        {"key": key, "command": "claude-vscode.sidebar.open"},
+    ]
+else:
+    wanted = [
+        {"key": key, "command": "-workbench.action.chat.open"},
+        {"key": key, "command": "chatgpt.openSidebar"},
+    ]
+if os.path.isfile(src) and os.path.getsize(src) > 0:
+    try:
+        data = json.loads(open(src, encoding="utf-8").read())
+    except ValueError:
+        sys.exit(2)
+    if not isinstance(data, list):
+        sys.exit(2)
+else:
+    data = []
+kept = [item for item in data if not (isinstance(item, dict) and item.get("key") == key and item.get("command") in managed)]
+new = kept + wanted
+if new == data:
+    sys.exit(3)
+open(dest, "w", encoding="utf-8").write(json.dumps(new, indent=4) + "\n")
+PY
+    case "$rc" in
+        3) rm -f "$tmp"; ok "VS Code $key already opens $choice"; return 0 ;;
+        0)
+            [ -f "$dst" ] && backup "$dst"
+            mv -f "$tmp" "$dst" && { ok "VS Code $key opens $choice"; setup_log "EDITOR vscode $key $choice ($dst)"; return 0; }
+            rm -f "$tmp"; warn "Could not write $dst"; return 1
+            ;;
+        *)
+            rm -f "$tmp"
+            warn "Could not set the VS Code AI shortcut ($dst)"
+            return 1
+            ;;
+    esac
+}
+
+# Apply one VS Code AI plugin as the right-pane default.
+vscode_apply_ai_plugin() {
+    local choice="$1" settings keys
+    settings="$(vscode_user_dir)/settings.json"
+    keys="$(vscode_user_dir)/keybindings.json"
+    editor_set_setting "$settings" "VS Code" "workbench.sideBar.location" '"left"'
+    case "$choice" in
+        copilot)
+            editor_set_setting "$settings" "VS Code" "chat.disableAIFeatures" "false"
+            editor_set_setting "$settings" "VS Code" "chatgpt.openOnStartup" "false"
+            ;;
+        claude)
+            editor_set_setting "$settings" "VS Code" "chat.disableAIFeatures" "true"
+            editor_set_setting "$settings" "VS Code" "claudeCode.preferredLocation" '"sidebar"'
+            editor_set_setting "$settings" "VS Code" "chatgpt.openOnStartup" "false"
+            ;;
+        chatgpt)
+            editor_set_setting "$settings" "VS Code" "chat.disableAIFeatures" "true"
+            editor_set_setting "$settings" "VS Code" "claudeCode.preferredLocation" '"panel"'
+            editor_set_setting "$settings" "VS Code" "chatgpt.openOnStartup" "true"
+            ;;
+        *) return 1 ;;
+    esac
+    vscode_set_ai_keybinding "$keys" "$choice"
+}
+
+# VS Code only: pick copilot, claude or chatGPT for the right pane.
+vscode_ai_plugin_setup() {
+    local choice
+    editor_present vscode || return 0
+    choice="$(ask "Preferred VS Code AI plugin (copilot | claude | chatGPT)" claude)"
+    choice="$(printf '%s' "$choice" | tr 'A-Z' 'a-z')"
+    case "$choice" in
+        copilot|claude|chatgpt) ;;
+        *) warn "Unknown VS Code AI plugin '$choice'; using claude."; choice=claude ;;
+    esac
+    vscode_apply_ai_plugin "$choice"
+}
+
 cursor_state_db() {
     echo "${CURSOR_STATE_DB:-$(cursor_user_dir)/globalStorage/state.vscdb}"
 }
@@ -1333,6 +1755,9 @@ do_cursor() {
     else
         warn "Cursor is not installed; skipping. Install it (macOS: env-install cursor), then re-run this script."
     fi
+    # After the copy, so a settings.json just written from the repo already has
+    # the key, and a copy the user kept still gets it.
+    editor_terminal_setup
 }
 
 # Write (or refresh) the block that sources your own dotfile variants into each
