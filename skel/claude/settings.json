@@ -42,6 +42,8 @@
       "Bash(gh api *)"
     ],
     "ask": [
+      "Bash(git commit *)",
+      "Bash(git tag *)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
       "Bash(git branch -D *)",
@@ -55,13 +57,63 @@
       "Read(**/*.key)",
       "Read(~/.ssh/**)",
       "Read(~/.aws/**)",
-      "Read(~/.gnupg/**)"
+      "Read(~/.gnupg/**)",
+      "Read(~/.config/env/.secrets.env)"
     ]
   },
   "sandbox": {
     "enabled": true,
     "allowUnsandboxedCommands": false,
-    "enableWeakerNetworkIsolation": true
+    "enableWeakerNetworkIsolation": true,
+    "credentials": {
+      "preset": "standard"
+    },
+    "filesystem": {
+      "allowRead": [
+        "~/.ssh",
+        "~/.gnupg",
+        "~/.config/gh",
+        "~/.config/git",
+        "~/.config/env",
+        "~/.config/uv",
+        "~/.local/share/uv",
+        "~/.config/anthropic",
+        "~/.homebrew"
+      ],
+      "allowWrite": [
+        "~/.gnupg"
+      ],
+      "ask": [
+        "/tmp",
+        "~/Library/Caches/Homebrew"
+      ]
+    },
+    "network": {
+      "allowedDomains": [
+        "api.github.com",
+        "github.com",
+        "analytics.brew.sh"
+      ],
+      "allowUnixSockets": [
+        "~/.gnupg/S.gpg-agent"
+      ]
+    },
+    "excludedCommands": [
+      "gh pr *",
+      "gh run *",
+      "gh auth *",
+      "gh api *",
+      "git commit *",
+      "git tag *",
+      "git fetch *",
+      "git pull *",
+      "git push *",
+      "git branch *",
+      "git rm *",
+      "gu pr *",
+      "gu push *",
+      "brew *"
+    ]
   },
   "theme": "auto"
 }

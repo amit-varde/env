@@ -8,6 +8,7 @@
 - feat!: the Claude Code plugin is `gu@good-utils`, not `gu@gu`, because the good-utils marketplace was renamed. Run `env-install gu` on each machine: it removes the old marketplace, adds it again and keeps your `wtf.yaml`. Scripts or settings that name `gu@gu` need the new id
 
 ### Features
+- feat(claude): shared `skel/claude/settings.json` reopens the sandbox paths git, `gh`, signing, and this repo's `~/.config/env` need, and takes SSH git, `git rm`, branch rename, and `brew` out of the sandbox when they run as standalone commands
 - feat(cursor): `setup-env.sh` asks (default yes) whether to open new Cursor and VS Code terminals in the editor area, and sets `terminal.integrated.defaultLocation` to `editor` in each editor's user `settings.json`. The same key is in `skel/cursor/settings.json`
 - feat(cursor): the same setup step also asks (default yes) about Cmd+T opening a pinned editor terminal, hiding the minimap, turning off preview tabs, starting with no editor, autosave with Markdown preview, and format on save
 - feat(cursor): setup also asks (default yes) to keep Explorer on the left and open Claude Code in the right sidebar (`claudeCode.preferredLocation`: `sidebar`)
