@@ -163,9 +163,14 @@ sandbox settings.
 | Area | What the repo configures |
 |---|---|
 | `permissions.allow` | Read-only and normal `git` / `gh` workflows |
-| `permissions.ask` | Force-push, hard branch delete, destructive `gh api` |
-| `permissions.deny` | `.env`, keys, `~/.ssh`, `~/.aws`, `~/.gnupg` |
-| `sandbox` | Enabled; no unsandboxed commands; weaker network isolation on macOS for `gh` via `trustd` |
+| `permissions.ask` | `git commit`, `git tag`, force-push, hard branch delete, destructive `gh api` |
+| `permissions.deny` | `.env`, keys, `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/env/.secrets.env`. These Read denies also apply to sandboxed Bash |
+| `sandbox` | Enabled; no unsandboxed commands; weaker network isolation on macOS for `gh` via `trustd`; `github.com`, `api.github.com`, and `analytics.brew.sh` allowed |
+| `sandbox.credentials.preset` | `"standard"`: default credential locations stay hidden unless `filesystem.allowRead` reopens one |
+| `sandbox.filesystem.allowRead` | Reopens `~/.ssh`, `~/.gnupg`, `~/.config/gh`, `~/.config/git`, `~/.config/env`, `~/.config/uv`, `~/.local/share/uv`, `~/.config/anthropic`, and `~/.homebrew` for sandboxed commands. Claude's Read tool still follows the deny rules |
+| `sandbox.filesystem.allowWrite` | `~/.gnupg`, so signed commits and tests that call `git commit` can write GnuPG lock files |
+| `sandbox.filesystem.ask` | `/tmp` and `~/Library/Caches/Homebrew`, so a blocked Homebrew write can prompt instead of failing silently |
+| `sandbox.excludedCommands` | Standalone `git fetch` / `pull` / `push` / `branch` / `rm` / `commit` / `tag`, `gh auth` / `api` / `pr` / `run`, `gu push` / `pr`, and `brew`. Needed on macOS for SSH git, `.gitmodules`, `.git/config`, and Homebrew temp files. A chained call stays sandboxed unless every command in it matches |
 
 Optional hardening for Code Mode (not in the default file): add `"ask": ["REPL"]` so
 you approve each code blob before it runs — see
@@ -223,7 +228,7 @@ Anthropic's table for banner reasons:
 |---|---|
 | Code Mode default for everyone | `skel/claude/settings.json` → `env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` |
 | Opt out on this Mac only | `skel/claude/settings.local.json` from `settings.local.json.example` |
-| Git/gh permission policy | `skel/claude/settings.json` → `permissions` |
+| Git/gh permission and sandbox policy | `skel/claude/settings.json` → `permissions` and `sandbox` |
 | New skill | `skel/claude/skills/<name>/SKILL.md` ([skills doc](claude-skills.md)) |
 | Personal instructions file | `~/.claude/CLAUDE.md` (from `CLAUDE.md.example` via setup) |
 | Model routing rule (optional) | copy `skel/claude/rules-available/model-routing.md` into `~/.claude/rules/` ([Model routing](claude-model-routing.md)) |
