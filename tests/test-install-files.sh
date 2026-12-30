@@ -286,6 +286,30 @@ setup ssh >/dev/null
 check "setup does not replace it" 'grep -q "HostName mine.example" "$HOME/.ssh/config.d/hosts.conf"'
 check "and does not write the template over it" '! same "$REPO/skel/ssh/config.d/hosts.conf.template" "$HOME/.ssh/config.d/hosts.conf"'
 
+echo "setup's own block in an rc file is not your edit, and survives a replace"
+new_home block
+setup dotfiles >/dev/null
+setup shell >/dev/null
+rc="$HOME/.zshrc"
+env_line() { grep -c '^\[ -f .*/env\.sh' "$1"; }
+check "the shell step wired the rc file" '[ "$(env_line "$rc")" = 1 ]'
+out="$(setup dotfiles)"
+check "a block-only difference counts as up to date" 'contains "$out" "$rc is up to date"'
+check "and keeps the block" '[ "$(env_line "$rc")" = 1 ]'
+sed 's/^ENV_AUTOLOAD=1$/ENV_AUTOLOAD=0/' "$rc" > "$rc.new" && mv "$rc.new" "$rc"
+echo "# newer" >> "$REPO/skel/dotfiles/zshrc"; commit_repo >/dev/null
+out="$(setup dotfiles)"
+check "the repo's change arrives without a question" 'grep -qx "# newer" "$rc" && ! contains "$out" "$rc differs"'
+check "with the block and your ENV_AUTOLOAD value" '[ "$(env_line "$rc")" = 1 ] && grep -qx "ENV_AUTOLOAD=0" "$rc"'
+echo "# my line" >> "$rc"
+out="$(printf 'y\n' | HAVE_TTY=1 bash -c 'source "$BU/lib/common.bash"; source "$BU/lib/install-files.bash"; ENV_DIR="$BU"; confirm() { return 0; }; install_file "$BU/skel/dotfiles/zshrc" "$HOME/.zshrc" 644 offer' 2>&1)"
+check "replacing an edited rc file drops your line" '! grep -qx "# my line" "$rc"'
+check "but keeps setup's block" '[ "$(env_line "$rc")" = 1 ] && grep -qx "ENV_AUTOLOAD=0" "$rc"'
+# What an older setup leaves after its dotfile block is removed.
+printf '\n' >> "$HOME/.bashrc"
+out="$(setup dotfiles)"
+check "a left-over blank line is not an edit" 'contains "$out" "$HOME/.bashrc is up to date"'
+
 echo
 echo "passed $pass, failed $fail"
 [ "$fail" -eq 0 ]

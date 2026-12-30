@@ -102,9 +102,63 @@ _install_rewrite() {
     } > "$tmp" && mv -f "$tmp" "$f"
 }
 
+# ---- Setup's own blocks in rc files --------------------------------------------
+# The shell and dotfiles steps add marked blocks to the rc copies. A block is not
+# your edit: it is ignored when a copy is compared with the repo, and carried
+# over when the copy is replaced.
+
+_install_is_rc() {
+    case "${1##*/}" in .zshrc|.bashrc|.bash_profile|.cshrc|.tcshrc) return 0 ;; esac
+    return 1
+}
+
+# _install_split MODE FILE -> MODE "rest": FILE without setup's blocks and
+# trailing blank lines; MODE "blocks": only the blocks. Status 1 when a block has
+# no end marker.
+_install_split() {
+    awk -v mode="$1" '
+        !on && /^# >>> env( dotfiles)? \(setup-env\.sh\) >>>$/ {
+            on = 1; end = $0; sub(/^# >>>/, "# <<<", end); sub(/>>>$/, "<<<", end)
+            # The blank line written ahead of a block goes with it.
+            if (held > 0) held--
+            if (mode == "blocks") printf "\n%s\n", $0
+            next
+        }
+        on { if (mode == "blocks") print; if ($0 == end) on = 0; next }
+        mode != "rest" { next }
+        /^$/ { held++; next }
+        { while (held > 0) { print ""; held-- } print }
+        END { exit on }
+    ' "$2"
+}
+
+# _install_strip FILE OUT -- copy FILE to OUT as the repo would have written it.
+# A file that is not an rc file, or has a block with no end marker, is copied as is.
+_install_strip() {
+    if _install_is_rc "$1" && _install_split rest "$1" > "$2"; then return 0; fi
+    cat "$1" > "$2"
+}
+
+# _install_sha FILE -> the hash of FILE as _install_strip leaves it.
+_install_sha() {
+    local tmp sha
+    _install_is_rc "$1" || { file_sha "$1"; return; }
+    tmp="$(mktemp "${TMPDIR:-/tmp}/env-rc.XXXXXX")" || return 1
+    _install_strip "$1" "$tmp" && sha="$(file_sha "$tmp")"
+    rm -f "$tmp"
+    [ -n "${sha:-}" ] && printf '%s\n' "$sha"
+}
+
+# _install_matches SRC DST -> 0 when DST is SRC, setup's blocks aside.
+_install_matches() {
+    cmp -s "$1" "$2" && return 0
+    _install_is_rc "$2" || return 1
+    _install_split rest "$2" 2>/dev/null | cmp -s "$1" -
+}
+
 install_remember() { # dst src
     [ "${DRY:-0}" -eq 0 ] || return 0
-    local sha; sha="$(file_sha "$1")" || return 1
+    local sha; sha="$(_install_sha "$1")" || return 1
     [ "$(install_record "$1")" != "$sha"$'\t'"$2" ] || return 0
     _install_rewrite "$1" "$1"$'\t'"$sha"$'\t'"$2"$'\t'"$(date '+%Y-%m-%d %H:%M:%S')"
 }
@@ -174,11 +228,11 @@ install_state() { # src dst
         if link_is_env "$2" "$1"; then echo link; else echo foreign-link; fi
     elif [ -d "$2" ]; then echo folder
     elif [ ! -e "$2" ]; then echo missing
-    elif cmp -s "$1" "$2"; then echo current
+    elif _install_matches "$1" "$2"; then echo current
     elif ! rec="$(install_record "$2")"; then echo own
     elif ! _install_same_source "${rec#*$'\t'}" "$1"; then echo foreign
     else
-        sha="$(file_sha "$2")"
+        sha="$(_install_sha "$2")"
         if [ "$sha" = "${rec%%$'\t'*}" ]; then echo stale; else echo edited; fi
     fi
 }
@@ -195,13 +249,24 @@ _install_backup() { # file -> a copy of what it shows, links followed
     setup_log "BACKUP $1 -> $dest"
 }
 
+# _install_carry_blocks OLD NEW -- append OLD's setup blocks to NEW.
+_install_carry_blocks() {
+    [ -f "$1" ] && [ ! -L "$1" ] && _install_is_rc "$1" || return 0
+    if _install_split rest "$1" >/dev/null; then
+        _install_split blocks "$1" >> "$2"
+    else
+        warn "$1 has a setup block with no end marker; it was not carried over (see the backup)."
+    fi
+}
+
 _install_write() { # src dst mode
     local dir tmp
     if [ "${DRY:-0}" -eq 1 ]; then info "would copy $1 -> $2"; return 0; fi
     dir="$(dirname "$2")"
     [ -d "$dir" ] || mkdir -p "$dir" || return 1
     tmp="$(mktemp "$dir/.env-install.XXXXXX")" || return 1
-    if cat "$1" > "$tmp" && chmod "$3" "$tmp" && mv -f "$tmp" "$2"; then
+    if cat "$1" > "$tmp" && _install_carry_blocks "$2" "$tmp" &&
+       chmod "$3" "$tmp" && mv -f "$tmp" "$2"; then
         install_remember "$2" "$1" || warn "Could not record $2 in $(install_state_file)."
         setup_log "INSTALL $2 <- $1"
         return 0

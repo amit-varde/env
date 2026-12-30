@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixes
+- fix(setup): replacing `~/.zshrc`, `~/.bashrc` or `~/.cshrc` keeps the `env.sh` block setup added, and a copy that differs only by that block is no longer reported as your edit. Before this, `--only dotfiles` could leave new shells with no environment; if that happened, run `./setup-env.sh --only shell`
+
 ## v0.6.0
 
 ### Breaking
