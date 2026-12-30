@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.6.0
+
 ### Breaking
 - feat!: a project's `./.env` is no longer sourced without approval unless `ENV_AUTOLOAD=1`; unset asks y/N and remembers the answer. `setup-env.sh` adds `ENV_AUTOLOAD=1` to your rc block, which keeps loading without asking. Run `./setup-env.sh --only shell` after pulling
 - feat!: SSH host files are no longer published. `setup-env.sh` no longer decrypts `skel/ssh/config.d/*.conf.gpg`, and `scripts/export-ssh-config.sh` is gone. Keep hosts in `~/.ssh/config.d/hosts.conf`; setup copies a starter template there only when that file is missing
