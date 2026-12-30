@@ -15,12 +15,12 @@
 #             email, or a blocklist term, so it is not written
 #   skip      an SSH host file (anything in config.d except the templates);
 #             those stay on the machine and are never imported
-#   block     the only difference is the dotfile block setup writes into the
-#             rc files; hidden unless --all
+#   block     the only difference is a block setup writes into the rc files;
+#             hidden unless --all
 #   current   the copy matches the repo; hidden unless --all
 #
-#   The dotfile block is left out of the comparison and out of anything written
-#   back, so a re-run of setup can keep writing it.
+#   Setup's blocks in rc files are left out of the comparison and out of
+#   anything written back, so a re-run of setup can keep writing them.
 #
 #   --import copies each import row into this checkout (the skel/ file the
 #   record names, or the skel/ path it had before that folder existed) and
@@ -173,20 +173,6 @@ selected() {
     return 1
 }
 
-# Copy SRC to DST with the generated dotfile block removed when it is present.
-# Without the markers, the bytes are unchanged.
-strip_block() {
-    if grep -qF "$DOTFILE_BEGIN" "$1" 2>/dev/null; then
-        awk -v b="$DOTFILE_BEGIN" -v e="$DOTFILE_END" '
-            $0 == b { skip = 1; next }
-            $0 == e { skip = 0; next }
-            !skip { print }
-        ' "$1" > "$2"
-    else
-        cat "$1" > "$2"
-    fi
-}
-
 # A reason the payload must not be written into the repo, or nothing.
 payload_blocked() {
     local f="$1" path email
@@ -272,7 +258,7 @@ while IFS=$'\t' read -r dst recorded src _; do
         repo="$ENV_DIR/$rel"
         n=$((n + 1))
         payload="$WORK/p.$n"
-        strip_block "$dst" "$payload" || { class=review; reason="unreadable"; payload=""; }
+        _install_strip "$dst" "$payload" || { class=review; reason="unreadable"; payload=""; }
         if [ -z "$class" ]; then
             if cmp -s "$payload" "$repo"; then
                 if cmp -s "$dst" "$repo"; then class=current; else class=block; fi
